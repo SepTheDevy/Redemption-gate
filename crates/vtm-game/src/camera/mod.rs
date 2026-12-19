@@ -1,0 +1,990 @@
+//! The world camera: modes and transitions, the follow camera, camera path playback,
+//! cinematic shots, screen overlays, the field of view hand-off and the dump camera record.
+//!
+//! The camera does not own the world: it asks a [`CameraWorld`] for thing positions, axes, head points and the
+//! collision queries, and reports script and UI effects as [`CameraEvent`]s.
+//!
+//! Status of the parts (see the batch report):
+//! * verified against vectors and goldens: game trigonometry, pose and extraction, follow keys and distance law,
+//!   path playback, shot directions, fades;
+//! * implemented from the spec, unverified: flash, filter, auto-slew, shot kind 0, the party-switch blend, the
+//!   blended field of view of shots, the developer path controls;
+//! * collision: the queries of `movement` §5 are asked of the world through
+//!   [`CameraWorld::follow_sweep`] and [`CameraWorld::shot_line_test`]; a world answers them with
+//!   [`crate::sim::collide::query::GeoLevel`] (the sweep with its prop and region tests, the line test with the
+//!   collision-tree candidate selection);
+//! * mouse look and head look: [`Camera::look_keys`] and [`Camera::look_motion`] (O: `m4/cam_mouselook`,
+//!   `m4/cam_headlook`);
+//! * not implemented yet: the developer free-camera flight and path editing.
+
+pub mod follow;
+pub mod overlay;
+pub mod path;
+pub mod pose;
+pub mod shot;
+pub mod trig;
+
+use vtm_formats::world::ncp;
+
+pub use follow::{Follow, FollowKeys};
+pub use overlay::{OverlayQuad, Overlays};
+pub use path::{PathCaller, PathError, Playback};
+pub use pose::{Angles, Basis, Vec3};
+
+use pose::{add, length, lerp, scale, sub};
+
+/// A thing of the world, as the world layer identifies it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ThingId(pub u32);
+
+/// What the camera asks of the world.
+pub trait CameraWorld {
+    /// A thing's position; `None` when it does not exist.
+    fn thing_position(&self, id: ThingId) -> Option<Vec3>;
+    /// A thing's orientation axes; `None` when it does not exist.
+    fn thing_basis(&self, id: ThingId) -> Option<Basis>;
+    /// The head point H of §8.3: the world position of the thing's `Helmet` attachment point in its current animated
+    /// pose, or its position + (0, 0, h) (h = collision height of a cylinder, else collision radius).
+    fn head_point(&self, id: ThingId) -> Option<Vec3>;
+    /// The world position of the thing's `Helmet` attachment point in its current animated pose; `None` when its
+    /// model and motion set define none.
+    fn helmet_point(&self, _id: ThingId) -> Option<Vec3> {
+        None
+    }
+    /// The location's viewer thing.
+    fn viewer(&self) -> Option<ThingId>;
+    /// The current controlled thing.
+    fn controlled(&self) -> Option<ThingId>;
+    /// §6.6: the follow camera's query of `movement` §5 (`GeoLevel::sweep`): a sphere of `radius` swept from
+    /// `from` along `dir` (−f as built, not normalised) over `length`, against the level surfaces, the props with
+    /// `THING_FLAG_CAMERABLOCK` and the `REGION_CAMERACLIP` regions, starting from the sector of `followed`.
+    /// Returns the distance of the nearest hit that stops the camera; `None` when nothing does.
+    fn follow_sweep(
+        &self,
+        followed: Option<ThingId>,
+        from: Vec3,
+        dir: Vec3,
+        length: f32,
+        radius: f32,
+    ) -> Option<f32>;
+    /// §8.6: the shot camera's line test of `movement` §5.3 (`GeoLevel::line_test`): level surfaces only, from
+    /// `from` along the unit `dir` over `length`, starting from the sector of the shot's target A. Returns
+    /// the distance of the first hit; `None` when clear.
+    fn shot_line_test(
+        &self,
+        target: Option<ThingId>,
+        from: Vec3,
+        dir: Vec3,
+        length: f32,
+    ) -> Option<f32>;
+    /// `world` §5.1 rev 14: the sector whose hull contains `p`, `kept` first when its
+    /// hull contains it, else the first one in `.nil` order; `None` when no hull contains it.
+    fn sector_containing(&self, _p: Vec3, _kept: Option<usize>) -> Option<usize> {
+        None
+    }
+    /// A thing's sector; `None` when it does not exist or has none.
+    fn thing_sector(&self, _id: ThingId) -> Option<usize> {
+        None
+    }
+}
+
+/// The camera mode as the dump names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum CameraMode {
+    Follow,
+    Path,
+    Shot,
+    Free,
+    /// The head-look camera.
+    Other,
+}
+
+impl CameraMode {
+    /// The dump name.
+    pub fn dump_name(self) -> &'static str {
+        match self {
+            CameraMode::Follow => "follow",
+            CameraMode::Path => "path",
+            CameraMode::Shot => "shot",
+            CameraMode::Free => "free",
+            CameraMode::Other => "other",
+        }
+    }
+}
+
+/// Effects of camera calls and updates on the script host and the UI.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CameraEvent {
+    /// `pathended(viewer)` to the remembered script instance, raised inside the camera update.
+    PathEnded(PathCaller),
+    /// Shot mode entered: close the advancement screen and the status-bar panes, hide the cursor, clear the
+    /// viewer's model highlight flags.
+    EnteredShot,
+    /// Back to follow from path or shot: show the cursor, open the status bar pane again.
+    Released,
+    /// The end of a shot (`CodexCamera.Release`, `Codex.EndCutscene`) made in shot mode or during a path, the only
+    /// event that clears the world camera's full-detail mark; entering
+    /// shot mode ([`CameraEvent::EnteredShot`]) sets it.
+    ShotEnded,
+    /// A message for the in-game log.
+    Log(String),
+    /// Head look entered (`false`: the cursor is hidden) or left (`true`: the cursor is shown again).
+    Cursor(bool),
+}
+
+/// The look keys of one frame, as the caller's key rule lets them through (no pane holding the cursor;
+/// for head look also the viewer not barred from control).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct LookKeys {
+    /// NUMPAD5, X or the fifth mouse button held.
+    pub mouse_look: bool,
+    /// Z or the fourth mouse button held.
+    pub head_look: bool,
+}
+
+/// Height of the head-look eye above a viewer without a `Helmet` point.
+pub const HEAD_LOOK_HEIGHT: f32 = 128.0;
+/// Pitch limits of the head look, degrees.
+pub const HEAD_PITCH_LIMIT: f32 = 80.0;
+
+/// The real-time and game-time deltas of one frame, in milliseconds.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FrameDelta {
+    pub real_ms: u32,
+    pub game_ms: u32,
+}
+
+impl FrameDelta {
+    pub fn new(real_ms: u32, game_ms: u32) -> FrameDelta {
+        FrameDelta { real_ms, game_ms }
+    }
+
+    /// Δr in seconds.
+    pub fn real_s(&self) -> f32 {
+        self.real_ms as f32 / 1000.0
+    }
+
+    /// Δg in seconds.
+    pub fn game_s(&self) -> f32 {
+        self.game_ms as f32 / 1000.0
+    }
+}
+
+/// Field of view in follow and path mode and after a location start.
+pub const DEFAULT_FOV: f32 = 80.0;
+
+/// The default shot of `SetupCutscene`/`SetupOneShot`: kind, rise, step, mirror, blend in seconds.
+pub const DEFAULT_SHOT: (u8, u8, u8, bool, f32) = (6, 1, 2, false, 0.1);
+
+/// The dump camera record, unrounded. `path` is always null.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraRecord {
+    pub pos: Vec3,
+    pub ori: Angles,
+    pub mode: CameraMode,
+    pub target: Option<ThingId>,
+}
+
+impl CameraRecord {
+    /// `pos` rounded to 1/1000 as the dump writes it.
+    pub fn pos_rounded(&self) -> [f64; 3] {
+        self.pos.map(|v| pose::round3(v.into()))
+    }
+}
+
+/// The started shot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct ActiveShot {
+    kind: u8,
+    rise: u8,
+    step: u8,
+    mirror: bool,
+    /// `None` for kind 0 or a shot without usable geometry: the pose freezes.
+    geometry: Option<shot::Geometry>,
+}
+
+/// A cached kind geometry with the target positions it was computed from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cached {
+    geometry: shot::Geometry,
+    a: Vec3,
+    b: Option<Vec3>,
+}
+
+/// Shot-mode state.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ShotState {
+    a: Option<ThingId>,
+    b: Option<ThingId>,
+    cache: [Option<Cached>; 10],
+    active: Option<ActiveShot>,
+    blend_from: (Vec3, Vec3),
+    blend_total_ms: f32,
+    blend_ms: f32,
+}
+
+/// The world camera.
+#[derive(Clone, Debug)]
+pub struct Camera {
+    mode: CameraMode,
+    eye: Vec3,
+    angles: Angles,
+    basis: Basis,
+    /// The look point: the follow target point, the path eye, or the shot look point.
+    look: Vec3,
+    fov: f32,
+    fov_goal: f32,
+    follow: Follow,
+    path: Option<Playback>,
+    shot: ShotState,
+    overlays: Overlays,
+    /// The real-time millisecond accumulator and game time.
+    real_ms: u64,
+    game_ms: u64,
+    last: FrameDelta,
+    events: Vec<CameraEvent>,
+    /// The sector the camera keeps from frame to frame: the world draw's walk
+    /// starts in it.
+    sector: Option<usize>,
+}
+
+impl Default for Camera {
+    fn default() -> Camera {
+        Camera::new()
+    }
+}
+
+impl Camera {
+    /// A camera before any location: follow mode, identity orientation, eye at the origin.
+    pub fn new() -> Camera {
+        Camera {
+            mode: CameraMode::Follow,
+            eye: [0.0; 3],
+            angles: Angles::default(),
+            basis: Basis::IDENTITY,
+            look: [0.0; 3],
+            fov: DEFAULT_FOV,
+            fov_goal: DEFAULT_FOV,
+            follow: Follow::default(),
+            path: None,
+            shot: ShotState::default(),
+            overlays: Overlays::default(),
+            real_ms: 0,
+            game_ms: 0,
+            last: FrameDelta::default(),
+            events: Vec::new(),
+            sector: None,
+        }
+    }
+
+    /// The camera's sector: the start of the world draw's sector walk. `None` before
+    /// any location.
+    pub fn sector(&self) -> Option<usize> {
+        self.sector
+    }
+
+    /// §5.1 rev 14: at the end of every camera update the eye is tested: the kept sector stays while its hull
+    /// contains the eye; otherwise the first sector whose hull contains it becomes the camera's; when none does
+    /// (a blended shot passing through solid ground, an eye outside the level) the kept sector stays.
+    fn retest_sector(&mut self, world: &dyn CameraWorld) {
+        if let Some(s) = world.sector_containing(self.eye, self.sector) {
+            self.sector = Some(s);
+        }
+    }
+
+    /// §5.1 rev 14: a new follow target sets the camera's sector to the target's sector; a camera without one starts
+    /// in the level's first sector.
+    fn sector_of_target(&mut self, world: &dyn CameraWorld) {
+        self.sector = match self.follow.target {
+            Some(t) => world.thing_sector(t).or(self.sector),
+            None => Some(0),
+        };
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // State access.
+
+    pub fn mode(&self) -> CameraMode {
+        self.mode
+    }
+
+    /// The eye E.
+    pub fn eye(&self) -> Vec3 {
+        self.eye
+    }
+
+    /// The orientation: the matrix the view transform uses.
+    pub fn basis(&self) -> Basis {
+        self.basis
+    }
+
+    /// The camera's Euler angles.
+    pub fn angles(&self) -> Angles {
+        self.angles
+    }
+
+    /// The horizontal field of view in degrees.
+    pub fn fov(&self) -> f32 {
+        self.fov
+    }
+
+    pub fn follow(&self) -> &Follow {
+        &self.follow
+    }
+
+    pub fn path(&self) -> Option<&Playback> {
+        self.path.as_ref()
+    }
+
+    pub fn overlays(&self) -> &Overlays {
+        &self.overlays
+    }
+
+    /// The real-time millisecond accumulator.
+    pub fn real_ms(&self) -> u64 {
+        self.real_ms
+    }
+
+    /// Takes the events raised since the last call.
+    pub fn take_events(&mut self) -> Vec<CameraEvent> {
+        std::mem::take(&mut self.events)
+    }
+
+    /// The dump camera record.
+    pub fn record(&self) -> CameraRecord {
+        let target = match self.mode {
+            CameraMode::Follow => self.follow.target,
+            CameraMode::Shot => self.shot.a,
+            _ => None,
+        };
+        CameraRecord {
+            pos: self.eye,
+            ori: self.basis.angles(),
+            mode: self.mode,
+            target,
+        }
+    }
+
+    /// The overlay quads of one drawn frame; `light_style_1` = the current value of light style 1.
+    pub fn draw_overlays(&mut self, light_style_1: f32) -> Vec<OverlayQuad> {
+        self.overlays.draw(light_style_1)
+    }
+
+    /// The current fade level.
+    pub fn fade_level(&self) -> f32 {
+        self.overlays.fade_level()
+    }
+
+    /// Takes over the fade level another camera left (§9.1 rev 10: a location start removes the overlays but keeps
+    /// the fade level; the engine gives each location's world a camera of its own).
+    pub fn keep_fade_level(&mut self, level: f32) {
+        self.overlays.set_fade_level(level);
+    }
+
+    /// The fade level back to "none".
+    pub fn reset_fade(&mut self) {
+        self.overlays.reset_fade();
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // Transitions.
+
+    fn reset_follow(&mut self, world: &dyn CameraWorld, target: Option<ThingId>) {
+        let autoslew = self.follow.autoslew.enabled;
+        self.follow = Follow::default();
+        self.follow.autoslew.enabled = autoslew;
+        self.follow.target = target;
+        self.follow.yaw = viewer_yaw(world);
+        self.sector_of_target(world);
+    }
+
+    /// The pose of a camera not updated since its location's scene began: the origin, unturned. A fresh location's
+    /// camera has it; a teleport into the current location gives it too (O: `m6/teleport_probe18` camera records at
+    /// t = 236 and 257, the checkpoints after the arrivals, `natives seq` §6.6).
+    pub fn clear_pose(&mut self) {
+        self.eye = [0.0; 3];
+        self.basis = Basis::IDENTITY;
+    }
+
+    /// A location's scene begins: with a viewer thing, the follow defaults behind it; without one, free mode.
+    /// Also the restart of a location with a changed scene. All overlays are removed and the overlay id counter is
+    /// reset; the fade level is kept (rev 10).
+    pub fn begin_location(&mut self, world: &dyn CameraWorld) {
+        self.overlays.reset();
+        self.path = None;
+        self.shot = ShotState::default();
+        self.fov = DEFAULT_FOV;
+        self.fov_goal = DEFAULT_FOV;
+        match world.viewer() {
+            Some(v) => {
+                self.reset_follow(world, Some(v));
+                self.mode = CameraMode::Follow;
+            }
+            None => {
+                // §5.1 rev 14: a camera without a follow target starts in the level's first sector.
+                self.mode = CameraMode::Free;
+                self.sector = Some(0);
+            }
+        }
+    }
+
+    /// The return to follow of §6.9 (also on a UI reset and when a book or shop opens in head look, §5): the
+    /// followed thing becomes the controlled thing, pitch 330, field of view 80, d = g = 300, cursor shown; the yaw
+    /// is kept.
+    pub fn reset_ui(&mut self, world: &dyn CameraWorld) {
+        self.enter_follow(world);
+        self.events.push(CameraEvent::Released);
+    }
+
+    fn enter_follow(&mut self, world: &dyn CameraWorld) {
+        self.mode = CameraMode::Follow;
+        self.path = None;
+        let target = world.controlled();
+        if target != self.follow.target {
+            self.follow.target = target;
+            self.sector_of_target(world);
+        }
+        self.follow.blend = None;
+        self.follow.pitch = follow::DEFAULT_PITCH;
+        self.fov = DEFAULT_FOV;
+        self.fov_goal = DEFAULT_FOV;
+        self.follow.dist = follow::RELEASE_DIST;
+        self.follow.goal = follow::RELEASE_DIST;
+    }
+
+    /// `CodexCamera.Release(viewer)` and `Codex.EndCutscene(viewer, _)`: from path or shot mode, the
+    /// release state; otherwise nothing. Rev 15: the call sets the camera's sector to the followed
+    /// thing's sector at once, also when the followed thing is unchanged; the eye stays until the next camera update.
+    pub fn release(&mut self, world: &dyn CameraWorld) {
+        if !matches!(self.mode, CameraMode::Path | CameraMode::Shot) {
+            return;
+        }
+        self.follow.yaw = viewer_yaw(world);
+        self.enter_follow(world);
+        self.sector_of_target(world);
+        self.events.push(CameraEvent::ShotEnded);
+        self.events.push(CameraEvent::Released);
+    }
+
+    /// The developer free camera: the pose is held. Its flight keys and path editing are not implemented.
+    pub fn enter_free(&mut self) {
+        self.mode = CameraMode::Free;
+    }
+
+    /// Changes the followed thing (party member switch, §6.2): a thing at most 1000 units away blends the target
+    /// point for 100 ms. A switch by a key is made in the frame's input step, before its camera update, so that update is
+    /// the blend's first step (weight 0, O rev 9) or, without a blend, already shows the new thing's pose (rev 12).
+    pub fn set_followed(&mut self, world: &dyn CameraWorld, id: ThingId) {
+        let prev = self.follow.target.filter(|&p| p != id);
+        let changed = self.follow.target != Some(id);
+        self.follow.target = Some(id);
+        if changed {
+            self.sector_of_target(world);
+        }
+        self.follow.blend = None;
+        let (Some(p), Some(new)) = (
+            prev.and_then(|p| world.thing_position(p)),
+            world.thing_position(id),
+        ) else {
+            return;
+        };
+        if length(sub(new, p)) <= follow::SWITCH_BLEND_MAX_DIST {
+            self.follow.blend = Some(follow::SwitchBlend {
+                from: add(p, [0.0, 0.0, follow::TARGET_HEIGHT]),
+                remaining_ms: follow::SWITCH_BLEND_MS,
+            });
+        }
+    }
+
+    /// The option `AutoSlew`.
+    pub fn set_autoslew(&mut self, on: bool) {
+        self.follow.autoslew.enabled = on;
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // Keys.
+
+    /// The follow keys of this frame, before the camera update. The caller applies the gameplay key rule.
+    pub fn gameplay_keys(&mut self, keys: &FollowKeys, delta: FrameDelta) {
+        self.follow.keys(keys, delta.game_s());
+    }
+
+    /// The screen-edge strip test of the frame: only in follow mode; in any other
+    /// mode no test is made and the last result stands. `cursor`: the cursor on the virtual screen; `motion`: the
+    /// frame's mouse movement (mickeys, dy positive down); `mouse_pitch`: the option `MousePitch`.
+    pub fn edge_strips(&mut self, cursor: (f32, f32), motion: (i32, i32), mouse_pitch: bool) {
+        if self.mode == CameraMode::Follow {
+            let strips = follow::EdgeStrips::of(cursor.0, cursor.1);
+            self.follow
+                .strip_test(strips, motion.0, motion.1, mouse_pitch);
+        }
+    }
+
+    /// The UI update of the frame: the rotation rates are cleared unless the last screen-edge strip
+    /// test found the cursor in a strip.
+    pub fn ui_update(&mut self) {
+        if !self.follow.in_strip {
+            self.follow.rate_pitch = 0.0;
+            self.follow.rate_yaw = 0.0;
+        }
+    }
+
+    /// The look keys of a frame, before the camera update: head look begins from follow mode while
+    /// its keys are held and ends (the return of §6.9) when they are released. Returns whether the frame's mouse
+    /// movement turns the camera (head look, or mouse look in follow mode) instead of moving the cursor; the caller
+    /// then hands the movement to [`Camera::look_motion`].
+    pub fn look_keys(&mut self, world: &dyn CameraWorld, keys: LookKeys) -> bool {
+        if self.mode == CameraMode::Other && !keys.head_look {
+            // §6.9: back to follow; the yaw is kept from the head look.
+            self.enter_follow(world);
+            self.events.push(CameraEvent::Cursor(true));
+        } else if self.mode == CameraMode::Follow && keys.head_look {
+            self.mode = CameraMode::Other;
+            self.events.push(CameraEvent::Cursor(false));
+        }
+        match self.mode {
+            CameraMode::Other => true,
+            CameraMode::Follow => keys.mouse_look,
+            _ => false,
+        }
+    }
+
+    /// The frame's mouse movement in counts (dy positive down) when [`Camera::look_keys`] gave it to the camera:
+    /// head look turns the view from the viewer's head, mouse look the follow camera.
+    pub fn look_motion(&mut self, dx: i32, dy: i32) {
+        if (dx, dy) == (0, 0) {
+            return;
+        }
+        let (dx, dy) = (dx as f32, dy as f32);
+        let f = &mut self.follow;
+        match self.mode {
+            CameraMode::Other => {
+                let pitch = (trig::normalise180(f.pitch) - dy / 2.0)
+                    .clamp(-HEAD_PITCH_LIMIT, HEAD_PITCH_LIMIT);
+                f.pitch = trig::normalise360(pitch);
+                f.yaw = trig::normalise360(f.yaw - dx / 2.0);
+            }
+            CameraMode::Follow => {
+                f.pitch = trig::normalise360(
+                    (f.pitch - dy / 2.0).clamp(follow::PITCH_MIN, follow::PITCH_MAX),
+                );
+                f.yaw = trig::normalise360(f.yaw + trig::normalise360(-dx / 2.0));
+            }
+            _ => {}
+        }
+    }
+
+    /// Developer path speed keys: `steps` = +1 per frame EQUALS is held, −1 per frame
+    /// MINUS is held.
+    pub fn dev_path_speed(&mut self, steps: i32) {
+        if self.mode == CameraMode::Path
+            && let Some(p) = &mut self.path
+        {
+            p.change_speed(20.0 * steps as f32);
+        }
+    }
+
+    /// Developer ESCAPE in path mode: the path is finished at once, the mode becomes shot with the pose kept,
+    /// and the script receives `pathended` (not on a network client: `notify` false).
+    pub fn dev_finish_path(&mut self, notify: bool) {
+        if self.mode != CameraMode::Path {
+            return;
+        }
+        if let Some(p) = self.path.take()
+            && notify
+        {
+            self.events.push(CameraEvent::PathEnded(p.caller));
+        }
+        self.mode = CameraMode::Shot;
+        self.shot.active = None;
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // Paths.
+
+    fn enter_shot(&mut self) {
+        if self.mode == CameraMode::Shot {
+            return;
+        }
+        self.events.push(CameraEvent::EnteredShot);
+        self.mode = CameraMode::Shot;
+        self.path = None;
+        self.shot.a = None;
+        self.shot.b = None;
+        self.shot.active = None;
+        self.shot.blend_ms = 0.0;
+        self.shot.blend_total_ms = 0.0;
+    }
+
+    /// `CodexCamera.PlayPath(viewer, instance, file, speed)` with the path as [`path::load`] read it.
+    pub fn play_path(
+        &mut self,
+        loaded: Result<ncp::Path, PathError>,
+        speed: f32,
+        caller: PathCaller,
+    ) -> bool {
+        self.enter_shot();
+        match loaded {
+            Ok(p) if !p.keys.is_empty() && p.keys.len() <= ncp::MAX_KEYS as usize => {
+                self.path = Some(Playback::new(p, speed, caller));
+                self.fov = DEFAULT_FOV;
+                self.fov_goal = DEFAULT_FOV;
+                self.mode = CameraMode::Path;
+                true
+            }
+            Ok(_) => {
+                self.events
+                    .push(CameraEvent::Log("camera path: bad key count".into()));
+                false
+            }
+            Err(e) => {
+                self.events.push(CameraEvent::Log(e.to_string()));
+                false
+            }
+        }
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // Shots.
+
+    /// `CodexCamera.SetupCutscene(viewer, A, B)`: with an existing A, shot mode with targets A and B (B absent
+    /// or not existing: a one-target shot), all shot geometry forgotten, then the default shot.
+    pub fn setup_cutscene(&mut self, world: &dyn CameraWorld, a: ThingId, b: Option<ThingId>) {
+        if world.thing_position(a).is_none() {
+            return;
+        }
+        self.enter_shot();
+        self.shot.a = Some(a);
+        self.shot.b = b.filter(|&b| world.thing_position(b).is_some());
+        self.shot.cache = Default::default();
+        let (kind, rise, step, mirror, blend) = DEFAULT_SHOT;
+        self.set_shot(world, kind, rise, step, mirror, blend);
+    }
+
+    /// `CodexCamera.SetupOneShot(A)`.
+    pub fn setup_one_shot(&mut self, world: &dyn CameraWorld, a: ThingId) {
+        self.setup_cutscene(world, a, None);
+    }
+
+    /// `Codex.BeginCutscene(viewer, _)`: shot mode without targets; the pose freezes until a shot is set up.
+    pub fn begin_cutscene(&mut self) {
+        self.enter_shot();
+        self.shot.a = None;
+        self.shot.b = None;
+        self.shot.active = None;
+    }
+
+    /// `CodexCamera.SetShot(viewer, kind, rise, step, mirror, blend)`: only in shot mode and for kind
+    /// 0–9, rise 0–4, step 0–4. Performs one complete camera update at once.
+    pub fn set_shot(
+        &mut self,
+        world: &dyn CameraWorld,
+        kind: u8,
+        rise: u8,
+        step: u8,
+        mirror: bool,
+        blend_s: f32,
+    ) {
+        if self.mode != CameraMode::Shot || kind > 9 || rise > 4 || step > 4 {
+            return;
+        }
+        let geometry = if kind == 0 {
+            None
+        } else {
+            self.shot_geometry(world, kind)
+        };
+        if let Some(g) = &geometry {
+            self.fov_goal = g.fov.clamp(0.0, 360.0);
+        }
+        self.shot.active = Some(ActiveShot {
+            kind,
+            rise,
+            step,
+            mirror,
+            geometry,
+        });
+        self.shot.blend_from = (self.look, self.eye);
+        let blend_ms = (blend_s * 1000.0).trunc().max(0.0);
+        self.shot.blend_total_ms = blend_ms;
+        self.shot.blend_ms = blend_ms;
+        let last = self.last;
+        self.step(world, last);
+    }
+
+    /// `ShotType(v)`, `ShotAngle(v)`: nothing.
+    pub fn shot_type(&mut self, _v: i32) {}
+
+    pub fn shot_angle(&mut self, _v: i32) {}
+
+    fn shot_geometry(&mut self, world: &dyn CameraWorld, kind: u8) -> Option<shot::Geometry> {
+        let a_id = self.shot.a?;
+        let a_pos = world.thing_position(a_id)?;
+        let b_id = self.shot.b;
+        let mut b_pos = b_id.and_then(|b| world.thing_position(b));
+        if b_id.is_some() && b_pos.is_none() {
+            // B has ceased to exist: A takes its place in kinds 7 and 9; in the other two-target kinds the
+            // spec does not say (reported as open), the pose freezes.
+            if matches!(kind, 7 | 9) {
+                b_pos = Some(a_pos);
+            } else {
+                return None;
+            }
+        }
+        let slot = usize::from(kind);
+        if let Some(c) = &self.shot.cache[slot] {
+            let moved = |from: Vec3, to: Vec3| length(sub(to, from)) > 1.0;
+            let b_moved = match (c.b, b_pos) {
+                (Some(x), Some(y)) => moved(x, y),
+                (None, None) => false,
+                _ => true,
+            };
+            if !moved(c.a, a_pos) && !b_moved {
+                return Some(c.geometry);
+            }
+        }
+        let target = |id: ThingId, pos: Vec3| -> Option<shot::Target> {
+            let basis = world.thing_basis(id).unwrap_or_default();
+            Some(shot::Target {
+                pos,
+                head: world.head_point(id)?,
+                right: basis.right,
+                forward: basis.forward,
+            })
+        };
+        let ta = target(a_id, a_pos)?;
+        let g = match (b_id, b_pos) {
+            (Some(b), Some(pos)) => {
+                let tb = if world.thing_position(b).is_some() {
+                    target(b, pos)?
+                } else {
+                    ta
+                };
+                shot::two_targets(kind, &ta, &tb)?
+            }
+            _ => shot::one_target(kind, &ta)?,
+        };
+        self.shot.cache[slot] = Some(Cached {
+            geometry: g,
+            a: a_pos,
+            b: b_pos,
+        });
+        Some(g)
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // Overlays.
+
+    /// `CodexCamera.AddFade(viewer, a, b, sec, back)` → id (0 when 8 overlays exist).
+    pub fn add_fade(&mut self, a: f32, b: f32, sec: f32, back: bool) -> u32 {
+        self.overlays.add_fade(a, b, sec, back, self.real_ms)
+    }
+
+    /// `CodexCamera.AddFlash(thing, a, b, sec, rgb, back)` → id; ignored (0) when the thing exists and is in a
+    /// different world than the camera (unverified).
+    pub fn add_flash(
+        &mut self,
+        a: f32,
+        b: f32,
+        sec: f32,
+        rgb: u32,
+        back: bool,
+        other_world: bool,
+    ) -> u32 {
+        if other_world {
+            return 0;
+        }
+        self.overlays.add_flash(a, b, sec, rgb, back, self.real_ms)
+    }
+
+    /// `CodexCamera.AddFilter(viewer, sec, rgb)` → id (unverified).
+    pub fn add_filter(&mut self, sec: f32, rgb: u32) -> u32 {
+        self.overlays.add_filter(sec, rgb, self.real_ms)
+    }
+
+    /// `CodexCamera.ClearAllEffects(viewer)`; also on opening the escape menu.
+    pub fn clear_all_effects(&mut self) {
+        self.overlays.clear();
+    }
+
+    // ----------------------------------------------------------------------------------------------------------
+    // The camera update.
+
+    /// The camera update of one frame: the real-time accumulator advances by Δr, then overlay levels, easing and the
+    /// mode's pose rule.
+    pub fn update(&mut self, world: &dyn CameraWorld, delta: FrameDelta) {
+        self.real_ms += u64::from(delta.real_ms);
+        self.game_ms += u64::from(delta.game_ms);
+        self.last = delta;
+        self.step(world, delta);
+    }
+
+    /// One complete camera update (overlays, easing, pose) without advancing the clocks.
+    fn step(&mut self, world: &dyn CameraWorld, delta: FrameDelta) {
+        let dt_s = delta.real_s();
+        let dt_ms = delta.real_ms as f32;
+        self.overlays.update(self.real_ms, dt_ms);
+        self.ease_fov(dt_s);
+        self.follow.ease(dt_s);
+        match self.mode {
+            CameraMode::Follow => self.follow_pose(world, dt_s, dt_ms),
+            CameraMode::Path => self.path_pose(dt_s),
+            CameraMode::Shot => self.shot_pose(world, dt_ms),
+            CameraMode::Other => self.head_pose(world),
+            CameraMode::Free => {}
+        }
+        self.retest_sector(world);
+    }
+
+    /// The field-of-view easing.
+    fn ease_fov(&mut self, dt_s: f32) {
+        if self.fov != self.fov_goal {
+            let b = if self.mode == CameraMode::Shot {
+                self.shot.blend_ms
+            } else {
+                0.0
+            };
+            if b == 0.0 {
+                self.fov = self.fov_goal;
+            } else {
+                self.fov += (self.fov_goal - self.fov) * dt_s / b;
+            }
+            self.fov_goal = self.fov.clamp(0.0, 360.0);
+        }
+    }
+
+    fn set_pose(&mut self, eye: Vec3, angles: Angles) {
+        self.eye = eye;
+        self.angles = angles;
+        self.basis = Basis::from_euler(angles);
+    }
+
+    /// The follow pose rule.
+    fn follow_pose(&mut self, world: &dyn CameraWorld, dt_s: f32, dt_ms: f32) {
+        let rotating = self.follow.rotate(dt_s);
+        let target = self.follow.target;
+        let thing = target.and_then(|t| world.thing_position(t));
+        if self.follow.autoslew.enabled
+            && let Some(facing) = target.and_then(|t| world.thing_basis(t)).map(|b| b.forward)
+            && let Some(yaw) =
+                self.follow
+                    .autoslew
+                    .update(self.game_ms, facing, self.basis.forward, rotating)
+        {
+            self.follow.yaw = yaw;
+        }
+        let angles = Angles::new(self.follow.pitch, 0.0, self.follow.yaw);
+        let basis = Basis::from_euler(angles);
+        if let Some(pos) = thing {
+            let t = add(pos, [0.0, 0.0, follow::TARGET_HEIGHT]);
+            let t = self.follow.blended_target(t, dt_ms);
+            let back = scale(basis.forward, -1.0);
+            if let Some(hit) =
+                world.follow_sweep(target, t, back, self.follow.dist, follow::SPHERE_RADIUS)
+            {
+                self.follow.dist = hit;
+                self.follow.goal = hit;
+            }
+            let d = self.follow.dist;
+            let f = basis.forward;
+            self.eye = [t[0] - d * f[0], t[1] - d * f[1], t[2] - d * f[2]];
+            self.look = t;
+        }
+        self.angles = angles;
+        self.basis = basis;
+        self.follow.update_goal();
+    }
+
+    /// The head-look pose rule: the eye at the viewer's `Helmet` point (without one, its position raised by
+    /// 128), the orientation from the head-look pitch and yaw with roll 0.
+    fn head_pose(&mut self, world: &dyn CameraWorld) {
+        let angles = Angles::new(self.follow.pitch, 0.0, self.follow.yaw);
+        let eye = world.viewer().and_then(|v| {
+            world.helmet_point(v).or_else(|| {
+                world
+                    .thing_position(v)
+                    .map(|p| add(p, [0.0, 0.0, HEAD_LOOK_HEIGHT]))
+            })
+        });
+        match eye {
+            Some(eye) => {
+                self.set_pose(eye, angles);
+                self.look = eye;
+            }
+            None => {
+                self.angles = angles;
+                self.basis = Basis::from_euler(angles);
+            }
+        }
+    }
+
+    /// The path pose rule.
+    fn path_pose(&mut self, dt_s: f32) {
+        let Some(p) = &mut self.path else { return };
+        if let path::Step::Pose { eye, angles, ended } = p.step(dt_s) {
+            let caller = p.caller;
+            self.set_pose(eye, angles);
+            self.look = eye;
+            if ended {
+                self.events.push(CameraEvent::PathEnded(caller));
+            }
+        }
+    }
+
+    /// The shot pose rule.
+    fn shot_pose(&mut self, world: &dyn CameraWorld, dt_ms: f32) {
+        let Some(shot) = self.shot.active else { return };
+        let Some(g) = shot.geometry else { return };
+        if self
+            .shot
+            .a
+            .is_none_or(|a| world.thing_position(a).is_none())
+        {
+            return;
+        }
+        let (look_t, eye_t) = g.look_and_eye(shot.step, shot.rise, shot.mirror);
+        let s = &mut self.shot;
+        let (look, eye) = if s.blend_ms <= 0.0 {
+            (look_t, eye_t)
+        } else {
+            let total = s.blend_total_ms;
+            let psi = (1.0 + trig::cos(180.0 - 180.0 * (total - s.blend_ms) / total)) / 2.0;
+            s.blend_ms = (s.blend_ms - dt_ms).max(0.0);
+            (
+                lerp(s.blend_from.0, look_t, psi),
+                lerp(s.blend_from.1, eye_t, psi),
+            )
+        };
+        let eye = shot_collision(world, self.shot.a, look, eye);
+        self.look = look;
+        self.eye = eye;
+        if let Some(b) = Basis::look_at(eye, look) {
+            self.basis = b;
+            self.angles = b.angles();
+        }
+    }
+}
+
+/// §8.6: the line test from the look point P towards the eye E (unit direction, length |E − P|); at a hit the eye
+/// becomes the hit point. A zero-length segment (E = P) is not tested (the spec allows the skip: the line test would
+/// hit nothing, `movement` §5.3); the eye stays E = P and the orientation is left unchanged.
+fn shot_collision(world: &dyn CameraWorld, a: Option<ThingId>, look: Vec3, eye: Vec3) -> Vec3 {
+    let seg = sub(eye, look);
+    let l = length(seg);
+    if l <= 0.0 {
+        return eye;
+    }
+    let dir = scale(seg, 1.0 / l);
+    match world.shot_line_test(a, look, dir, l) {
+        Some(t) => add(look, scale(dir, t)),
+        None => eye,
+    }
+}
+
+/// The viewer's yaw (extracted as in §3.2) + 360, normalised.
+fn viewer_yaw(world: &dyn CameraWorld) -> f32 {
+    let yaw = world
+        .viewer()
+        .and_then(|v| world.thing_basis(v))
+        .map_or(0.0, |b| b.angles().yaw);
+    trig::normalise360(yaw + 360.0)
+}

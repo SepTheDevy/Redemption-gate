@@ -1,0 +1,16 @@
+[package]
+name = "vtm-audio"
+description = "Audio: the engine mixer and OpenAL Soft output."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+libloading.workspace = true
+thiserror.workspace = true
+log.workspace = true
+nanomp3-core.workspace = true
+vtm-trace.workspace = true
+serde_json.workspace = true

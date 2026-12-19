@@ -1,0 +1,117 @@
+name: Draft release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Optional x.y.z without v. Blank selects the next patch, starting at 0.0.1."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      number: ${{ steps.select.outputs.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          bash tools/release/version.sh --self-test
+          [[ "$REQUESTED" != -* ]] || exit 1
+          number=$(bash tools/release/version.sh "$REQUESTED")
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          echo "Building vtm $number from $GITHUB_SHA"
+
+  build:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, windows-2022, macos-15]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $(cat tools/ubuntu-packages.txt)
+      - name: Install the shell and make for FFmpeg
+        if: runner.os == 'Windows'
+        id: msys
+        uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2.35.0
+        with:
+          install: make diffutils
+      - name: Set up native x64 Visual C++
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/cache
+            ~/.cargo/registry/index
+            target/downloads
+          key: ${{ matrix.runner }}-deps-${{ hashFiles('Cargo.lock', 'tools/**/*.lock') }}
+      - name: Build and verify the native package
+        env:
+          MSYS2_ROOT: ${{ steps.msys.outputs.msys2-location }}
+          VERSION: ${{ needs.version.outputs.number }}
+        run: python tools/package.py "${{ env.VERSION }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.runner }}
+          path: dist/*
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: dist
+      - name: Verify the six assets and prepare the draft
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.number }}
+        run: |
+          assets=()
+          for platform in linux-x86_64.tar.gz windows-x86_64.zip macos-arm64.tar.gz; do
+            file="vtm-$VERSION-$platform"
+            sha256sum --check "$file.sha256"
+            assets+=("$file" "$file.sha256")
+          done
+          sed -n '/^## Highlights$/,/^## Build from source$/{ /^## Build from source$/!p; }' ../README.md > notes.md
+          grep -q '^## Install$' notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --draft --title "vtm $VERSION" --notes-file notes.md "${assets[@]}"

@@ -1,0 +1,20 @@
+[package]
+name = "vtm-game"
+description = "Game layer: world, simulation, RPG rules, UI and sequences."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+vtm-formats.workspace = true
+vtm-platform.workspace = true
+render = { package = "vtm-render", path = "../vtm-render", default-features = false }
+vtm-audio.workspace = true
+vtm-video.workspace = true
+vtm-script.workspace = true
+vtm-trace.workspace = true
+thiserror.workspace = true
+log.workspace = true
+libm.workspace = true

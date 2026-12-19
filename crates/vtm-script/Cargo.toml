@@ -1,0 +1,15 @@
+[package]
+name = "vtm-script"
+description = "Scripting: the embedded JVM host and native method groups."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+jni.workspace = true
+vtm-platform.workspace = true
+zip.workspace = true
+thiserror.workspace = true
+log.workspace = true

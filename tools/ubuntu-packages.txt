@@ -1,0 +1,4 @@
+build-essential cmake nasm pkg-config curl git python3 xz-utils bzip2
+libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev
+libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl-dev libgl-dev libgles-dev
+libdrm-dev libgbm-dev libudev-dev libdbus-1-dev libpulse-dev libasound2-dev

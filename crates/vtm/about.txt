@@ -1,0 +1,6 @@
+vtm is an independent engine for Vampire: The Masquerade - Redemption.
+It requires your installed game and includes no game data. The project
+is unaffiliated with the game's owners. Trademarks belong to their owners.
+
+The engine is available under MIT or Apache 2.0 at your option.
+Separate components retain their own licenses. See THIRD_PARTY.txt.

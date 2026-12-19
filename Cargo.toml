@@ -1,0 +1,65 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/vtm-platform",
+    "crates/vtm-formats",
+    "crates/vtm-render",
+    "crates/vtm-audio",
+    "crates/vtm-video",
+    "crates/vtm-script",
+    "crates/vtm-game",
+    "crates/vtm-trace",
+    "crates/vtm",
+    "crates/vtm-tools",
+    "crates/vtm-hd",
+    "crates/vtm-dplay",
+    "crates/vtm-mpnet",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Internal crates.
+vtm-platform = { path = "crates/vtm-platform" }
+vtm-formats = { path = "crates/vtm-formats" }
+vtm-render = { path = "crates/vtm-render" }
+vtm-audio = { path = "crates/vtm-audio" }
+vtm-video = { path = "crates/vtm-video" }
+vtm-script = { path = "crates/vtm-script" }
+vtm-game = { path = "crates/vtm-game" }
+vtm-trace = { path = "crates/vtm-trace" }
+
+# External crates (exact pins).
+sdl3 = { version = "=0.22.1" }
+wgpu = { version = "=31.0.1" }
+raw-window-handle = { version = "=0.6.2" }
+jni = { version = "=0.22.4", features = ["invocation"] }
+libloading = { version = "=0.9.1" }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde_json = { version = "=1.0.154" }
+zip = { version = "=9.5.1", default-features = false, features = ["deflate"] }
+png = { version = "=0.18.1" }
+thiserror = { version = "=2.0.21" }
+log = { version = "=0.4.35" }
+flate2 = { version = "=1.1.11" }
+sha2 = { version = "=0.10.9" }
+bytemuck = { version = "=1.25.2" }
+nanomp3-core = { version = "=0.2.0", default-features = false }
+libm = { version = "=0.2.16" }
+
+[profile.dev]
+debug = "line-tables-only"
+
+# JNI callbacks must be able to catch panics.
+[profile.release]
+opt-level = 3
+debug = false
+lto = "thin"
+strip = "debuginfo"
+panic = "unwind"
+incremental = false

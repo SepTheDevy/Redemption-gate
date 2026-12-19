@@ -1,0 +1,11 @@
+[package]
+name = "vtm-mpnet"
+description = "The game's LAN lobby, message runs and forming-game session on top of vtm-dplay."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+vtm-dplay = { path = "../vtm-dplay" }

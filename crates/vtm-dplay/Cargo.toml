@@ -1,0 +1,10 @@
+[package]
+name = "vtm-dplay"
+description = "DirectPlay 4 wire protocol ([MC-DPL4CS] and [MC-DPL4R]): codecs, session engine, reliable links, socket and in-memory drivers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]

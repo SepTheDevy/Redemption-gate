@@ -1,0 +1,13 @@
+# Working on vtm
+
+- Keep game files, saves, generated textures, local paths and downloaded SDKs out of Git. Test with a separate copy of the game.
+- The launcher lives in `crates/vtm`, simulation and UI in `vtm-game`, graphics in `vtm-render` and the texture tool in `vtm-hd`.
+- Run `cargo fmt --all --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings` and `cargo test --locked --workspace --lib --bins`. These checks need no game data.
+- Keep the **Highlights** and **Install** headings in README.md. They supply the GitHub draft. Keep local packaging and CI on the same `tools/package.py` command.
+
+## Before publishing
+
+1. Check the draft points to the intended commit. Download all six files. Verify each checksum, start each build, load a level, check sound and video, and save and reload a new slot.
+2. Review the dependency notices and provide corresponding source for the shipped OpenAL Soft, FFmpeg and Temurin builds, including build scripts. Check NVIDIA attribution and redistribution terms and the Microsoft runtime terms.
+3. Test the downloaded Mac archive on Apple Silicon. The workflow has no Developer ID signing or notarization step.
+4. Leave the release in draft until a maintainer approves publication.

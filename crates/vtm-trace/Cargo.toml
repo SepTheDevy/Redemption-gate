@@ -1,0 +1,16 @@
+[package]
+name = "vtm-trace"
+description = "Neutral observation dump and scenario types, writer and scenario driver."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+png.workspace = true
+thiserror.workspace = true
+flate2.workspace = true
+sha2.workspace = true

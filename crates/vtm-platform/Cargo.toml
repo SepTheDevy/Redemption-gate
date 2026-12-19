@@ -1,0 +1,18 @@
+[package]
+name = "vtm-platform"
+description = "Platform layer: window, input, time, clipboard, filesystem and configuration."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["sdl"]
+sdl = ["dep:sdl3"]
+
+[dependencies]
+sdl3 = { workspace = true, optional = true, features = ["raw-window-handle", "build-from-source-static"] }
+raw-window-handle.workspace = true
+thiserror.workspace = true
+log.workspace = true

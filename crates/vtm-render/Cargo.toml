@@ -1,0 +1,27 @@
+[package]
+name = "vtm-render"
+description = "Rendering: the RenderDevice abstraction and its wgpu implementation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["raytracing"]
+raytracing = []
+
+[dependencies]
+wgpu.workspace = true
+raw-window-handle.workspace = true
+thiserror.workspace = true
+log.workspace = true
+serde_json.workspace = true
+flate2.workspace = true
+sha2.workspace = true
+bytemuck = { workspace = true, features = ["derive"] }
+vtm-formats.workspace = true
+vtm-platform = { path = "../vtm-platform", default-features = false }
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+ash = { version = "=0.38.0", default-features = false }

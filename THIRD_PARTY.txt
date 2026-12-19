@@ -1,0 +1,24 @@
+Third-party components in vtm
+
+SDL 3.4.20 is linked statically. See licenses/SDL3.txt for the zlib
+license and the notices for bundled components. Rust dependency notices
+are in licenses/CRATES.txt and LICENSE-APACHE.
+
+OpenAL Soft 1.24.3 (LGPL 2 or later) and FFmpeg 6.1.1 (LGPL 2.1 or later)
+are separate, replaceable shared libraries under lib/. FFmpeg provides
+Bink video and audio decoding. See licenses/openal-soft and licenses/ffmpeg.
+Exact source archives and hashes are listed in tools/deps/media.lock.
+https://github.com/kcat/openal-soft/releases/tag/1.24.3
+https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz
+
+Eclipse Temurin 21.0.13+9 supplies the java.base runtime. See jre/legal
+for its license and notices. The separate java.base patch is licensed under
+GPL-2.0-only WITH Classpath-exception-2.0. Its source and license accompany
+the compiled class in jvm-patch/. The package recipe is tools/package.py.
+https://github.com/adoptium/temurin21-binaries/releases/tag/jdk-21.0.13%2B9
+https://github.com/adoptium/temurin-build
+
+Windows and Linux packages use NVIDIA NGX and DLSS 310.9.16 under the
+NVIDIA RTX SDKs license in licenses/nvidia-dlss/LICENSE.txt. Windows
+builds also link the Microsoft Visual C++ runtime.
+https://github.com/NVIDIA/DLSS/releases/tag/v310.9.16

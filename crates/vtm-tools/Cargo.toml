@@ -1,0 +1,21 @@
+[package]
+name = "vtm-tools"
+description = "Resource summaries for scenario traces."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "vtm_tools"
+path = "src/lib.rs"
+
+[dependencies]
+vtm-formats.workspace = true
+vtm-audio.workspace = true
+vtm-platform.workspace = true
+vtm-trace.workspace = true
+vtm-video.workspace = true
+serde_json.workspace = true
+sha2.workspace = true

@@ -1,0 +1,20 @@
+[package]
+name = "vtm-hd"
+description = "The HD texture generator: upscaled copies of the material textures of an installed game, written to a separate HD folder through an external upscaler."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "vtm_hd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vtm-hd"
+path = "src/main.rs"
+
+[dependencies]
+vtm-formats.workspace = true
+png.workspace = true

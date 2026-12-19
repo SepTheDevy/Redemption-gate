@@ -1,0 +1,38 @@
+[package]
+name = "vtm"
+description = "The engine executable."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "vtm"
+path = "src/lib.rs"
+
+[[bin]]
+name = "vtm"
+path = "src/main.rs"
+
+[features]
+default = ["raytracing"]
+raytracing = ["render/raytracing"]
+bench-alloc = []
+
+[dependencies]
+vtm-game.workspace = true
+vtm-mpnet = { path = "../vtm-mpnet" }
+vtm-dplay = { path = "../vtm-dplay" }
+vtm-platform.workspace = true
+render = { package = "vtm-render", path = "../vtm-render", default-features = false }
+vtm-audio.workspace = true
+vtm-formats.workspace = true
+vtm-trace.workspace = true
+serde_json.workspace = true
+vtm-tools = { path = "../vtm-tools" }
+libloading.workspace = true
+log.workspace = true
+vtm-script.workspace = true
+jni.workspace = true
+png.workspace = true
