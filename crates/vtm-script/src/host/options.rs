@@ -31,6 +31,11 @@ impl RuntimeImage {
     pub fn bundled(home: impl Into<PathBuf>) -> RuntimeImage {
         let home = home.into();
         let home = std::path::absolute(&home).unwrap_or(home);
+        let home = if cfg!(windows) {
+            without_verbatim_prefix(&home)
+        } else {
+            home
+        };
         let patch = home
             .parent()
             .map(|p| p.join(PATCH_DIR[0]).join(PATCH_DIR[1]));
@@ -93,6 +98,29 @@ impl RuntimeImage {
     }
 }
 
+/// `p` without a Win32 verbatim prefix: `\\?\C:\x` becomes `C:\x` and `\\?\UNC\srv\share\x` becomes
+/// `\\srv\share\x`; any other path is returned unchanged.
+///
+/// The image must never be loaded through a verbatim path (what `std::fs::canonicalize` returns on Windows): HotSpot
+/// takes `java.home` from the path `jvm.dll` was loaded from, and its boot class path setup canonicalises
+/// `<java.home>\lib\modules` with `JDK_Canonicalize`, which rejects the `?` as a wildcard. VM creation then aborts
+/// with `guarantee(name != nullptr) failed: jimage file name is null` (classLoader.cpp).
+pub fn without_verbatim_prefix(p: &Path) -> PathBuf {
+    let Some(s) = p.to_str() else {
+        return p.to_path_buf();
+    };
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\")
+        && let [drive, b':', ..] = rest.as_bytes()
+        && drive.is_ascii_alphabetic()
+    {
+        return PathBuf::from(rest);
+    }
+    p.to_path_buf()
+}
+
 /// Everything that goes into the option list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VmOptions {
@@ -142,5 +170,44 @@ impl VmOptions {
             v.push("-Xcheck:jni".to_owned());
         }
         Ok(v)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn verbatim_prefix_is_dropped() {
+        let plain = |s: &str| without_verbatim_prefix(Path::new(s));
+        assert_eq!(
+            plain(r"\\?\C:\Program Files (x86)\Steam\jre"),
+            PathBuf::from(r"C:\Program Files (x86)\Steam\jre")
+        );
+        assert_eq!(
+            plain(r"\\?\UNC\srv\share\vtm\jre"),
+            PathBuf::from(r"\\srv\share\vtm\jre")
+        );
+        assert_eq!(plain(r"C:\Games\jre"), PathBuf::from(r"C:\Games\jre"));
+        assert_eq!(
+            plain(r"\\?\Volume{1234}\jre"),
+            PathBuf::from(r"\\?\Volume{1234}\jre")
+        );
+        assert_eq!(plain("/opt/vtm/jre"), PathBuf::from("/opt/vtm/jre"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bundled_image_has_no_verbatim_prefix() {
+        let image = RuntimeImage::bundled(r"\\?\C:\Games\VTM\jre");
+        assert_eq!(image.home, PathBuf::from(r"C:\Games\VTM\jre"));
+        assert_eq!(
+            image.libjvm(),
+            PathBuf::from(r"C:\Games\VTM\jre\bin\server\jvm.dll")
+        );
+        assert_eq!(
+            image.patch_dir,
+            Some(PathBuf::from(r"C:\Games\VTM\jvm-patch\java.base"))
+        );
     }
 }

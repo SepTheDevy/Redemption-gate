@@ -37,7 +37,9 @@ use vtm_platform::time::JavaClock;
 pub use classes::NativeDecl;
 pub use env::{Jni, JniResult, Raised, RetKind, Value};
 pub use native_call::{JniZero, guarded};
-pub use options::{MIN_MAX_HEAP_MIB, PATCH_CLASS, RuntimeImage, VmOptions};
+pub use options::{
+    MIN_MAX_HEAP_MIB, PATCH_CLASS, RuntimeImage, VmOptions, without_verbatim_prefix,
+};
 pub use placeholder::ClassBindings;
 
 /// Why the script VM could not be started.
