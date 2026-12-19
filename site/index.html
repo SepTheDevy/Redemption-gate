@@ -61,24 +61,30 @@
     <section id="graphics">
       <div>
         <p class="label">Graphics comparison</p>
-        <h2>Prague market square</h2>
-        <p>Move the divider to compare the roof tiles above the stable and the shadows on the cobblestones.</p>
-        <p>Both views show the same frame on Linux. Press <kbd>F10</kbd> in the game to compare your settings with enhancements off.</p>
+        <h2>Monastery by torchlight</h2>
+        <p>Move the divider over Christof’s shield, the archer’s armor and the stonework beside the flame.</p>
+        <p>Both views show the same frame in Monastery 3 on Linux with the interface hidden. The higher-resolution view adds HD textures, 16× anisotropic filtering, sharpening and Ultra ray tracing.</p>
         <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#highlights">Explore all improvements ↗</a>
       </div>
       <figure>
         <div class="compare">
-          <img src="media/prague-enhanced.png" alt="The market with HD textures and Ultra ray tracing" width="1088" height="816">
-          <img class="classic" src="media/prague-classic.png" alt="Prague market with original textures and ray tracing off" width="1088" height="816">
+          <div class="view"><img src="media/monastery-enhanced.png" alt="Christof and an archer in the torchlit monastery with HD textures and Ultra ray tracing" width="1600" height="1200"></div>
+          <div class="view classic"><img src="media/monastery-classic.png" alt="The same monastery scene with original textures and ray tracing off" width="640" height="480"></div>
           <div class="divider" aria-hidden="true"></div>
-          <input type="range" min="0" max="100" value="50" aria-label="Percentage of original textures visible" hidden>
+          <input type="range" min="0" max="100" value="42" aria-label="Percentage of original view visible" hidden>
+          <button type="button" aria-pressed="false" hidden>2× zoom</button>
         </div>
-        <figcaption><a href="media/prague-classic.png">Original textures</a><a href="media/prague-enhanced.png">HD + Ultra ray tracing</a></figcaption>
+        <figcaption><a href="media/monastery-classic.png">640 × 480 · Original</a><a href="media/monastery-enhanced.png">1600 × 1200 · HD</a></figcaption>
         <script>
-          const slider = document.querySelector('.compare input')
-          slider.hidden = false
+          const comparison = document.querySelector('.compare')
+          const slider = comparison.querySelector('input')
+          const zoom = comparison.querySelector('button')
+          slider.hidden = zoom.hidden = false
           slider.addEventListener('input', () => {
-            slider.parentElement.style.setProperty('--split', slider.value + '%')
+            comparison.style.setProperty('--split', slider.value + '%')
+          })
+          zoom.addEventListener('click', () => {
+            zoom.setAttribute('aria-pressed', comparison.classList.toggle('zoomed'))
           })
         </script>
       </figure>

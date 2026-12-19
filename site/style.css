@@ -73,8 +73,23 @@ h3 { font-size: 1.7rem }
 #features p { margin-bottom: 0 }
 code, kbd { color: var(--ivory); background: #30242f; font-size: .91em; padding: .1em .3em; border-radius: 3px; overflow-wrap: anywhere }
 
-.compare { position: relative; --split: 50%; outline: 1px solid #aa7454 }
+.compare { position: relative; --split: 42%; outline: 1px solid #aa7454 }
+.compare .view { overflow: hidden }
 .compare img { display: block; width: 100%; height: auto }
+.zoomed img { transform: scale(2); transform-origin: 50% 77% }
+.compare button {
+  position: absolute;
+  top: .6rem;
+  right: .6rem;
+  padding: .6rem .8rem;
+  color: var(--ivory);
+  background: #100d16ee;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+  cursor: pointer;
+  font: 600 .85rem system-ui, sans-serif;
+}
+.compare button[aria-pressed=true] { background: var(--gold); color: #100d16 }
 .classic { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--split)) 0 0) }
 .divider {
   position: absolute;
@@ -86,7 +101,7 @@ code, kbd { color: var(--ivory); background: #30242f; font-size: .91em; padding:
 }
 .divider::after {
   position: absolute;
-  top: 50%;
+  top: 22%;
   transform: translate(-50%, -50%);
   content: "‹ ›";
   display: grid;

@@ -10,11 +10,11 @@
 
 ## Graphics comparison
 
-| Original textures · Ray tracing off | HD textures · Ultra ray tracing |
+| 640 × 480 · Original textures | 1600 × 1200 · HD textures |
 |:---:|:---:|
-| [![Prague market with original textures](site/media/prague-classic.png)](site/media/prague-classic.png) | [![Prague market with sharper roof tiles and shadows under the stable roof](site/media/prague-enhanced.png)](site/media/prague-enhanced.png) |
+| [<img src="site/media/monastery-classic.png" width="500" alt="Christof and an archer in the torchlit monastery with ray tracing off">](site/media/monastery-classic.png) | [<img src="site/media/monastery-enhanced.png" width="500" alt="The same view with Ultra ray tracing and sharper detail on Christof’s shield and the stone walls">](site/media/monastery-enhanced.png) |
 
-Same frame on Linux at 1088 × 816. Open either screenshot to compare the cobblestones and roof tiles.
+The same frame in Monastery 3 on Linux, with the interface hidden. Compare Christof’s shield and the stonework by the flame. The enhanced view also uses 16× anisotropic filtering, sharpening and Ultra ray tracing.
 
 ## Highlights
 
