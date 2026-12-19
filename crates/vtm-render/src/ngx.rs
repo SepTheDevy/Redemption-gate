@@ -243,10 +243,15 @@ unsafe extern "C" fn ngx_log(message: *const c_char, _level: i32, _feature: i32)
     log::debug!("ngx: {m}");
 }
 
-/// The executable's directory (where the feature library is looked up, `dlss` §6).
+/// The executable's directory (where the feature library is looked up, `dlss` §6); on Windows as the system reports
+/// it, without the `\\?\` prefix `canonicalize` would add, since the path is handed to NGX.
 fn exe_dir() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| format!("executable path: {e}"))?;
-    let exe = exe.canonicalize().unwrap_or(exe);
+    let exe = if cfg!(windows) {
+        exe
+    } else {
+        exe.canonicalize().unwrap_or(exe)
+    };
     exe.parent()
         .map(Path::to_path_buf)
         .ok_or_else(|| "executable without a directory".to_string())

@@ -53,10 +53,16 @@ fn env(name: &str) -> Option<OsString> {
     std::env::var_os(name).filter(|v| !v.is_empty())
 }
 
-/// The directory of the running executable (symbolic links resolved).
+/// The directory of the running executable: symbolic links resolved; on Windows as the system reports it (no `\\?\`
+/// prefix, which `canonicalize` would add: the runtime image below it must not be loaded through a verbatim path, see
+/// [`vtm_script::host::without_verbatim_prefix`]).
 pub fn exe_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
-    let exe = exe.canonicalize().unwrap_or(exe);
+    let exe = if cfg!(windows) {
+        exe
+    } else {
+        exe.canonicalize().unwrap_or(exe)
+    };
     exe.parent().map(Path::to_path_buf)
 }
 
