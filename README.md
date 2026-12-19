@@ -4,7 +4,7 @@
 
 **VTM Redemption** (VTMR) is an open-source Rust engine for the 2000 PC role-playing game. Play the original campaign or LAN multiplayer using your own installed game files. Native builds target Windows, Linux and macOS.
 
-[Releases](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases) · [Install](#install) · [Features](#highlights) · [Build from source](#build-from-source) · [FAQ](#faq) · [Report a bug](https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues/new)
+[Releases](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases) · [Install](#install) · [Features](#highlights) · [Build from source](#build-from-source) · [FAQ](#faq) · [Game on Wikipedia](https://en.wikipedia.org/wiki/Vampire:_The_Masquerade_%E2%80%93_Redemption) · [Report a bug](https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues/new)
 
 **Pre-release** — [Build from source](#build-from-source) to try the engine. Linux packaging passed CI. Windows and macOS builds are still in testing.
 
