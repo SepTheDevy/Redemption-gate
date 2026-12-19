@@ -262,6 +262,9 @@ def main():
     part = r"(?:0|[1-9][0-9]{0,8})"
     require(re.fullmatch(rf"{part}\.{part}\.{part}", version) and version != "0.0.0", "Expected x.y.z >= 0.0.1")
     os.chdir(ROOT)
+    if MAC:
+        # Rust links for macOS 11.0. Build SDL, OpenAL Soft and FFmpeg for the same minimum, not the runner's version.
+        os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "11.0")
     host = output("rustc", "-vV").split("host: ")[1].splitlines()[0]
     require(host in HOSTS and host.split("-")[0] == platform.machine().lower().replace(
         "amd64", "x86_64").replace("arm64", "aarch64"), f"Unsupported native host {host}")

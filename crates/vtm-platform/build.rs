@@ -33,4 +33,31 @@ fn main() {
         );
     }
     println!("cargo::rustc-env=VTM_RELEASE_VERSION_CHECKED={version}");
+    link_clang_runtime();
+}
+
+/// SDL's Cocoa code uses `@available(macOS …)` checks, which Clang lowers to calls to `__isPlatformVersionAtLeast`
+/// from its compiler runtime. Rust's std defines that symbol only weakly and internally, so release builds with LTO
+/// drop it and the link fails. Link Clang's own `libclang_rt.osx.a` instead; std's weak copy never conflicts with it.
+fn link_clang_runtime() {
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos")
+        || std::env::var_os("CARGO_FEATURE_SDL").is_none()
+    {
+        return;
+    }
+    println!("cargo::rerun-if-env-changed=CC");
+    let cc = std::env::var("CC").unwrap_or_else(|_| "cc".into());
+    let out = std::process::Command::new(&cc)
+        .arg("-print-resource-dir")
+        .output()
+        .unwrap_or_else(|e| panic!("could not run {cc} -print-resource-dir: {e}"));
+    assert!(out.status.success(), "{cc} -print-resource-dir failed");
+    let dir = std::path::Path::new(String::from_utf8_lossy(&out.stdout).trim()).join("lib/darwin");
+    assert!(
+        dir.join("libclang_rt.osx.a").is_file(),
+        "libclang_rt.osx.a not found in {}",
+        dir.display()
+    );
+    println!("cargo::rustc-link-search=native={}", dir.display());
+    println!("cargo::rustc-link-lib=static:-bundle=clang_rt.osx");
 }
