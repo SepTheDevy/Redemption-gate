@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" preserveAspectRatio="none">
+<defs>
+<radialGradient id="sky" cx="50%" cy="48%" r="62%"><stop stop-color="#781c2a"/><stop offset=".46" stop-color="#51101c"/><stop offset="1" stop-color="#120c15"/></radialGradient>
+
+<pattern id="stars" width="237" height="155" patternUnits="userSpaceOnUse" fill="#efb679">
+  <circle cx="10" cy="127" r=".65"/><circle cx="101" cy="88" r=".7"/>
+  <circle cx="194" cy="30" r=".55"/><circle cx="143" cy="52" r=".85"/>
+  <circle cx="60" cy="36" r="1"/><circle cx="170" cy="122" r=".6"/>
+  <circle cx="230" cy="64" r=".7"/><circle cx="41" cy="80" r=".6"/>
+</pattern>
+<pattern id="roof" width="160" height="152" patternUnits="userSpaceOnUse"><path fill="#260e16" d="M0 152V70L40 32L78 62V43H87V66L115 1L153 69H160V152Z"/><path d="M27 89h4v11h-4z M42 76h4v10h-4z M98 110h4v10h-4z M114 41h3v7h-3z" fill="#ec8451" opacity=".6"/></pattern>
+<g id="spire"><path d="M-50 600V223L-39 212V195H-46L-18 134V107L0 3L18 107V134L46 195H39V212L50 223V600Z"/>
+<path d="M-49 225V169L-41 111L-32 171V221M32 221V171L41 111L49 169V225M-27 158V114L-22 75L-17 108V148M17 148V108L22 75L27 114V158"/>
+<path stroke="currentColor" stroke-width="2" d="M0 13V-22M-6 -9H6"/><path d="M-25 292V257Q-19 230 -13 257V292ZM13 292V257Q19 230 25 257V292ZM-4 284V250Q0 227 4 250V284Z" fill="#b63a30"/></g>
+<g id="bank"><use href="#spire" transform="translate(48,170) scale(.71)" /><use href="#spire" transform="translate(160,339) scale(.49)"/><use href="#spire" transform="translate(268,413) scale(.32)"/><path d="M0 403L95 319L161 438L205 401L257 492L313 467L399 562L448 545L550 588L602 579L644 585V640H0Z"/></g>
+</defs>
+<rect width="1280" height="640" fill="url(#sky)"/>
+<rect width="1280" height="480" fill="url(#stars)" opacity=".55"/>
+<g fill="#280e19" color="#280e19"><use href="#bank" transform="translate(90,20) scale(.7,1.04)"/><use href="#bank" transform="translate(1150,5) scale(-.65,1.09)"/></g>
+<path d="M0 400L330 535L640 593L950 535L1280 400V640H0Z" fill="url(#roof)" color="#1e0f19"/>
+<g fill="#100d16" color="#100d16"><use href="#bank"/><use href="#bank" transform="translate(1280,0) scale(-1,1)"/></g>
+</svg>

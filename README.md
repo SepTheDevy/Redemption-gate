@@ -1,49 +1,71 @@
-# vtm
+[![VTM Redemption open-source game engine](site/media/vtm-redemption.png)](#highlights)
 
-A native Rust engine for **Vampire: The Masquerade – Redemption**. Bring your own installed copy of the game. The packages include the engine, HD texture tool, media libraries and Java runtime.
+# Vampire: The Masquerade – Redemption
+
+**VTM Redemption** (VTMR) is an open-source Rust engine for the 2000 PC role-playing game. Play the original campaign or LAN multiplayer using your own installed game files. Native builds target Windows, Linux and macOS.
+
+[Releases](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases) · [Install](#install) · [Features](#highlights) · [Build from source](#build-from-source) · [FAQ](#faq) · [Report a bug](https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues/new)
+
+**Pre-release** — [Build from source](#build-from-source) to try the engine. Linux packaging passed CI. Windows and macOS builds are still in testing.
+
+## Graphics comparison
+
+| Original textures · Ray tracing off | HD textures · Ultra ray tracing |
+|:---:|:---:|
+| [![Prague market with original textures](site/media/prague-classic.png)](site/media/prague-classic.png) | [![Prague market with sharper roof tiles and shadows under the stable roof](site/media/prague-enhanced.png)](site/media/prague-enhanced.png) |
+
+Same frame on Linux at 1088 × 816. Open either screenshot to compare the cobblestones and roof tiles.
 
 ## Highlights
 
-- **Graphics** — Choose native resolution, classic 4:3, supersampling, sharpening and smoother baked lighting in **Options → Display → Advanced → Image Quality**. Press **F10** to compare with the original settings and **F12** to see frame rate.
-- **Lighting and upscaling** — On Windows and Linux, try ray tracing on supported Vulkan GPUs or DLSS/DLAA on compatible NVIDIA hardware. **F9** toggles ray tracing and **F11** toggles DLSS.
-- **Movement** — Turn on **Improved movement** in **Options → Controls** to let characters steer around obstacles while keeping their destination.
-- **Gameplay fixes** — Rotating doors now update their collision bounds. Closing a letter restores the status bar if it was open.
-- **Multiplayer** — Host or join a LAN game, including Storyteller sessions, through **Multiplayer → LAN**.
+- **Graphics** — Choose native resolution, classic 4:3, supersampling, sharpening and smoother lighting in **Options → Display → Advanced → Image Quality**. **F10** compares settings with enhancements off. **F12** shows frame rate.
+- **Ray tracing and NVIDIA DLSS** — On Windows and Linux, **F9** toggles ray tracing on supported Vulkan GPUs. **F11** toggles DLSS on compatible NVIDIA hardware.
+- **Pathfinding** — Enable **Improved movement** in **Options → Controls** to steer around obstacles while keeping your destination.
+- **Gameplay fixes** — Rotating doors update collision bounds. Closing a letter restores the status bar if previously open.
+- **LAN multiplayer** — Host or join games, including Storyteller sessions, under **Multiplayer → LAN**.
 
 ## Install
 
-1. Back up `SaveGames` and `Crypt`. vtm shares these folders with the original game.
-2. Download the archive below for your system. Extract **its contents** into the writable game folder containing `Resource.nob`, `Codex.nob` and `classes.zip`.
-3. Start the engine from that folder. No separate Java installation is needed.
+1. Back up `SaveGames` and `Crypt`. The engine shares saves and multiplayer characters with the original PC game.
+2. Download your platform archive from the release assets. Java and media libraries are included.
+3. Extract the **contents** into a writable game folder beside `Resource.nob`, `Codex.nob` and `classes.zip`. Launch from there.
 
-| System | Archive ending | Start |
+| Platform | Archive ending | Launch |
 |---|---|---|
 | Windows x64 | `windows-x86_64.zip` | Double-click `start-vtm.cmd` |
 | Linux x64 | `linux-x86_64.tar.gz` | Run `./vtm` in a terminal |
 | macOS on Apple Silicon | `macos-arm64.tar.gz` | Run `./vtm` in Terminal |
 
-The Mac build is a command-line package without Apple notarization. Each archive has a matching `.sha256` file.
+Each archive has a matching `.sha256` checksum. The Mac build has no Apple notarization.
 
-For optional HD textures, run `./vtm-hd generate --install . --upscaler builtin` in the game folder. On Windows use `.\vtm-hd.exe`. The tool writes to `HD/` and leaves the original archives intact.
+**Optional HD textures** — In the game folder, run `./vtm-hd generate --install . --upscaler builtin` (use `.\vtm-hd.exe` in Windows PowerShell). This writes to `HD/` and preserves the original archives.
 
 ## Build from source
 
-Install [Rust through rustup](https://rustup.rs/), Python 3.10+, CMake, Git and curl. Rustup reads the pinned toolchain from this folder. Building needs internet access to fetch dependencies. Game files are only needed to play.
+Install [Rust through rustup](https://rustup.rs/), Python 3.10+, CMake, Git and curl. Rustup reads the pinned toolchain automatically.
 
 - **Ubuntu** — Run `sudo apt update && sudo apt install $(cat tools/ubuntu-packages.txt)`.
 - **Windows** — Install Visual Studio 2022 with Desktop development with C++ and MSYS2 in `C:\msys64`. In MSYS2 run `pacman -S --needed make diffutils`. Build from the **x64 Native Tools Command Prompt** with MSVC Rust. Use `python` in place of `python3`.
 - **Mac** — Install Xcode Command Line Tools with `xcode-select --install`.
 
-From the repository root, run `python3 tools/package.py 0.1.0`. Replace the version as needed. This builds for the current host, checks the extracted package and writes the archive and checksum to `dist/`.
+From the repository root, run `python3 tools/package.py 0.1.0`. Replace the version as needed. This downloads dependencies, builds for the current host, checks the package and writes the archive and checksum to `dist/`.
+
+## FAQ
+
+**Is this an official remaster?** No. This independent engine requires the original *Redemption* data. It cannot run *Bloodlines*.
+
+**Can I play in a widescreen window?** Run `./vtm --res 1920x1080 -window` or `start-vtm.cmd --res 1920x1080 -window` on Windows.
+
+**Do I need Wine or Proton on Linux?** No. The engine runs natively.
+
+**Do I need an RTX card?** No. Ray tracing and DLSS are optional.
 
 ## Draft a GitHub release
 
-1. Update **Highlights** above. The workflow copies **Highlights** and **Install** into the release notes.
-2. Open **Actions → Draft release → Run workflow** and select the branch. Enter a version such as `0.1.0`, or leave it blank for the next patch after the highest numeric tag. With no tags it starts at `0.0.1`.
-3. When all three native builds pass, open **Releases**. Check the draft, its three archives and their checksums. Test each package with a game install and review the redistribution checklist in [AGENTS.md](AGENTS.md) before publishing.
+Update **Highlights** and **Install** above for the release notes. Open [Draft release](https://github.com/Vampire-The-Masquerade/VTM-Redemption/actions/workflows/release.yml), select **Run workflow** and enter a version or leave it blank for the next patch (initially `0.0.1`).
 
-The workflow uses the repository token. Only the draft job requests write access. Publishing is manual.
+After all three builds pass, check the draft and six assets under **Releases**. Follow the [release checklist](AGENTS.md#before-publishing) before publishing manually.
 
 ## Credits and license
 
-Independent project unaffiliated with the game's owners. No game assets are included. The engine is available under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). See [third-party notices](THIRD_PARTY.txt) for bundled components.
+Independent project unaffiliated with the game's owners. Engine licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). Original game artwork shown in screenshots belongs to its respective owners. See [third-party notices](THIRD_PARTY.txt).

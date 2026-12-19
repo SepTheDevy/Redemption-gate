@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Vampire: The Masquerade – Redemption | Open-source game engine</title>
+  <meta name="description" content="Play Vampire: The Masquerade – Redemption (2000) with an open-source Rust engine for Windows, Linux and macOS. Compare HD textures, see features and learn how to install.">
+  <link rel="canonical" href="https://vampire-the-masquerade.github.io/VTM-Redemption/">
+  <link rel="icon" href="media/emblem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <meta name="theme-color" content="#100d16">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Vampire: The Masquerade – Redemption">
+  <meta property="og:description" content="An open-source Rust engine for the original 2000 RPG. Explore the graphics and installation guide for Windows, Linux and macOS.">
+  <meta property="og:url" content="https://vampire-the-masquerade.github.io/VTM-Redemption/">
+  <meta property="og:image" content="https://vampire-the-masquerade.github.io/VTM-Redemption/media/vtm-redemption.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Vampire: The Masquerade – Redemption project emblem over a Gothic skyline">
+  <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    "name": "Vampire: The Masquerade – Redemption",
+    "alternateName": ["VTM Redemption", "VTMR"],
+    "description": "Independent open-source engine for the 2000 PC role-playing game. Requires the original game data.",
+    "url": "https://vampire-the-masquerade.github.io/VTM-Redemption/",
+    "image": "https://vampire-the-masquerade.github.io/VTM-Redemption/media/vtm-redemption.png",
+    "codeRepository": "https://github.com/Vampire-The-Masquerade/VTM-Redemption",
+    "programmingLanguage": "Rust",
+    "runtimePlatform": ["Windows x64", "Linux x64", "macOS Apple Silicon"],
+    "license": ["https://opensource.org/license/mit", "https://www.apache.org/licenses/LICENSE-2.0"]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#install">Skip to installation</a>
+  <header>
+    <nav aria-label="Main">
+      <a class="brand" href="./" aria-label="VTMR home"><img src="media/emblem.svg" width="34" height="34" alt=""> VTMR</a>
+      <a href="#graphics">Graphics</a>
+      <a href="#install">Install</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="hero">
+      <div class="ornament"><img src="media/emblem.svg" width="142" height="142" alt=""></div>
+      <h1>Vampire: The Masquerade <span>Redemption</span></h1>
+      <p>An open-source Rust engine for the 2000 RPG.<br>Native builds target Windows, Linux and macOS.</p>
+      <div class="actions">
+        <a class="button" href="#install">Installation guide</a>
+        <a class="button secondary" href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#build-from-source">Build from source ↗</a>
+      </div>
+      <small>Requires the original PC game files.</small>
+    </div>
+
+    <section id="graphics">
+      <div>
+        <p class="label">Graphics comparison</p>
+        <h2>Prague market square</h2>
+        <p>Move the divider to compare the roof tiles above the stable and the shadows on the cobblestones.</p>
+        <p>Both views show the same frame on Linux. Press <kbd>F10</kbd> in the game to compare your settings with enhancements off.</p>
+        <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#highlights">Explore all improvements ↗</a>
+      </div>
+      <figure>
+        <div class="compare">
+          <img src="media/prague-enhanced.png" alt="The market with HD textures and Ultra ray tracing" width="1088" height="816">
+          <img class="classic" src="media/prague-classic.png" alt="Prague market with original textures and ray tracing off" width="1088" height="816">
+          <div class="divider" aria-hidden="true"></div>
+          <input type="range" min="0" max="100" value="50" aria-label="Percentage of original textures visible" hidden>
+        </div>
+        <figcaption><a href="media/prague-classic.png">Original textures</a><a href="media/prague-enhanced.png">HD + Ultra ray tracing</a></figcaption>
+        <script>
+          const slider = document.querySelector('.compare input')
+          slider.hidden = false
+          slider.addEventListener('input', () => {
+            slider.parentElement.style.setProperty('--split', slider.value + '%')
+          })
+        </script>
+      </figure>
+    </section>
+
+    <section id="features" aria-label="Engine features">
+      <div><h3>Display</h3><p>Play at native resolution or keep the classic 4:3 view. On supported Windows and Linux GPUs, use <kbd>F9</kbd> for ray tracing and <kbd>F11</kbd> for NVIDIA DLSS.</p></div>
+      <div><h3>Pathfinding</h3><p>Turn on <strong>Improved movement</strong> under Options → Controls to steer around obstacles and keep your original destination.</p></div>
+      <div><h3>LAN multiplayer</h3><p>Host or join a local game under Multiplayer → LAN. Storyteller sessions are supported.</p></div>
+    </section>
+
+    <section id="install">
+      <p class="label">Get started</p>
+      <h2>Install VTM Redemption</h2>
+      <p>Check <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases">GitHub Releases ↗</a> for packages. If no release is listed, <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#build-from-source">build from source</a> to create your archive.</p>
+      <ol>
+        <li>Make a writable copy of the original PC game. Back up <code>SaveGames</code> and <code>Crypt</code>.</li>
+        <li>Choose the archive for your system. Extract its contents beside <code>Resource.nob</code>, <code>Codex.nob</code> and <code>classes.zip</code>.</li>
+        <li>Start the engine from that folder using the command below.</li>
+      </ol>
+      <table>
+        <thead><tr><th>System</th><th>Archive ending</th><th>Launch</th></tr></thead>
+        <tbody>
+          <tr><th>Windows x64</th><td>windows-x86_64.zip</td><td><code>start-vtm.cmd</code></td></tr>
+          <tr><th>Linux x64</th><td>linux-x86_64.tar.gz</td><td><code>./vtm</code></td></tr>
+          <tr><th>macOS <span>Apple Silicon</span></th><td>macos-arm64.tar.gz</td><td><code>./vtm</code></td></tr>
+        </tbody>
+      </table>
+      <small>The macOS build runs from Terminal and has no Apple notarization.</small>
+    </section>
+
+    <section id="faq">
+      <p class="label">FAQ</p>
+      <h2>Common questions</h2>
+      <details>
+        <summary>Is this an official remaster?</summary>
+        <p>No. VTM Redemption is an independent engine for Vampire: The Masquerade – Redemption (2000). You supply the original levels, artwork, audio and scripts from your installed game.</p>
+      </details>
+      <details>
+        <summary>Do I need Wine or Proton on Linux?</summary>
+        <p>No. The engine runs natively on Linux. Copy your original game data to a writable folder and follow the <a href="#install">installation guide</a>.</p>
+      </details>
+      <details>
+        <summary>How do I enable HD textures?</summary>
+        <p>In the game folder, run <code>./vtm-hd generate --install . --upscaler builtin</code>. In Windows PowerShell, use <code>.\vtm-hd.exe</code> in place of <code>./vtm-hd</code>. The tool writes upscaled textures to <code>HD/</code> and keeps the original archives intact.</p>
+      </details>
+      <details>
+        <summary>Do I need an RTX graphics card?</summary>
+        <p>No. Ray tracing and NVIDIA DLSS are optional. Both can stay off.</p>
+      </details>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption">Source code ↗</a>
+    <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues">Report a bug ↗</a>
+    <p>Independent project. The original game and artwork belong to their respective owners.</p>
+  </footer>
+</body>
+</html>

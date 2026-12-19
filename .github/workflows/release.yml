@@ -114,4 +114,4 @@ jobs:
           grep -q '^## Install$' notes.md
           cat notes.md >> "$GITHUB_STEP_SUMMARY"
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --draft --title "vtm $VERSION" --notes-file notes.md "${assets[@]}"
+            --draft --title "Vampire: The Masquerade – Redemption | Engine $VERSION" --notes-file notes.md "${assets[@]}"

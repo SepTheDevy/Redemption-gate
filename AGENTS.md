@@ -11,3 +11,11 @@
 2. Review the dependency notices and provide corresponding source for the shipped OpenAL Soft, FFmpeg and Temurin builds, including build scripts. Check NVIDIA attribution and redistribution terms and the Microsoft runtime terms.
 3. Test the downloaded Mac archive on Apple Silicon. The workflow has no Developer ID signing or notarization step.
 4. Leave the release in draft until a maintainer approves publication.
+
+## Launch the project site
+
+Preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open http://127.0.0.1:8000/.
+
+After the repository is public, select **Settings → Pages → Source → GitHub Actions**. Run **Deploy GitHub Pages** on `main`. Later changes to `site/` deploy automatically. The job skips private repositories.
+
+Verify https://vampire-the-masquerade.github.io/VTM-Redemption/ before adding it to **About → Website** and the README. Upload `site/media/vtm-redemption.png` under **Settings → Social preview**. Update the README status when the first release ships.
