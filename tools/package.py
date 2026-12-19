@@ -116,6 +116,9 @@ def engine(host, version, stage, cache):
     if not WINDOWS and not any(" " in str(p) for p in (cargo, target)):
         env["CFLAGS"] = (env.get("CFLAGS", "") +
                          f" -ffile-prefix-map={cargo}/registry/src=registry -ffile-prefix-map={target}=target")
+    if WINDOWS:
+        # The cmake crate reads this toolchain file, so SDL uses the same static MSVC runtime as Rust.
+        env["CMAKE_TOOLCHAIN_FILE_" + host.replace("-", "_")] = (TOOLS / "cmake/msvc-static-runtime.cmake").as_posix()
     # Keep MSVC's static CRT flag away from procedural macros built for the host.
     args = ["--target", host] if WINDOWS else []
     run("cargo", "build", "--release", "--locked", "-p", "vtm", "-p", "vtm-hd", "--bins", *args, env=env)
@@ -212,7 +215,7 @@ def verify(folder, version, libs):
         require(not re.search(r"vcruntime|msvcp14|api-ms-win-crt", imports), "Expected a static MSVC runtime")
     elif MAC:
         for binary in [exe, folder / "vtm-hd", *(folder / "lib").iterdir()]:
-            run("lipo", "-verify_arch", "arm64", binary)
+            run("lipo", binary, "-verify_arch", "arm64")
             for dep in output("otool", "-L", binary).splitlines()[1:]:
                 require(dep.strip().startswith(("/usr/lib/", "/System/", "@loader_path/", "@rpath/")),
                         f"Non-portable dependency of {binary}: {dep}")
