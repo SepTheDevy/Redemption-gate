@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   version:
+    # Releases come from main only. The build and draft jobs need this job, so they skip too.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     outputs:
       number: ${{ steps.select.outputs.number }}
