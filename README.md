@@ -36,7 +36,7 @@ The same frame in Monastery 3 on Linux, with the interface hidden. Compare Chris
 | Linux x64 | `linux-x86_64.tar.gz` | Run `./vtm` in a terminal |
 | macOS on Apple Silicon | `macos-arm64.tar.gz` | Run `./vtm` in Terminal |
 
-Each archive has a matching `.sha256` checksum. The Mac build has no Apple notarization.
+Each archive has a matching `.sha256` checksum. The Mac build has no Apple notarization. Each platform also has a `-source.tar.gz` with the complete source it was built from.
 
 **Optional HD textures** — In the game folder, run `./vtm-hd generate --install . --upscaler builtin` (use `.\vtm-hd.exe` in Windows PowerShell). This writes to `HD/` and preserves the original archives.
 
@@ -64,7 +64,7 @@ From the repository root, run `python3 tools/package.py 0.1.0`. Replace the vers
 
 Update **Highlights** and **Install** above for the release notes. Open [Draft release](https://github.com/Vampire-The-Masquerade/VTM-Redemption/actions/workflows/release.yml), select **Run workflow** and enter a version or leave it blank for the next patch (initially `0.0.1`).
 
-After all three builds pass, check the draft and six assets under **Releases**. Follow the [release checklist](AGENTS.md#before-publishing) before publishing manually.
+After all three builds pass, check the draft and twelve assets under **Releases**. Follow the [release checklist](AGENTS.md#before-publishing) before publishing manually.
 
 ## Credits and license
 

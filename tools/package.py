@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import io
 import os
 import platform
 import re
@@ -67,6 +68,10 @@ def fetch(path, url, sha):
     return path
 
 
+def extract(tar, dest):
+    tar.extractall(dest, **({"filter": "tar"} if hasattr(tarfile, "tar_filter") else {}))
+
+
 def unpack(row, work, cache):
     _, name, sha, url = row
     archive = fetch(cache / "download" / name, url, sha)
@@ -76,7 +81,9 @@ def unpack(row, work, cache):
         with zipfile.ZipFile(archive) as z:
             z.extractall(dest)
     else:
-        run("tar", "xf", archive, "-C", dest)
+        # Not the tar command: on Windows, System32's tar.exe hangs on these archives.
+        with tarfile.open(archive) as tar:
+            extract(tar, dest)
     root, = dest.iterdir()
     return root
 
@@ -251,9 +258,53 @@ def archive(stage, dist, name, version, libs):
         unpacked.mkdir()
         run("tar", "xzf", out, "-C", unpacked)
     verify(unpacked, version, libs)
-    checksum = f"{digest(out)}  {out.name}\n"
-    out.with_name(out.name + ".sha256").write_text(checksum, encoding="ascii", newline="\n")
-    print(checksum, end="")
+    checksum(out)
+
+
+def checksum(path):
+    line = f"{digest(path)}  {path.name}\n"
+    path.with_name(path.name + ".sha256").write_text(line, encoding="ascii", newline="\n")
+    print(line, end="")
+
+
+SOURCES_TXT = """Complete source of {name}
+
+vtm/          The engine at the commit this package was built from, with its build script (tools/package.py) and
+              pinned dependencies (Cargo.lock, tools/deps/media.lock, tools/jre/jre21.lock).
+vendor/       Every Rust crate the build compiles, including the SDL 3 C sources. vtm/.cargo/config.toml points
+              Cargo here, so Cargo needs no network for them.
+third-party/  The unmodified upstream source archives of the shipped OpenAL Soft and FFmpeg libraries and of the
+              Temurin JDK the bundled Java runtime is made from. Their SHA-256 sums are in the lock files above.
+
+To rebuild the package, follow "Build from source" in vtm/README.md. tools/package.py reuses the archives in
+third-party/ when they are copied to vtm/target/downloads/download/.
+The NVIDIA DLSS runtime in the Windows and Linux packages is distributed by NVIDIA as a binary only.
+"""
+
+
+def sources(name, work, cache, dist):
+    """Write the complete source of this build beside its archive: the repository at HEAD, the vendored Rust crates
+    and the upstream source archives of OpenAL Soft, FFmpeg and the Temurin JDK."""
+    if output("git", "status", "--porcelain"):
+        print("warning: the source archive holds HEAD; uncommitted changes are not in it", flush=True)
+    root = work / "src"  # A short path keeps the deepest vendored file below the Windows path limit.
+    with tarfile.open(fileobj=io.BytesIO(subprocess.check_output(["git", "archive", "--prefix=vtm/", "HEAD"]))) as tar:
+        extract(tar, root)
+    config = root / "vtm/.cargo/config.toml"
+    require(not config.exists(), "The repository has its own .cargo/config.toml")
+    config.parent.mkdir(exist_ok=True)
+    config.write_text('[source.crates-io]\nreplace-with = "vendored-sources"\n\n'
+                      '[source.vendored-sources]\ndirectory = "../vendor"\n', encoding="utf-8", newline="\n")
+    run("cargo", "vendor", "--quiet", "--locked", "--versioned-dirs", root / "vendor", stdout=subprocess.DEVNULL)
+    third = root / "third-party"
+    third.mkdir()
+    for _, file, sha, url in [*lock("deps/media.lock").values(), lock("jre/jre21.lock")["sources"]]:
+        shutil.copy2(fetch(cache / "download" / file, url, sha), third / file)
+    (root / "SOURCES.txt").write_text(SOURCES_TXT.format(name=name), encoding="utf-8", newline="\n")
+    out = dist / (name + "-source.tar.gz")
+    with tarfile.open(out, "w:gz") as tar:
+        tar.add(root, arcname=name + "-source", filter=portable_owner)
+    checksum(out)
 
 
 def main():
@@ -292,6 +343,7 @@ def main():
         runtime(lock("jre/jre21.lock")[jdk], work, cache, stage)
         media(libs, work, cache, stage)
         archive(stage, args.dist, name, version, libs)
+        sources(name, work, cache, args.dist)
 
 
 if __name__ == "__main__":

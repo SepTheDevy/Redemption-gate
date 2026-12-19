@@ -100,14 +100,15 @@ jobs:
           pattern: package-*
           merge-multiple: true
           path: dist
-      - name: Verify the six assets and prepare the draft
+      - name: Verify the twelve assets and prepare the draft
         working-directory: dist
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.version.outputs.number }}
         run: |
           assets=()
-          for platform in linux-x86_64.tar.gz windows-x86_64.zip macos-arm64.tar.gz; do
+          for platform in linux-x86_64.tar.gz windows-x86_64.zip macos-arm64.tar.gz \
+              linux-x86_64-source.tar.gz windows-x86_64-source.tar.gz macos-arm64-source.tar.gz; do
             file="vtm-$VERSION-$platform"
             sha256sum --check "$file.sha256"
             assets+=("$file" "$file.sha256")
