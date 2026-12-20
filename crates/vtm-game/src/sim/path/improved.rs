@@ -2,6 +2,7 @@
 //! gives two independent costs. Each passage has a fixed representative point so the
 //! distance to the destination is a consistent lower bound, even with congestion.
 use super::*;
+use crate::sim::walk::stub::hdist;
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap};
 
@@ -10,6 +11,43 @@ struct Passage {
     a: Vec3,
     b: Vec3,
     point: Vec3,
+}
+
+/// A stair riser is a blocked node between two treads. A split edge can leave
+/// only a short fragment in the links on one side (Ardan's Chantry 2). Recover
+/// its span from the other rim only when the fragment lines up with one end.
+fn stair_span(nav: &NavLevel, from: u32, link: &Link) -> Option<Link> {
+    let (riser, tread) = if nav.regions[from as usize].blocked {
+        (from, link.target)
+    } else {
+        (link.target, from)
+    };
+    let node = &nav.regions[riser as usize];
+    if !node.blocked || node.links.len() != 2 || nav.regions[tread as usize].blocked {
+        return None;
+    }
+    let other = node.links.iter().find(|edge| edge.target != tread)?;
+    if other.length <= link.length
+        || (other.start[2] - link.start[2]).abs() < 0.01
+        || other.dir[2] != 0.0
+        || link.dir[2] != 0.0
+    {
+        return None;
+    }
+    let a = other.start;
+    let b = add(a, scale(other.dir, other.length));
+    let end = add(link.start, scale(link.dir, link.length));
+    let aligned = |p, q| {
+        hdist(p, a) < 0.01 && hdist(q, add(a, scale(other.dir, link.length))) < 0.01
+            || hdist(p, b) < 0.01 && hdist(q, sub(b, scale(other.dir, link.length))) < 0.01
+    };
+    (aligned(link.start, end) || aligned(end, link.start)).then_some(Link {
+        start: [a[0], a[1], link.start[2]],
+        dir: other.dir,
+        length: other.length,
+        flags: link.flags | LINK_ENTER_OFFSET | LINK_LEAVE_OFFSET,
+        ..*link
+    })
 }
 
 impl Passage {
@@ -207,7 +245,10 @@ pub fn search(
             let Some((p, penalty, best)) = passages
                 .entry((region, k))
                 .or_insert_with(|| {
-                    let passage = Passage::new(link, start, dir, asker.radius)?;
+                    let passage = Passage::new(link, start, dir, asker.radius).or_else(|| {
+                        let span = stair_span(nav, region, link)?;
+                        Passage::new(&span, start, dir, asker.radius)
+                    })?;
                     let (p, penalty) = passage.choose(start, goal, asker.radius, &mut occupied);
                     Some((p, penalty, f64::INFINITY))
                 })
@@ -232,4 +273,105 @@ pub fn search(
         }
     }
     PathResult::Failed(PathFailure::NoWay)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use level::{LINK_BLOCKED_NODE, Polygon, Region, Sector};
+
+    // The upper tread ends in a split edge. Both directions of the upper
+    // link describe only the first unit, while the lower rim spans the step.
+    fn stairs() -> NavLevel {
+        let upper = Link {
+            flags: LINK_ENTER_OFFSET,
+            target: 1,
+            length: 1.,
+            dir: [-1., 0., 0.],
+            start: [1., 0., 16.],
+        };
+        let lower = Link {
+            flags: LINK_ENTER_OFFSET | LINK_LEAVE_OFFSET,
+            target: 1,
+            length: 128.,
+            dir: [1., 0., 0.],
+            start: [0.; 3],
+        };
+        let reverse = |link: Link, target| Link {
+            flags: link.flags | LINK_BLOCKED_NODE,
+            target,
+            start: add(link.start, scale(link.dir, link.length)),
+            dir: scale(link.dir, -1.),
+            ..link
+        };
+        let region = |links, blocked| Region {
+            links,
+            lines: vec![],
+            blocked,
+        };
+        let floor = |region, z| Polygon::new([0., 0., 1.], z, vec![], true, Some(region));
+        NavLevel {
+            regions: vec![
+                region(vec![upper], false),
+                region(vec![reverse(upper, 0), reverse(lower, 2)], true),
+                region(vec![lower], false),
+            ],
+            sectors: vec![Sector {
+                hull: vec![],
+                portals: vec![],
+                polygons: vec![floor(0, 16.), floor(2, 0.)],
+                walkable: vec![0, 1],
+            }],
+        }
+    }
+
+    fn route(nav: &NavLevel, down: bool) -> PathResult {
+        let top = (
+            [64., -64., 16.],
+            PolyRef {
+                sector: 0,
+                surface: 0,
+            },
+        );
+        let bottom = (
+            [64., 64., 0.],
+            PolyRef {
+                sector: 0,
+                surface: 1,
+            },
+        );
+        let (start, goal) = if down { (top, bottom) } else { (bottom, top) };
+        search(
+            nav,
+            start.0,
+            Some(start.1),
+            goal.0,
+            goal.1,
+            Asker {
+                is_actor: true,
+                radius: 32.,
+            },
+            |_| false,
+        )
+    }
+
+    #[test]
+    fn split_stair_edge_keeps_both_heights_in_both_directions() {
+        let nav = stairs();
+        let top = [64., 0., 16.];
+        let bottom = [64., 0., 0.];
+        assert_eq!(route(&nav, true), PathResult::Waypoints(vec![top, bottom]));
+        assert_eq!(route(&nav, false), PathResult::Waypoints(vec![bottom, top]));
+    }
+
+    #[test]
+    fn narrow_links_still_require_a_matching_riser() {
+        let mut nav = stairs();
+        let refused = PathResult::Failed(PathFailure::NoWay);
+        nav.regions[1].blocked = false;
+        assert_eq!(route(&nav, true), refused);
+        nav.regions[1].blocked = true;
+        nav.regions[1].links[1].start[1] += 1.;
+        assert_eq!(route(&nav, true), refused);
+    }
 }
