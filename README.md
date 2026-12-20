@@ -10,6 +10,8 @@
 
 ## Graphics comparison
 
+**[▶ Watch the 35-second gameplay comparison](https://vampire-the-masquerade.github.io/VTM-Redemption/#video)** (1920 × 1440). See the same scenes with enhancements off and on. The final shot compares native rendering with DLSS Quality using Ultra ray tracing on both sides.
+
 | 640 × 480 · Original textures | 1600 × 1200 · HD textures |
 |:---:|:---:|
 | [<img src="site/media/monastery-classic.png" width="500" alt="Christof and an archer in the torchlit monastery with ray tracing off">](site/media/monastery-classic.png) | [<img src="site/media/monastery-enhanced.png" width="500" alt="The same view with Ultra ray tracing and sharper detail on Christof’s shield and the stone walls">](site/media/monastery-enhanced.png) |
