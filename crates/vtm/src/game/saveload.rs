@@ -643,10 +643,11 @@ pub(super) fn apply_saved_world(
             }
         }
     }
-    // A scene thing without a record is gone.
+    // The scene build already placed these things in the simulation. A removed
+    // gate without a save record must also leave the collision lists.
     for &ti in scene_things.values() {
         if !restored.contains(&ti) {
-            run.gone[ti] = true;
+            run.discard_thing(ti);
         }
     }
     // `load` rev 10 §6.1, `saveload` rev 7 §4.2: a weapon made current while the world is restored
@@ -659,7 +660,7 @@ pub(super) fn apply_saved_world(
         .map(|&(t, _)| t)
         .collect();
     for t in &dropped {
-        run.gone[*t] = true;
+        run.discard_thing(*t);
     }
     run.trails.retain(|(t, _)| !dropped.contains(t));
     // The items the saved actors carry: their

@@ -979,9 +979,7 @@ impl WorldGame {
                 .collect();
             // The old scene's things are removed: out of the world's sectors and collisions, as a thing that is gone.
             for &i in &old_scene {
-                old.gone[i] = true;
-                old.sim.things[i].sector = None;
-                old.sim.things[i].disable_collide = true;
+                old.discard_thing(i);
             }
             // The old scene's regions leave the sectors' region lists and every thing forgets its states for them,
             // without `exited`; its sector and point sounds leave the sectors' sound lists.

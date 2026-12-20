@@ -511,6 +511,13 @@ pub struct Running {
 }
 
 impl Running {
+    /// Permanently remove a thing from both the live world and movement.
+    /// Temporary hiding during script restoration must keep its movement state.
+    pub(crate) fn discard_thing(&mut self, ti: usize) {
+        self.gone[ti] = true;
+        self.sim.discard(ti);
+    }
+
     /// The controlled character: the current player when it is a member, else the party's first
     /// member; its thing index.
     pub fn controlled(&self) -> Option<usize> {
@@ -2037,7 +2044,7 @@ impl WorldGame {
                 let mut out = Vec::new();
                 for ti in list {
                     if !r.gone[ti] {
-                        r.gone[ti] = true;
+                        r.discard_thing(ti);
                         out.push(r.guid(ti));
                     }
                 }

@@ -590,6 +590,17 @@ impl MoveSim {
         self.things[id] = t;
     }
 
+    /// Retire a deleted thing without shifting the indices of other things.
+    /// Collision queries use the sector lists independently of the live world.
+    pub fn discard(&mut self, id: ThingId) {
+        let t = &mut self.things[id];
+        self.lists.change(id, t.sector.take(), None);
+        t.standing = None;
+        t.disable_collide = true;
+        t.move_kind = MoveKind::None;
+        self.state[id] = State::default();
+    }
+
     /// Movement §9.2: "a walker or physics thing has a standing polygon (the floor it is on)": one without gets the
     /// polygon of the §9.2 ray from its position.
     fn ground_thing(&self, t: &mut MoveThing) {
@@ -2356,4 +2367,42 @@ fn leg_note(w: &Walk, from: Vec3, by: LegBy) -> Event {
         dir: ok.then_some(w.dir),
         remaining: ok.then_some(w.remaining),
     }
+}
+
+#[test]
+fn discarded_gate_stops_blocking_both_movement_modes() {
+    let mut sim = MoveSim::new(NavLevel {
+        sectors: vec![path::level::Sector {
+            hull: vec![],
+            portals: vec![],
+            polygons: vec![],
+            walkable: vec![],
+        }],
+        regions: vec![],
+    });
+    let gate_pos = [64., 0., 0.];
+    let gate = sim.add(MoveThing {
+        pos: gate_pos,
+        sector: Some(0),
+        shape: ShapeKind::Box,
+        bbox: Some(([-4., -96., 0.], [4., 96., 160.])),
+        ..MoveThing::default()
+    });
+    let walker = sim.add(MoveThing {
+        ttype: ThingType::Player,
+        sector: Some(0),
+        shape: ShapeKind::Cylinder,
+        radius: 32.,
+        height: 128.,
+        ..MoveThing::default()
+    });
+
+    let forward = [1., 0., 0.];
+    assert_eq!(sim.blocker(walker, gate_pos, forward), Some(gate));
+    assert!(sim.obstacle(walker, gate_pos));
+
+    sim.discard(gate);
+    assert_eq!(sim.blocker(walker, gate_pos, forward), None);
+    assert!(!sim.obstacle(walker, gate_pos));
+    assert!(sim.sector_lists().recent_first(0).eq([walker]));
 }

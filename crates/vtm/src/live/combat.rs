@@ -543,7 +543,7 @@ impl Handle {
         let deleted = self
             .run(|r, _| {
                 let ti = r.index_of(g)?;
-                r.gone[ti] = true;
+                r.discard_thing(ti);
                 r.to_delete.retain(|&x| x != ti);
                 Some(())
             })

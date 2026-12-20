@@ -6,7 +6,7 @@
 
 [Releases](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases) · [Install](#install) · [Features](#highlights) · [Build from source](#build-from-source) · [FAQ](#faq) · [Game on Wikipedia](https://en.wikipedia.org/wiki/Vampire:_The_Masquerade_%E2%80%93_Redemption) · [Report a bug](https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues/new)
 
-**Pre-release** — [Build from source](#build-from-source) to try the engine. Linux packaging passed CI. Windows and macOS builds are still in testing.
+[Download the latest release](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases/latest) for Windows, Linux or Apple Silicon Macs.
 
 ## Graphics comparison
 
@@ -18,6 +18,7 @@ The same frame in Monastery 3 on Linux, with the interface hidden. Compare Chris
 
 ## Highlights
 
+- **Ardan’s Chantry** — Improved movement now handles the last step on level 2. Loading a save after the gate opens on level 3 keeps the way to level 4 clear in both movement modes.
 - **Graphics** — Choose native resolution, classic 4:3, supersampling, sharpening and smoother lighting in **Options → Display → Advanced → Image Quality**. **F10** compares settings with enhancements off. **F12** shows frame rate.
 - **Ray tracing and NVIDIA DLSS** — On Windows and Linux, **F9** toggles ray tracing on supported Vulkan GPUs. **F11** toggles DLSS on compatible NVIDIA hardware.
 - **Pathfinding** — Enable **Improved movement** in **Options → Controls** to steer around obstacles while keeping your destination.
