@@ -40,6 +40,7 @@
   <header>
     <nav aria-label="Main">
       <a class="brand" href="./" aria-label="VTMR home"><img src="media/emblem.svg" width="34" height="34" alt=""> VTMR</a>
+      <a href="#video">Video</a>
       <a href="#graphics">Graphics</a>
       <a href="#install">Install</a>
       <a href="#faq">FAQ</a>
@@ -58,7 +59,22 @@
       <small>Requires the original PC game files.</small>
     </div>
 
-    <section id="graphics">
+    <section id="video" class="showcase">
+      <div>
+        <p class="label">Gameplay video · 35 seconds</p>
+        <h2 id="video-title">Graphics in motion</h2>
+        <p>Watch Christof cross Judith Bridge and explore the monastery with graphics enhancements off and on. Compare the cobblestones, shadows and edges of his armor.</p>
+        <p>The final seven seconds compare native 1920&nbsp;×&nbsp;1440 with NVIDIA DLSS Quality. Both views use Ultra ray tracing.</p>
+        <a href="media/VTM-Redemption-with-DLSS-1920x1440.mp4" download>Download the video (MP4, 84 MB)</a>
+      </div>
+      <video controls playsinline preload="none" width="1920" height="1440"
+             aria-labelledby="video-title" poster="media/graphics-comparison.jpg">
+        <source src="media/VTM-Redemption-with-DLSS-1920x1440.mp4" type="video/mp4">
+        <track kind="captions" src="media/graphics-comparison.vtt" srclang="en" label="English">
+      </video>
+    </section>
+
+    <section id="graphics" class="showcase">
       <div>
         <p class="label">Graphics comparison</p>
         <h2>Monastery by torchlight</h2>

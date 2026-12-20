@@ -68,7 +68,8 @@ section, footer { padding-block: 4rem; border-bottom: 1px solid var(--rule) }
 h2, h3 { color: var(--ivory); font: normal clamp(2rem, 3.7vw, 2.9rem)/1.2 var(--serif) }
 h3 { font-size: 1.7rem }
 .label { color: var(--gold); text-transform: uppercase; letter-spacing: .19em; font-size: .77rem; font-weight: 600; margin: 0 0 .7rem }
-#graphics, #features { display: grid; gap: 5%; align-items: center; grid-template-columns: 2fr 3fr }
+.showcase, #features { display: grid; gap: 5%; align-items: center; grid-template-columns: 2fr 3fr }
+video { display: block; width: 100%; height: auto; outline: 1px solid #aa7454 }
 #features { grid-template-columns: repeat(3, 1fr); align-items: start }
 #features p { margin-bottom: 0 }
 code, kbd { color: var(--ivory); background: #30242f; font-size: .91em; padding: .1em .3em; border-radius: 3px; overflow-wrap: anywhere }
@@ -134,7 +135,7 @@ footer { text-align: center; font-size: .88rem; border: 0; padding-block: 2rem }
 footer a { margin-inline: .65rem }
 
 @media (max-width: 850px) {
-  #graphics, #features { grid-template-columns: 1fr; gap: 2rem }
+  .showcase, #features { grid-template-columns: 1fr; gap: 2rem }
   section { padding-block: 2.5rem; max-width: 640px }
   .hero { background-size: max(100%, 940px) 100%; padding: 100px 0 80px }
   .hero p { width: 78%; font-size: 1rem }
