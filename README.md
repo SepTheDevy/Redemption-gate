@@ -10,7 +10,11 @@
 
 ## Graphics comparison
 
-**[▶ Watch the 35-second gameplay comparison](https://vampire-the-masquerade.github.io/VTM-Redemption/#video)** (1920 × 1440). See the same scenes with enhancements off and on. The final shot compares native rendering with DLSS Quality using Ultra ray tracing on both sides.
+See the same scenes with graphics enhancements off and on. The final seven seconds compare native rendering and NVIDIA DLSS Quality. Both sides use Ultra ray tracing in that shot.
+
+https://github.com/user-attachments/assets/20f1ce5d-06a2-4765-8c10-1268d08519b9
+
+[Watch the full-quality video with optional captions](https://vampire-the-masquerade.github.io/VTM-Redemption/#video) · 1920 × 1440 · 35 seconds
 
 | 640 × 480 · Original textures | 1600 × 1200 · HD textures |
 |:---:|:---:|
