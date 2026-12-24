@@ -116,10 +116,10 @@ impl UiImage {
 
     /// Sets every pixel to `word`.
     pub fn fill(&mut self, word: u32) {
-        for y in 0..self.height as i32 {
-            for x in 0..self.width as i32 {
-                self.put(x, y, word);
-            }
+        let bytes = word.to_le_bytes();
+        let n = self.format.bytes();
+        for p in self.data.chunks_exact_mut(n) {
+            p.copy_from_slice(&bytes[..n]);
         }
     }
 
@@ -138,7 +138,8 @@ impl UiImage {
 pub enum CopyMode {
     /// Every source pixel replaces the destination pixel, transparent ones included (the default).
     Replace,
-    /// Only pixels that pass [`UiImage::key_passes`] are written (element `flags` containing 4).
+    /// Only pixels that pass [`UiImage::key_passes`] are written (element `flags` containing 4). Between `ARGB8888`
+    /// images a partly transparent pixel is blended over the destination ([`blend`]).
     Keyed,
 }
 
@@ -208,6 +209,38 @@ pub fn copy_word(from: TexelFormat, to: TexelFormat, word: u32) -> u32 {
     }
 }
 
+/// An `ARGB8888` pixel laid over another by its alpha.
+pub fn blend(over: u32, under: u32) -> u32 {
+    let (o, u) = (
+        over.to_le_bytes().map(u32::from),
+        under.to_le_bytes().map(u32::from),
+    );
+    // What of the pixel below still shows, in 1/255.
+    let below = u[3] * (255 - o[3]) / 255;
+    let alpha = o[3] + below;
+    if alpha == 0 {
+        return 0;
+    }
+    let c = |i: usize| ((o[i] * o[3] + u[i] * below + alpha / 2) / alpha) as u8;
+    u32::from_le_bytes([c(0), c(1), c(2), alpha as u8])
+}
+
+/// [`copy_into`] of unconverted words that all replace: whole row pieces.
+fn copy_rows(dst: &mut UiImage, src: &UiImage, x: i32, y: i32) {
+    let n = src.format.bytes();
+    let (x0, x1) = (x.max(0), (x + src.width as i32).min(dst.width as i32));
+    let (y0, y1) = (y.max(0), (y + src.height as i32).min(dst.height as i32));
+    if x0 >= x1 {
+        return;
+    }
+    let len = (x1 - x0) as usize * n;
+    for row in y0..y1 {
+        let from = ((row - y) as usize * src.width as usize + (x0 - x) as usize) * n;
+        let to = (row as usize * dst.width as usize + x0 as usize) * n;
+        dst.data[to..to + len].copy_from_slice(&src.data[from..from + len]);
+    }
+}
+
 /// Copies `src` into `dst` with its row 0, column 0 at `dst` position `(x, y)` (y up); pixels outside `dst` are
 /// cut. The words are copied as stored; only between images of different pixel sizes, which
 /// the original's format choices never produce, the source is converted ([`copy_word`]). Never fails.
@@ -218,6 +251,13 @@ pub fn copy_into(
     y: i32,
     mode: CopyMode,
 ) -> Result<(), CopyError> {
+    if mode == CopyMode::Replace && src.format.bytes() == dst.format.bytes() {
+        copy_rows(dst, src, x, y);
+        return Ok(());
+    }
+    // Only HD images are 32-bit: the original's keyed copies move whole words.
+    let soft =
+        mode == CopyMode::Keyed && src.format == TexelFormat::A8R8G8B8 && dst.format.bytes() == 4;
     for sy in 0..src.height as i32 {
         let dy = y + sy;
         if dy < 0 || dy >= dst.height as i32 {
@@ -232,7 +272,11 @@ pub fn copy_into(
             if mode == CopyMode::Keyed && !UiImage::key_passes(src.format, w) {
                 continue;
             }
-            dst.put(dx, dy, copy_word(src.format, dst.format, w));
+            let mut word = copy_word(src.format, dst.format, w);
+            if soft && word >> 24 < 255 {
+                word = blend(word, dst.get(dx, dy).expect("inside the destination"));
+            }
+            dst.put(dx, dy, word);
         }
     }
     Ok(())
@@ -330,15 +374,9 @@ pub fn under(
         if !c.overlaps(pos, size) {
             continue;
         }
-        // Only the pixels that lie inside this canvas's image are taken from it (read in place: no copy of the
-        // region, performance phase 1c).
-        for y in 0..size.1 as i32 {
-            for x in 0..size.0 as i32 {
-                if let Some(w) = c.image.get(pos.0 - c.pos.0 + x, pos.1 - c.pos.1 + y) {
-                    out.put(x, y, copy_word(c.image.format, format, w));
-                }
-            }
-        }
+        // Only the pixels that lie inside this canvas's image are taken from it.
+        let at = (c.pos.0 - pos.0, c.pos.1 - pos.1);
+        let _ = copy_into(&mut out, &c.image, at.0, at.1, CopyMode::Replace);
     }
     out
 }

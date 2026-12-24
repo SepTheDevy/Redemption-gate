@@ -12,6 +12,40 @@ pub const SCOPES: [(&str, &str); 2] = [
     ("LMaterials.nob", "materials/"),
 ];
 
+/// The folder of the interface art (`ui/materials/`, `ui/icons/`), stored in the language archive.
+pub const UI_SCOPE: &str = "ui/";
+
+/// Whether a file name is a language archive's (`Local_Eng.nob`).
+fn is_language_archive(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    n.starts_with("local_") && n.ends_with(".nob")
+}
+
+/// The language archives of `install`, by name. Installs have one; without any, no interface art is listed.
+fn language_archives(install: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<PathBuf> = std::fs::read_dir(install)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_name().to_str().is_some_and(is_language_archive))
+        .map(|e| e.path())
+        .filter(|p| p.is_file())
+        .collect();
+    v.sort();
+    v
+}
+
+/// Whether a key is interface art: such an image is shown once, not tiled.
+pub fn is_ui(key: &str) -> bool {
+    key.starts_with(UI_SCOPE)
+}
+
+/// Whether a key is a picture cut out along its outline and laid over other art: an item or power icon, or the
+/// cursor. The engine blends the soft edges of these HD images (`vtm`'s `hd::is_cutout`).
+pub fn is_cutout(key: &str) -> bool {
+    key.starts_with("ui/icons/") || key.starts_with("ui/materials/cursor")
+}
+
 /// The extension of the members in scope (TGA members only), compared on the lower-cased key.
 pub const TGA_EXTENSION: &str = ".tga";
 
@@ -38,9 +72,18 @@ impl Source {
     pub fn open(install: &Path) -> Result<Source, String> {
         let mut archives = Vec::new();
         let mut members = BTreeMap::new();
+        let mut files = Vec::new();
         for (file, scope) in SCOPES {
             let path = find_file_ci(install, file)
                 .ok_or_else(|| format!("{file} not found in {}", install.display()))?;
+            files.push((path, scope));
+        }
+        files.extend(
+            language_archives(install)
+                .into_iter()
+                .map(|p| (p, UI_SCOPE)),
+        );
+        for (path, scope) in files {
             let f = File::open(&path).map_err(|e| format!("open {}: {e}", path.display()))?;
             let a = Archive::from_file(f)
                 .map_err(|_| format!("{} is not an archive", path.display()))?;
@@ -137,6 +180,16 @@ pub fn key_dir(key: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interface_art_is_in_the_language_archive() {
+        assert!(is_language_archive("Local_Eng.nob"));
+        assert!(is_language_archive("LOCAL_FRE.NOB"));
+        assert!(!is_language_archive("Levels.nob"));
+        assert!(!is_language_archive("Local_Eng.txt"));
+        assert!(is_ui("ui/materials/statusbarsp_01.tga"));
+        assert!(!is_ui("materials/prague/a.tga"));
+    }
 
     #[test]
     fn keys_and_file_names() {

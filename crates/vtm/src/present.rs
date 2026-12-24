@@ -69,6 +69,10 @@ pub struct UiImages {
     /// By lower-case name followed by the format's key byte ([`format_key`]).
     widgets: HashMap<Vec<u8>, Option<UiImage>>,
     fonts: HashMap<Vec<u8>, Option<Rc<Font>>>,
+    /// The HD folder when it holds interface art.
+    hd: Option<crate::hd::HdFolder>,
+    /// Pixels per layout unit of the images: 1 (the originals) unless HD art is shown ([`crate::uihd`]).
+    scale: u32,
 }
 
 /// Calls `f` with `name` in lower case followed by `extra` (when given), made on the stack when it is short
@@ -111,10 +115,35 @@ impl UiImages {
             textures: HashMap::new(),
             widgets: HashMap::new(),
             fonts: HashMap::new(),
+            hd: None,
+            scale: 1,
         }
     }
 
-    fn bytes(&self, kind: AssetKind, name: &[u8]) -> Option<Vec<u8>> {
+    /// Changes the pixels per layout unit; the images are made again when they are next used.
+    fn set_scale(&mut self, scale: u32) {
+        self.scale = scale;
+        self.textures.clear();
+        self.widgets.clear();
+    }
+
+    /// The format of images made at run time.
+    fn generated_format(&self) -> TexelFormat {
+        if self.scale == 1 {
+            UiMode::Bits16.generated_format()
+        } else {
+            TexelFormat::A8R8G8B8
+        }
+    }
+
+    /// An image at the HD scale, `format` being the 16-bit format of the original path.
+    fn scaled(&self, bytes: &[u8], key: Option<&str>, format: PixelFormat) -> Option<UiImage> {
+        let hd = self.hd.as_ref().zip(key);
+        crate::uihd::image(bytes, format, hd, self.scale)
+    }
+
+    /// The bytes of an image and its HD key.
+    fn bytes(&self, kind: AssetKind, name: &[u8]) -> Option<(Vec<u8>, Option<String>)> {
         let d = self.data.as_ref()?;
         let request = Request {
             kind: Some(kind),
@@ -125,7 +154,8 @@ impl UiImages {
             },
         };
         let mut o = d.res.open(&d.fs, &request)?;
-        Some(read_all(&mut o.stream))
+        let key = crate::hd::found_key(&d.res, &o.found);
+        Some((read_all(&mut o.stream), key))
     }
 
     /// A layout background or cursor on the texture path (1-bit alpha, no mip levels, 16-bit mode; 2d §4.3,
@@ -136,7 +166,12 @@ impl UiImages {
         }
         let key = name.to_ascii_lowercase();
         {
-            let img = self.bytes(AssetKind::Materials, name).and_then(|b| {
+            let img = self.bytes(AssetKind::Materials, name).and_then(|(b, key)| {
+                if self.scale != 1 {
+                    let format =
+                        tga::texture_format(&tga::Header::parse(&b)?, false, TextureMode::Bits16);
+                    return self.scaled(&b, key.as_deref(), format);
+                }
                 let t = tga::decode_texture(
                     &b,
                     TextureOptions {
@@ -165,10 +200,16 @@ impl UiImages {
         let mut key = name.to_ascii_lowercase();
         key.push(format_key(format));
         {
-            let img = self
-                .bytes(AssetKind::Interface, name)
-                .and_then(|b| tga::decode_ui(&b, format))
-                .map(|i| UiImage::from_tga(&i));
+            let img = self.bytes(AssetKind::Interface, name).and_then(|(b, key)| {
+                if self.scale == 1 {
+                    return tga::decode_ui(&b, format).map(|i| UiImage::from_tga(&i));
+                }
+                let format = match format {
+                    PixelFormat::Xrgb8888 => PixelFormat::Rgb565,
+                    _ => PixelFormat::Argb1555,
+                };
+                self.scaled(&b, key.as_deref(), format)
+            });
             if img.is_none() {
                 log::warn!("UI bitmap {} not found", String::from_utf8_lossy(name));
             }
@@ -214,7 +255,15 @@ fn content_hash(img: &UiImage) -> u64 {
     let mut h = DefaultHasher::new();
     img.width.hash(&mut h);
     img.height.hash(&mut h);
-    img.data.hash(&mut h);
+    // A word at a time: HD images hold megabytes. Every step is a bijection, so one changed word always shows.
+    let (words, rest) = img.data.as_chunks::<8>();
+    let sum = words.iter().fold(0u64, |s, w| {
+        (s ^ u64::from_le_bytes(*w))
+            .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+            .rotate_left(29)
+    });
+    sum.hash(&mut h);
+    rest.hash(&mut h);
     h.finish()
 }
 
@@ -367,6 +416,8 @@ pub struct Presenter2d {
     view_in_menus: bool,
     /// The run's display state: the back buffer follows its game resolution.
     display: Option<crate::display::SharedDisplay>,
+    /// HD interface art is switched off (the HD setting, or F10's comparison).
+    ui_hd_disabled: bool,
     /// The anti-aliasing step the device draws with (engine addition; 0 off).
     anti_alias: u32,
     /// The DLSS step the device draws with (engine extension, `dlss`; 0 off).
@@ -449,19 +500,27 @@ fn child_under_copy(
 
 /// The engine's background patches (pieces of the pane's own art copied elsewhere on it, before any element;
 /// `anti alias` §2), each read from the background as the quads built it.
-fn apply_patches(canvases: &mut [Canvas], format: TexelFormat, patches: &[BackgroundPatch]) {
+/// `scale`: the pixels per layout unit of the canvases.
+fn apply_patches(
+    canvases: &mut [Canvas],
+    format: TexelFormat,
+    patches: &[BackgroundPatch],
+    scale: i32,
+) {
     if patches.is_empty() {
         return;
     }
     let art = canvases.to_vec();
     for patch in patches {
         let (x, y, w, h) = patch.src;
+        let (x, y, w, h) = (x * scale, y * scale, w * scale, h * scale);
+        let dst = (patch.dst.0 * scale, patch.dst.1 * scale);
         if w <= 0 || h <= 0 {
             continue;
         }
         let piece = under(&art, format, (x, y), (w as u32, h as u32));
         let Some(outline) = patch.key else {
-            let _ = place(canvases, patch.dst, &piece, CopyMode::Replace);
+            let _ = place(canvases, dst, &piece, CopyMode::Replace);
             continue;
         };
         // A glyph: only its ink and outline pixels go over what is there.
@@ -469,18 +528,19 @@ fn apply_patches(canvases: &mut [Canvas], format: TexelFormat, patches: &[Backgr
         let ink = |px: i32, py: i32| {
             rgb(px, py).is_some_and(|[b, _, r, _]| r >= 0x30 && r >= b.saturating_add(0x1c))
         };
-        let mut out = under(canvases, format, patch.dst, (w as u32, h as u32));
+        let mut out = under(canvases, format, dst, (w as u32, h as u32));
         for py in 0..h {
             for px in 0..w {
                 let keep = ink(px, py)
                     || (rgb(px, py).is_some_and(|[b, g, r, _]| r.max(g).max(b) <= outline)
-                        && (-1..=1).any(|dy| (-1..=1).any(|dx| ink(px + dx, py + dy))));
+                        && (-1..=1)
+                            .any(|dy| (-1..=1).any(|dx| ink(px + dx * scale, py + dy * scale))));
                 if keep && let Some(wd) = piece.get(px, py) {
                     out.put(px, py, wd);
                 }
             }
         }
-        let _ = place(canvases, patch.dst, &out, CopyMode::Replace);
+        let _ = place(canvases, dst, &out, CopyMode::Replace);
     }
 }
 
@@ -542,6 +602,7 @@ impl Presenter2d {
             menu_view: None,
             view_in_menus: false,
             display: None,
+            ui_hd_disabled: false,
             anti_alias: 0,
             dlss: 0,
             rt: 0,
@@ -666,6 +727,7 @@ impl Presenter2d {
         let want = display.output_size();
         let quality = display.frame_quality();
         self.dev.set_image_quality(quality);
+        self.ui_hd_disabled = quality.disable_hd;
         if let Some((world, _)) = &mut self.world {
             world.set_hd_disabled(self.dev.as_mut(), quality.disable_hd, display.hd_paused());
             world.set_lightmap_quality(quality.lightmaps);
@@ -811,11 +873,42 @@ impl Presenter2d {
         self
     }
 
-    /// Turns HD texture replacement on for the scene pass: `vtm play` only, when the game
-    /// folder's `HD` holds PNG files.
+    /// Turns HD texture replacement on for the scene pass and, when the folder holds interface art, the 2D pass:
+    /// `vtm play` only, when the game folder's `HD` holds PNG files.
     pub fn with_hd_textures(mut self, hd: Option<crate::hd::HdFolder>) -> Presenter2d {
+        self.assets.hd = hd.clone().filter(crate::hd::HdFolder::has_ui);
         self.world = self.world.map(|(w, scene)| (w.with_hd(hd), scene));
         self
+    }
+
+    /// Composes the panes at the scale the output needs while HD interface art is shown, else at the original's one
+    /// pixel per unit.
+    fn follow_ui_scale(&mut self) {
+        let scale = if self.assets.hd.is_some() && !self.ui_hd_disabled {
+            crate::uihd::scale_for(self.dev.size())
+        } else {
+            1
+        };
+        let old = self.assets.scale;
+        if scale == old {
+            return;
+        }
+        self.assets.set_scale(scale);
+        self.composed.clear();
+        // Hidden elements that stay as drawn have only their last image.
+        for img in self.last.values_mut().flat_map(HashMap::values_mut) {
+            let format = match (scale, img.format) {
+                (1, TexelFormat::X8R8G8B8) => TexelFormat::R5G6B5,
+                (1, TexelFormat::A8R8G8B8) => TexelFormat::A1R5G5B5,
+                (1, f) => f,
+                (_, TexelFormat::R5G6B5) => TexelFormat::X8R8G8B8,
+                (_, TexelFormat::A1R5G5B5) => TexelFormat::A8R8G8B8,
+                (_, f) => f,
+            };
+            let mut conv = UiImage::new(format, img.width, img.height);
+            let _ = copy_into(&mut conv, img, 0, 0, CopyMode::Replace);
+            *img = crate::uihd::rescale(&conv, old, scale);
+        }
     }
 
     fn clear(&mut self) {
@@ -840,7 +933,11 @@ impl Presenter2d {
         canvas_format: PixelFormat,
         under_copy: &dyn Fn() -> UiImage,
     ) -> Option<UiImage> {
-        let (w, h) = (e.rect[2].max(0) as u32, e.rect[3].max(0) as u32);
+        let scale = self.assets.scale;
+        let (w, h) = (
+            e.rect[2].max(0) as u32 * scale,
+            e.rect[3].max(0) as u32 * scale,
+        );
         if w == 0 || h == 0 {
             return None;
         }
@@ -849,15 +946,18 @@ impl Presenter2d {
             ImageRef::Bitmap(name) => self.assets.widget(name, canvas_format)?.clone(),
             ImageRef::Background => under_copy(),
             ImageRef::None if text_kind => {
-                // Made at run time: ARGB1555, reset to the fill word of `color` (0 without one: transparent).
-                let mut img = UiImage::new(UiMode::Bits16.generated_format(), w, h);
-                let word = e.fill.map_or(0, |c| u32::from(fill_word16(c)));
+                // Made at run time: ARGB1555 (ARGB8888 at an HD scale), reset to the fill word of `color` (0 without one: transparent).
+                let mut img = UiImage::new(self.assets.generated_format(), w, h);
+                let word = e.fill.map_or(0, |c| match scale {
+                    1 => u32::from(fill_word16(c)),
+                    _ => crate::uihd::fill_word(c),
+                });
                 reset(&mut img, Start::Fill(word)).ok()?;
                 img
             }
             // A run-time picture needs an image to be drawn into (made at run time, transparent).
             ImageRef::None if !e.pictures.is_empty() => {
-                let mut img = UiImage::new(UiMode::Bits16.generated_format(), w, h);
+                let mut img = UiImage::new(self.assets.generated_format(), w, h);
                 reset(&mut img, Start::Fill(0)).ok()?;
                 img
             }
@@ -872,7 +972,11 @@ impl Presenter2d {
         canvas_format: PixelFormat,
         under_copy: &dyn Fn() -> UiImage,
     ) -> Option<UiImage> {
-        let (w, h) = (e.rect[2].max(0) as u32, e.rect[3].max(0) as u32);
+        let scale = self.assets.scale;
+        let (w, h) = (
+            e.rect[2].max(0) as u32 * scale,
+            e.rect[3].max(0) as u32 * scale,
+        );
         if w == 0 || h == 0 {
             return None;
         }
@@ -880,7 +984,7 @@ impl Presenter2d {
         let text_kind = e.kind.is_text_box();
         // menus §5.8: the leftmost columns of a progress bar show the rightmost columns of its fill image.
         if let (Some(cols), Some(fill)) = (e.progress_columns, e.fill_image.as_ref()) {
-            let cols = cols.clamp(0, w as i32);
+            let cols = (cols * scale as i32).clamp(0, w as i32);
             if cols > 0
                 && let Some(f) = self.assets.widget(fill, canvas_format)
             {
@@ -891,17 +995,24 @@ impl Presenter2d {
         // Pictures the game draws into the element (discipline and item icons; 2d §6 items 3 and 5), keyed.
         for pic in &e.pictures {
             if let Some(src) = self.assets.widget(&pic.image, canvas_format) {
+                let (x, top) = (pic.x * scale as i32, pic.y * scale as i32);
                 // `items` rev 13 §10: a cropped picture is the block at the image's lower-left corner (its
                 // bottom rows and leftmost columns as displayed; image rows count from the bottom).
                 match pic.crop {
                     Some((cw, ch)) => {
-                        let block = region(src, 0, 0, cw.min(src.width), ch.min(src.height));
-                        let y = h as i32 - pic.y - block.height as i32;
-                        let _ = copy_into(&mut img, &block, pic.x, y, CopyMode::Keyed);
+                        let block = region(
+                            src,
+                            0,
+                            0,
+                            (cw * scale).min(src.width),
+                            (ch * scale).min(src.height),
+                        );
+                        let y = h as i32 - top - block.height as i32;
+                        let _ = copy_into(&mut img, &block, x, y, CopyMode::Keyed);
                     }
                     None => {
-                        let y = h as i32 - pic.y - src.height as i32;
-                        let _ = copy_into(&mut img, src, pic.x, y, CopyMode::Keyed);
+                        let y = h as i32 - top - src.height as i32;
+                        let _ = copy_into(&mut img, src, x, y, CopyMode::Keyed);
                     }
                 }
             }
@@ -910,6 +1021,11 @@ impl Presenter2d {
             let font_name = e.font.clone().unwrap_or_else(|| DEFAULT_FONT.to_vec());
             if let Some(font) = self.assets.font(&font_name) {
                 for row in &e.rows {
+                    if scale != 1 {
+                        let pen = (row.x, row.y);
+                        crate::uihd::text(&mut img, &font, &row.text, pen, row.color, scale);
+                        continue;
+                    }
                     draw_text(
                         &mut img,
                         &font,
@@ -924,15 +1040,17 @@ impl Presenter2d {
         Some(img)
     }
 
-    /// The canvases of a pane background built from its quads.
+    /// The canvases of a pane background built from its quads, positions and sizes in pixels.
     fn canvases_of(&mut self, quads: &[vtm_formats::nui::Quad]) -> Vec<Canvas> {
+        let scale = self.assets.scale as i32;
+        let at = |p: (i32, i32)| (p.0 * scale, p.1 * scale);
         let mut canvases: Vec<Canvas> = Vec::new();
         for q in quads {
             let img = match self.assets.texture(&q.texture) {
                 Some(i) => i.clone(),
                 None => continue,
             };
-            canvases.push(Canvas::new(q.pos, q.size, img));
+            canvases.push(Canvas::new(at(q.pos), at(q.size), img));
         }
         canvases
     }
@@ -982,7 +1100,9 @@ impl Presenter2d {
         out.quads.clear();
         if let Some(c) = self.composed.get(p.stem.as_str()) {
             for &(id, pos, size) in &c.images {
+                let scale = self.assets.scale;
                 let tex = self.store.size(id);
+                let tex = (tex.0 / scale, tex.1 / scale);
                 if let Some(q) = UiQuad::layout(
                     id,
                     (p.pos.0 + pos.0) as f32,
@@ -1006,18 +1126,20 @@ impl Presenter2d {
     /// each canvas's image, layout position and size, in quad order.
     fn compose(&mut self, p: &PaneDraw, images: &mut Vec<CanvasImage>) {
         self.compositions += 1;
+        let scale = self.assets.scale as i32;
         let mut canvases = self.canvases_of(&p.quads);
         let format = canvases
             .first()
-            .map_or(UiMode::Bits16.generated_format(), |c| c.image.format);
+            .map_or(self.assets.generated_format(), |c| c.image.format);
         let pfmt = pixel_format(format);
-        apply_patches(&mut canvases, format, &p.patches);
+        apply_patches(&mut canvases, format, &p.patches, scale);
         // The pane background as built: the source of the under-copies.
         let built = canvases.clone();
         for i in element_order(&p.elements) {
             let e = &p.elements[i];
-            let pos = (e.rect[0], e.rect[1]);
-            let size = (e.rect[2].max(0) as u32, e.rect[3].max(0) as u32);
+            let rect = e.rect.map(|v| v * scale);
+            let pos = (rect[0], rect[1]);
+            let size = (rect[2].max(0) as u32, rect[3].max(0) as u32);
             // `party` rev 6 §6.3 "Soak pies": the five soak-slice elements are drawn later ones over earlier
             // ones with their transparent pixels showing what lies below (the pane's pie and the slices drawn
             // before), whatever their flags.
@@ -1034,8 +1156,9 @@ impl Presenter2d {
             let parent_base = match e.parent.filter(|&q| q < p.elements.len() && q != i) {
                 Some(q) if !p.elements[q].hidden && e.image == ImageRef::Background => {
                     let pe = &p.elements[q];
-                    let ppos = (pe.rect[0], pe.rect[1]);
-                    let psize = (pe.rect[2].max(0) as u32, pe.rect[3].max(0) as u32);
+                    let rect = pe.rect.map(|v| v * scale);
+                    let ppos = (rect[0], rect[1]);
+                    let psize = (rect[2].max(0) as u32, rect[3].max(0) as u32);
                     let pmode = if pe.flags & 0x4 != 0 {
                         CopyMode::Keyed
                     } else {
@@ -1093,7 +1216,11 @@ impl Presenter2d {
             }
         }
         for (k, c) in canvases.into_iter().enumerate() {
-            let (pos, size) = (c.pos, c.size);
+            // Back to layout units for the quads.
+            let (pos, size) = (
+                (c.pos.0 / scale, c.pos.1 / scale),
+                (c.size.0 / scale, c.size.1 / scale),
+            );
             let mut slot = std::mem::take(&mut self.slot_name);
             slot.clear();
             let _ = write!(slot, "{}#{k}", p.stem);
@@ -1191,10 +1318,11 @@ impl Presenter2d {
     /// The cursor quad at the virtual position: the default pointer, or the image the game chose (the
     /// carried item's icon, the negative cursor; `items` §11) with its hot spot.
     fn cursor(&mut self, at: (f32, f32), image: Option<&CursorImage>) -> Option<UiQuad> {
+        let scale = self.assets.scale;
         if let Some(c) = image
             && let Some(img) = self.assets.texture(&c.image)
         {
-            let size = (img.width, img.height);
+            let size = (img.width / scale, img.height / scale);
             // A carried icon's hot spot is measured from its cell-size block at the picture's lower-left corner.
             let below = c
                 .block_height
@@ -1208,7 +1336,7 @@ impl Presenter2d {
             ));
         }
         let img = self.assets.texture(CURSOR)?;
-        let size = (img.width, img.height);
+        let size = (img.width / scale, img.height / scale);
         let id = self.store.put_ref("cursor", img);
         let hot = hot_spot_of("cursorDefault")
             .unwrap_or(HotSpot::TopLeft)
@@ -1226,11 +1354,12 @@ impl Presenter2d {
     /// white diffuse with the icon's alpha.
     fn icons_into(&mut self, list: &[IconDraw], out: &mut Vec<UiQuad>) {
         out.clear();
+        let scale = self.assets.scale;
         for (k, ic) in list.iter().enumerate() {
             let Some(img) = self.assets.texture(&ic.image) else {
                 continue;
             };
-            let tex = (img.width, img.height);
+            let tex = (img.width / scale, img.height / scale);
             let mut slot = std::mem::take(&mut self.slot_name);
             slot.clear();
             let _ = write!(slot, "icon#{k}");
@@ -1259,6 +1388,7 @@ impl Presenter2d {
         flash: Option<[u8; 4]>,
         tint: Option<u8>,
     ) {
+        self.follow_ui_scale();
         self.store.used.clear();
         self.ui_frame += 1;
         // The kept 2D draw list (performance phase 2d), filled in the order the fresh one was built in.

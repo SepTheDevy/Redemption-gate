@@ -2,7 +2,7 @@
 //!
 //! When a `vtm play` session finds PNG files in the game folder's `HD` at startup ([`startup_folder`], §2), a material
 //! texture whose file resolves to an archive member
-//! under `3d/materials/` or `materials/` is replaced by `<HD folder>/<key>.png` when that file passes the
+//! under `3d/materials/`, `materials/` or `ui/` is replaced by `<HD folder>/<key>.png` when that file passes the
 //! checks of §5. The original image is always built first (name cache, request options and pixel format exactly as
 //! without this module); the replacement only changes the pixels handed to the device: the 32-bit counterpart of the
 //! original format, the rows placed as the decoded original's, the mip chain of §8. Everything a material
@@ -20,7 +20,10 @@ use vtm_formats::tga::{Header, Image, PixelFormat, Texture};
 pub const DEFAULT_FOLDER: &str = "HD";
 
 /// The key prefixes of the replaced members, lower case.
-pub const KEY_PREFIXES: [&str; 2] = ["3d/materials/", "materials/"];
+pub const KEY_PREFIXES: [&str; 3] = ["3d/materials/", "materials/", UI_PREFIX];
+
+/// The key prefix of the interface art.
+pub const UI_PREFIX: &str = "ui/";
 
 /// The largest side of an HD image.
 pub const MAX_SIDE: u32 = 2048;
@@ -115,6 +118,12 @@ pub fn found_key(res: &Resources, found: &Found) -> Option<String> {
     };
     let entry = res.archive_of(found)?.archive.entries().get(*index)?;
     key(&entry.name)
+}
+
+/// Whether a key is a picture cut out along its outline (an icon or the cursor), whose HD image has soft edges to blend
+/// (`vtm-hd`'s `source::is_cutout`).
+pub fn is_cutout(key: &str) -> bool {
+    key.starts_with("ui/icons/") || key.starts_with("ui/materials/cursor")
 }
 
 /// The HD file name of a key: the key with its extension replaced by `.png` (added when the last component has
@@ -218,6 +227,11 @@ impl HdFolder {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Whether the folder holds interface art (a folder made before `vtm-hd` covered it has none).
+    pub fn has_ui(&self) -> bool {
+        self.dir.join(UI_PREFIX).is_dir()
     }
 
     /// The HD file of a key.

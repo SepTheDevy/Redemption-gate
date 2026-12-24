@@ -7,35 +7,47 @@ use std::time::Instant;
 use vtm_hd::image::{Img, nearest};
 use vtm_hd::pngio::{Compression, read_png, write_png};
 use vtm_hd::{
-    BUILTIN, DEFAULT_MODEL, DEFAULT_SCALE, DEFAULT_UPSCALER, GenerateOptions, Upscaler, clean,
-    default_threads, generate, review, verify,
+    BUILTIN, DEFAULT_MODEL, DEFAULT_SCALE, EXTERNAL_BATCH, GenerateOptions, Upscaler, clean,
+    default_threads, find, generate, review, verify,
 };
 
 const USAGE: &str = "\
 usage:
-  vtm-hd generate --install <game folder> [--out DIR] [--upscaler PATH|builtin] [--model NAME]
-                  [--models-dir DIR] [--scale 2|4] [--only <key prefix>]...
-  vtm-hd review [--out DIR] [--install <game folder>]
-  vtm-hd clean [--out DIR]
+  vtm-hd                     upscale everything (run it from the game folder)
+  vtm-hd review              write HD/review/index.html: each original next to its HD image
+  vtm-hd clean               delete the HD folder (only one that vtm-hd wrote)
 
-generate  writes upscaled copies of the game's material textures into the HD folder
-          (default <game folder>/HD), with manifest.tsv; keys listed in <DIR>/exclude.txt are skipped.
-          The upscaler (default realesrgan-ncnn-vulkan, model realesrgan-x4plus, scale 4) is an
-          external program that is not part of vtm; --upscaler builtin uses a plain Lanczos resize.
-review    writes <DIR>/review/index.html: each original next to its HD image.
-clean     deletes the HD folder (only one that vtm-hd wrote).
+vtm-hd lives in the game folder, next to Resource.nob. It writes upscaled copies of the world textures
+and the interface art into HD, which vtm uses by itself, and never changes the game's files.
 
-For review and clean, DIR defaults to the HD folder next to this program; review reads the
-originals from the game folder that holds DIR unless --install is given.
+It uses Real-ESRGAN when realesrgan-ncnn-vulkan is in the game folder (or on PATH), else a quick built-in
+resize. Stop it at any time: the next run carries on. Keys listed in HD/exclude.txt keep the original.
+
+options of a run (all optional):
+  --upscaler PATH|builtin    another upscaler program, or the built-in resize
+  --model NAME               its model (default realesrgan-x4plus)
+  --models-dir DIR           its models folder
+  --scale 2|4                default 4
+  --only <key prefix>        only these images, e.g. ui/ (may be repeated)
+  --install DIR              another game folder
+  --out DIR                  another HD folder (review and clean take it too)
 ";
+
+/// Where the upscaler is offered for download.
+const UPSCALER_URL: &str = "https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0";
+
+/// The folder of this program: the package puts it into the game folder.
+fn program_folder() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot locate vtm-hd: {e}"))?;
+    let exe = exe.canonicalize().unwrap_or(exe);
+    Ok(exe.parent().unwrap_or(Path::new(".")).to_path_buf())
+}
 
 /// The HD folder used by `review` and `clean` without `--out`. Named default (the spec gives these commands no
 /// game folder): `HD` in the folder of the vtm-hd executable, which the package puts into the game folder, i.e.
 /// the default HD folder of `generate`.
 fn default_out() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| format!("cannot locate vtm-hd: {e}"))?;
-    let exe = exe.canonicalize().unwrap_or(exe);
-    Ok(exe.parent().unwrap_or(Path::new(".")).join("HD"))
+    Ok(program_folder()?.join("HD"))
 }
 
 /// The game folder `review` reads the originals from without `--install`. Named default: the folder that holds
@@ -65,7 +77,11 @@ impl Args {
 fn main() -> ExitCode {
     let list: Vec<String> = std::env::args().skip(1).collect();
     let mut args = Args { list, at: 0 };
-    let cmd = args.next();
+    // Without a command, or with options only, everything is upscaled.
+    let cmd = match args.list.first() {
+        Some(a) if !a.starts_with('-') || a == "-h" || a == "--help" => args.next(),
+        _ => Some("generate".to_string()),
+    };
     let r = match cmd.as_deref() {
         Some("generate") => cmd_generate(&mut args),
         Some("review") => cmd_review(&mut args),
@@ -77,16 +93,13 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         Some(other) => Err(format!("unknown command {other}")),
-        None => Err("no command".into()),
+        None => unreachable!("a command is always chosen"),
     };
     match r {
         Ok(code) => code,
         Err(e) => {
             eprintln!("vtm-hd: {e}");
-            if e.starts_with("unknown")
-                || e.starts_with("no command")
-                || e.contains("needs a value")
-            {
+            if e.starts_with("unknown") || e.contains("needs a value") {
                 eprint!("{USAGE}");
                 return ExitCode::from(2);
             }
@@ -98,7 +111,7 @@ fn main() -> ExitCode {
 fn cmd_generate(args: &mut Args) -> Result<ExitCode, String> {
     let mut install = None;
     let mut out = None;
-    let mut upscaler = DEFAULT_UPSCALER.to_string();
+    let mut upscaler = None;
     let mut model = DEFAULT_MODEL.to_string();
     let mut models_dir = None;
     let mut scale = DEFAULT_SCALE;
@@ -107,7 +120,7 @@ fn cmd_generate(args: &mut Args) -> Result<ExitCode, String> {
         match a.as_str() {
             "--install" => install = Some(PathBuf::from(args.value(&a)?)),
             "--out" => out = Some(PathBuf::from(args.value(&a)?)),
-            "--upscaler" => upscaler = args.value(&a)?,
+            "--upscaler" => upscaler = Some(args.value(&a)?),
             "--model" => model = args.value(&a)?,
             "--models-dir" => models_dir = Some(PathBuf::from(args.value(&a)?)),
             "--scale" => {
@@ -120,18 +133,46 @@ fn cmd_generate(args: &mut Args) -> Result<ExitCode, String> {
             _ => return Err(format!("unknown argument {a}")),
         }
     }
-    let install = install.ok_or("generate needs --install <game folder>")?;
+    let install = match install {
+        Some(i) => i,
+        None => program_folder()?,
+    };
     let out = out.unwrap_or_else(|| install.join("HD"));
-    let up = if upscaler == BUILTIN {
-        Upscaler::Builtin
-    } else {
-        Upscaler::External {
-            program: upscaler,
+    let mut keep_finished = false;
+    let up = match upscaler {
+        Some(u) if u == BUILTIN => Upscaler::Builtin,
+        Some(program) => Upscaler::External {
+            program,
             model,
             models_dir,
-        }
+        },
+        None => match find::upscaler(&install, std::env::var_os("PATH").as_deref()) {
+            Some(f) => {
+                println!("Upscaling with {}", f.program.display());
+                println!(
+                    "This can take an hour or more. Stop it at any time; the next run carries on."
+                );
+                Upscaler::External {
+                    program: f.program.display().to_string(),
+                    model,
+                    models_dir: models_dir.or(f.models_dir),
+                }
+            }
+            None => {
+                println!(
+                    "Upscaling with the built-in resize. For sharper images, unpack Real-ESRGAN"
+                );
+                println!("({UPSCALER_URL}) into the game folder and run vtm-hd again.");
+                keep_finished = true;
+                Upscaler::Builtin
+            }
+        },
     };
     let mut o = GenerateOptions::new(&install, &out, up);
+    if matches!(o.upscaler, Upscaler::External { .. }) {
+        o.batch = EXTERNAL_BATCH;
+    }
+    o.keep_finished = keep_finished;
     o.scale = scale;
     o.only = only;
     o.verbose = true;
