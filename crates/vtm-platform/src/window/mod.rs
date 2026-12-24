@@ -9,7 +9,7 @@ mod sdl;
 pub mod trace;
 
 #[cfg(feature = "sdl")]
-pub use sdl::{Window, WindowError};
+pub use sdl::{Window, WindowError, key_label};
 
 /// Windowed or fullscreen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

@@ -2,6 +2,7 @@
 //! dialogs, message and input boxes, credits, console, multiplayer selection), the gameplay keys of §7.2 / §8.2
 //! and the hint rule of §5.1. Every action is keyed by pane stem and element name as the layouts write them.
 
+use vtm_formats::config::Action;
 use vtm_formats::nui::ElementKind;
 
 use super::detail;
@@ -55,6 +56,7 @@ pub(super) struct State {
     rt_open: u32,
     quality_open: vtm_formats::config::ImageQuality,
     pub(super) draft: super::quality::Draft,
+    pub(super) keys: super::keybinds::Draft,
     detail: u32,
     adv_changed: bool,
     credits: Option<(PaneId, Credits)>,
@@ -577,6 +579,7 @@ fn open_page<H: UiHost>(ui: &mut Ui<H>, file: &str) {
             if let Some(e) = pane.find(MOVEMENT_LABEL) {
                 pane.add_line(e, b"improved movement", [255, 207, 97]);
             }
+            super::keybinds::label_button(ui, id);
             for (b, k) in CONTROL_BOXES {
                 set_checked(ui, id, b, o.get(k).unwrap_or(false));
             }
@@ -614,6 +617,7 @@ fn open_page<H: UiHost>(ui: &mut Ui<H>, file: &str) {
             load_ray_tracing(ui, id);
         }
         "imagequality" => super::quality::load(ui, id),
+        "keybindings" => super::keybinds::load(ui, id),
         "optionssound" => {
             let (providers, cur) = ui.host.sound_providers();
             let pane = ui.pane_mut_id(id);
@@ -1079,6 +1083,13 @@ fn activate<H: UiHost>(ui: &mut Ui<H>, p: PaneId, e: usize) {
             ui.host.set_game_options(o);
             close_page(ui, "optionscontrols");
         }
+        ("optionscontrols", "opconkeys" | "opconkeysarrow") => open_page(ui, "keyBindings.nui"),
+        ("keybindings", "opdaokbutton") => {
+            super::keybinds::accept(ui);
+            close_page(ui, "keybindings");
+        }
+        ("keybindings", "opdacancelbutton") => close_page(ui, "keybindings"),
+        ("keybindings", b) => super::keybinds::click(ui, p, b),
         ("optionscontrols", "opconcancelbutton") => close_page(ui, "optionscontrols"),
         ("optionsdisplay", "opdisdetailless") | ("optionsdisplayadv", "opdadetailless") => {
             ui.screens.detail = ui.screens.detail.saturating_sub(1);
@@ -1419,7 +1430,7 @@ pub(super) fn key<H: UiHost>(ui: &mut Ui<H>, p: PaneId, k: Key) {
         ("escapemenu", Key::Escape) => ui.close_id(p),
         ("options", Key::Escape) => close_options(ui),
         ("optionsgameplay" | "optionscontrols" | "optionssound", Key::Escape) => close_page(ui, &s),
-        ("imagequality", Key::Escape) => close_page(ui, "imagequality"),
+        ("imagequality" | "keybindings", Key::Escape) => close_page(ui, &s),
         ("optionsdisplayadv", Key::Escape) => adv_cancel(ui),
         ("optionsdisplay", Key::Escape) => display_cancel(ui),
         ("spsave", Key::Enter) => save_action(ui),
@@ -1456,8 +1467,10 @@ pub(super) fn key<H: UiHost>(ui: &mut Ui<H>, p: PaneId, k: Key) {
             }
         }
         ("credits", _) => close_credits(ui),
-        // `hud` rev 9 §21.3: M and ESCAPE close the open city map, without a sound of their own.
-        (m, Key::Escape | Key::Letter(b'M')) if is_city_map(ui, m) => close_layer_of(ui, m),
+        // `hud` rev 9 §21.3: the map key and ESCAPE close the open city map, without a sound of their own.
+        (m, k) if (k == Key::Escape || ui.action(k) == Some(Action::Map)) && is_city_map(ui, m) => {
+            close_layer_of(ui, m)
+        }
         // The reading screen closes by the cancel key too.
         ("readtextbox", Key::Escape) => ui.close_id(p),
         // The main menu and other panes have no key handling; dialog panes swallow the keys.
@@ -1468,7 +1481,7 @@ pub(super) fn key<H: UiHost>(ui: &mut Ui<H>, p: PaneId, k: Key) {
 /// One of the status bar's pane check boxes.
 struct StatusBarBox {
     /// The gameplay key that toggles the pane.
-    key: u8,
+    key: Action,
     /// The check box of `statusBarSP.nui` (lower case) that toggles the pane: `items` §11 (inventory),
     /// `party` §6.1 (character), `hud` §15.2 (discipline), `quests chronicle` §1 (quest).
     element: &'static str,
@@ -1480,22 +1493,22 @@ struct StatusBarBox {
 /// of all panes).
 const STATUS_BAR_BOXES: [StatusBarBox; 4] = [
     StatusBarBox {
-        key: b'I',
+        key: Action::Inventory,
         element: "sbinventorybutton",
         pane: "inventoryPane.nui",
     },
     StatusBarBox {
-        key: b'C',
+        key: Action::Character,
         element: "sbcharacterbutton",
         pane: "characterPane.nui",
     },
     StatusBarBox {
-        key: b'D',
+        key: Action::Disciplines,
         element: "sbdisciplinebutton",
         pane: "disciplinePane.nui",
     },
     StatusBarBox {
-        key: b'Q',
+        key: Action::Quests,
         element: "sbquestbutton",
         pane: "questPane.nui",
     },
@@ -1697,6 +1710,21 @@ pub(super) fn sync_status_bar_boxes<H: UiHost>(ui: &mut Ui<H>) {
     }
 }
 
+/// ESCAPE in play: ends a running conversation, else opens the escape menu.
+fn escape_key<H: UiHost>(ui: &mut Ui<H>) {
+    ui.sound(UiSound::ButtonDepress);
+    if ui.host.conversation_running() {
+        ui.request(Request::AbortConversation);
+        if ui.host.conversation_abortable() {
+            ui.discard_keys = true;
+        }
+    } else if ui.net_game() {
+        super::mp::open_escape_menu(ui);
+    } else {
+        ui.open("escapeMenu.nui");
+    }
+}
+
 /// The gameplay keys in a running game.
 pub(super) fn gameplay_key<H: UiHost>(ui: &mut Ui<H>, k: Key) {
     // Rev 4 §7.2: while the advancement screen is open, ESCAPE resets the advanced player and leaves the screen open,
@@ -1724,51 +1752,39 @@ pub(super) fn gameplay_key<H: UiHost>(ui: &mut Ui<H>, k: Key) {
         }
         return;
     }
-    // `storyteller` §14: the storyteller's keys first (BACKSLASH on the host; the others in storyteller mode).
-    if super::st::key(ui, k) {
+    if k == Key::Escape {
+        escape_key(ui);
         return;
     }
-    let toggle = |c: u8| STATUS_BAR_BOXES.iter().find(|b| b.key == c).map(|b| b.pane);
-    match k {
-        Key::Letter(c) if toggle(c).is_some() => {
-            ui.sound(UiSound::ButtonDepress);
-            toggle_hud_pane(ui, toggle(c).expect("toggle key"));
-        }
-        Key::Tab => ui.request(Request::PartyKey(PartyKey::NextMember)),
-        Key::Letter(b'G') => ui.request(Request::PartyKey(PartyKey::Follow)),
-        Key::Letter(b'A') => ui.request(Request::PartyKey(PartyKey::Stance(0))),
-        Key::Letter(b'N') => ui.request(Request::PartyKey(PartyKey::Stance(1))),
-        Key::Letter(b'E') => ui.request(Request::PartyKey(PartyKey::Stance(2))),
-        Key::Function(f @ (6 | 7)) => ui.request(Request::PartyKey(PartyKey::Slot(f - 6))),
-        Key::Function(f @ 1..=5) => ui.request(Request::PartyKey(PartyKey::QuickUse(f - 1))),
-        Key::Digit(d @ 1..=6) => ui.request(Request::PartyKey(PartyKey::Discipline(d))),
-        Key::Letter(b'R') if ui.is_open(ui.status_bar_file()) => {
-            let shift = ui.shift_held;
+    let Some(a) = ui.action(k) else { return };
+    // `storyteller` §14: the storyteller's keys (the switch on the host; the others in storyteller mode).
+    if super::st::key(ui, a) {
+        return;
+    }
+    if let Some(k) = super::party_key(a) {
+        ui.request(Request::PartyKey(k));
+        return;
+    }
+    if let Some(b) = STATUS_BAR_BOXES.iter().find(|b| b.key == a) {
+        ui.sound(UiSound::ButtonDepress);
+        toggle_hud_pane(ui, b.pane);
+        return;
+    }
+    match a {
+        Action::Regroup if ui.is_open(ui.status_bar_file()) => {
+            let shift = ui.run_held;
             ui.request(Request::PartyKey(PartyKey::Regroup { shift }))
         }
-        Key::Letter(b'M') => {
+        Action::Map => {
             ui.sound(UiSound::ButtonDepress);
             city_map_request(ui);
         }
-        Key::Escape => {
-            ui.sound(UiSound::ButtonDepress);
-            if ui.host.conversation_running() {
-                ui.request(Request::AbortConversation);
-                if ui.host.conversation_abortable() {
-                    ui.discard_keys = true;
-                }
-            } else if ui.net_game() {
-                super::mp::open_escape_menu(ui);
-            } else {
-                ui.open("escapeMenu.nui");
-            }
-        }
-        // SPACE skips a running conversation; its play-mode meaning is the gameplay spec's.
-        Key::Space if ui.host.conversation_running() => {
+        // The stop key skips a running conversation; its play-mode meaning is the gameplay spec's.
+        Action::Stop if ui.host.conversation_running() => {
             if !ui.host.camera_path_playing() {
                 ui.sound(UiSound::ButtonDepress);
             }
-            // In the follow camera mode SPACE keeps its play-mode meaning too: a second BUTTONDEPRESS in the same
+            // In the follow camera mode it keeps its play-mode meaning too: a second BUTTONDEPRESS in the same
             // tick.
             if ui.host.camera_follow_mode() {
                 ui.sound(UiSound::ButtonDepress);
@@ -1778,7 +1794,7 @@ pub(super) fn gameplay_key<H: UiHost>(ui: &mut Ui<H>, k: Key) {
         // The console is always enabled, except
         // in a network game's client (`messages rpg` §10 O `rpg1`: the console did not open on the client in
         // the level).
-        Key::Grave if !super::mp::net_client(ui) && ui.open("console.nui") => {
+        Action::Console if !super::mp::net_client(ui) && ui.open("console.nui") => {
             let id = ui.find_open("console").expect("console just opened");
             let pane = ui.pane_mut_id(id);
             if let Some(e) = pane.find("consoleEdit") {

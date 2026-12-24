@@ -17,6 +17,7 @@
 //! * the use button: a scroll's discipline, the item back into the inventory, the
 //!   current discipline; the dismissable effect icon; the developer placement.
 
+use vtm_formats::config::Action;
 use vtm_game::rpg::combat::rules::in_reach;
 use vtm_game::rpg::combat::system::Aim;
 use vtm_game::rpg::combat::types::EffectType;
@@ -28,7 +29,7 @@ use vtm_game::ui::world_input::{
     self as wi, AttackAim, CastAim, Click, CurrentDiscipline, Held, Interaction, Keys, Order,
     RepeatInputs, RepeatStep, WalkRepeat,
 };
-use vtm_platform::input::{Dik, Input, MouseButton, MouseEventKind};
+use vtm_platform::input::{Input, MouseButton, MouseEventKind};
 use vtm_script::bridge::Guid;
 use vtm_script::natives::actor::CastTarget;
 
@@ -145,6 +146,7 @@ impl Handle {
             .run(|r, _| r.camera.mode() == vtm_game::camera::CameraMode::Follow)
             .unwrap_or(false);
         let reach = context.filter(|_| follow);
+        let bindings = self.0.ui.borrow().bindings;
         let pressed = |b: MouseButton| {
             input
                 .mouse_events()
@@ -153,9 +155,9 @@ impl Handle {
         let (left, right, middle) = (
             pressed(MouseButton::Left),
             pressed(MouseButton::Right),
-            pressed(MouseButton::Middle),
+            bindings.pressed(input, Action::AltClick),
         );
-        let keys = Keys::held(|k| input.key_down(k));
+        let keys = Keys::held(|a| bindings.down(input, a));
         // `storyteller` §2 point 4: in storyteller mode a left click selects a thing or places the viewer (ALT:
         // puts the selected thing there); no click gives an order.
         if self.st_mode_on() && self.st_allowed() {
@@ -189,7 +191,7 @@ impl Handle {
             .and_then(|(t, _)| {
                 wi::held_attack(
                     input.button_down(MouseButton::Left),
-                    input.button_down(MouseButton::Middle),
+                    bindings.down(input, Action::AltClick),
                     keys.space,
                 )
                 .map(|(mode, flags)| (a, Aim::Thing(t), mode, flags))
@@ -197,8 +199,8 @@ impl Handle {
         self.st().sys.input.attack_held = attack_held;
         self.end_repeats_with_walk(a);
         if let Some(c) = reach {
-            // §13.6: a press of SPACE ends the controlled character's current action and walk.
-            if input.key_events().any(|e| e.dik == Dik::SPACE && e.down) {
+            // §13.6: a press of the stop key (SPACE) ends the controlled character's current action and walk.
+            if bindings.pressed(input, Action::Stop) {
                 self.cancel_click_actions(a);
                 Self::end_action_and_walk(self, a);
             }

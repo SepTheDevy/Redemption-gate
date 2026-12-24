@@ -10,14 +10,16 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use vtm_formats::config::bindings::{Action, Context, Slots};
 use vtm_formats::config::{GameConfig, GameOptions, MixerSettings, RenderValues};
 use vtm_formats::strings::StringTables;
 use vtm_game::ui::{
-    DrawList, FrameInput, InstallAssets, Key, Request as UiRequest, Ui, UiAssets, UiEvent, UiHost,
+    DrawList, FrameInput, InstallAssets, Key, PartyKey, Request as UiRequest, Ui, UiAssets,
+    UiEvent, UiHost,
 };
 use vtm_platform::cfg::Profile;
 use vtm_platform::fs::GameFs;
-use vtm_platform::input::{Dik, Input, MouseButton, MouseEventKind};
+use vtm_platform::input::{Dik, Input, MouseButton, MouseEventKind, Trigger};
 use vtm_trace::dump::Src;
 use vtm_trace::scenario::Target;
 
@@ -32,10 +34,11 @@ pub(crate) mod rollover;
 pub type SharedDraw = Rc<RefCell<Option<DrawList>>>;
 
 /// The screens that cover a running game (mode *covered*, startup_loop §5.1): the options hub and its pages.
-const COVERING: [&str; 7] = [
+const COVERING: [&str; 8] = [
     "options",
     "optionsgameplay",
     "optionscontrols",
+    "keybindings",
     "optionsdisplay",
     "optionsdisplayadv",
     "imagequality",
@@ -149,6 +152,7 @@ impl EngineUiHost {
     /// Share the initial profile and every accepted change with the running world.
     fn share_game_options(&self) {
         let mut link = self.link.borrow_mut();
+        link.bindings = self.config.options.bindings;
         link.improved_movement = self.config.options.improved_movement.unwrap_or(false);
         link.force_subtitles = self.config.options.get("ForceSubtitles").unwrap_or(false);
     }
@@ -622,6 +626,10 @@ impl UiHost for EngineUiHost {
         self.share_game_options();
     }
 
+    fn key_label(&self, key: Dik) -> Option<String> {
+        vtm_platform::window::key_label(key)
+    }
+
     fn registry_forces_no_blood(&self) -> bool {
         self.config.registry.no_blood != 0
     }
@@ -865,12 +873,13 @@ impl UiHost for EngineUiHost {
     }
 }
 
-/// The key of a DIK code for the UI (scenario key names; either Enter key is ENTER).
-fn ui_key(dik: Dik) -> Key {
-    if dik == Dik::RETURN || dik == Dik::NUMPADENTER {
-        return Key::Enter;
-    }
-    dik.name().map_or(Key::Other, Key::from_name)
+/// The frame's key and button presses for the UI, left in the input.
+fn pressed_keys(input: &Input) -> Vec<Key> {
+    input
+        .presses()
+        .filter(|t| !matches!(t, Trigger::Mouse(MouseButton::Left | MouseButton::Right)))
+        .map(Key::from)
+        .collect()
 }
 
 /// The load screen layout.
@@ -3275,7 +3284,7 @@ impl UiMenus {
             right,
             input.game_ms,
         );
-        self.party_clicks(input.left_pressed, right, input.shift_held, input.game_ms);
+        self.party_clicks(input.left_pressed, right, input.run_held, input.game_ms);
         self.disc_slot_mouse(input.left_released, disc_at);
     }
 
@@ -3283,7 +3292,12 @@ impl UiMenus {
     /// characters, and the cursor position in the virtual screen (scenario_format §6.4: an injected position as
     /// given; device movement from the game-pixel position).
     fn frame_input(&mut self, ctx: &mut Ctx) -> FrameInput {
-        let mut input = FrameInput::default();
+        let bindings = self.ui.host.config.options.bindings;
+        let mut input = FrameInput {
+            keys: pressed_keys(ctx.input),
+            run_held: bindings.down(ctx.input, Action::RunModifier),
+            ..FrameInput::default()
+        };
         let mouse = ctx.input.take_mouse_events();
         let mut moved = false;
         let mut counts = (0i64, 0i64);
@@ -3332,14 +3346,7 @@ impl UiMenus {
         if let Some(c) = input.cursor {
             self.cursor = c;
         }
-        input.keys = ctx
-            .input
-            .take_key_events()
-            .events
-            .iter()
-            .filter(|e| e.down)
-            .map(|e| ui_key(e.dik))
-            .collect();
+        let _ = ctx.input.take_key_events();
         input.chars = ctx
             .input
             .take_chars()
@@ -3544,24 +3551,60 @@ fn city_map_of(live: &crate::live::Handle) -> Option<String> {
     (!name.is_empty()).then(|| String::from_utf8_lossy(name).into_owned())
 }
 
-/// Process comparison keys in press order before a pane can consume them.
-fn graphics_keys(display: &DisplayState, keys: &mut Vec<Key>) {
-    keys.retain(|key| {
-        match key {
-            Key::Function(9) => {
-                display.flip_rt();
-            }
-            Key::Function(11) => {
-                display.flip_dlss();
-            }
-            Key::Function(10) => display.flip_enhancements(),
-            _ => return true,
-        }
-        false
-    });
+fn is_quick_use(k: &PartyKey) -> bool {
+    matches!(k, PartyKey::QuickUse(_))
+}
+
+fn is_discipline(k: &PartyKey) -> bool {
+    matches!(k, PartyKey::Discipline(_))
+}
+
+fn is_switch(k: &PartyKey) -> bool {
+    matches!(k, PartyKey::NextMember | PartyKey::Slot(_))
 }
 
 impl UiMenus {
+    /// Process comparison keys in press order before a pane can consume them.
+    fn graphics_keys(&self, keys: &mut Vec<Key>) {
+        if self.ui.capturing_key() {
+            return;
+        }
+        let bindings = self.ui.host.config.options.bindings;
+        let display = &self.ui.host.display;
+        let typing = self.ui.typing();
+        keys.retain(|key| {
+            let Key::Other(t) = *key else { return true };
+            if typing && t.may_type() {
+                return true;
+            }
+            match bindings.action(t, Context::Play) {
+                Some(Action::RayTracing) => {
+                    display.flip_rt();
+                }
+                Some(Action::Dlss) => {
+                    display.flip_dlss();
+                }
+                Some(Action::Enhancements) => display.flip_enhancements(),
+                _ => return true,
+            }
+            false
+        });
+    }
+
+    /// The inputs that toggle the performance overlay now: none while the key bindings page waits for one, and none
+    /// that would swallow typed text.
+    fn overlay_keys(&self) -> Slots {
+        let typing = self.ui.typing();
+        let slots = self
+            .ui
+            .host
+            .config
+            .options
+            .bindings
+            .slots(Action::FrameRate);
+        slots.map(|t| t.filter(|t| !self.ui.capturing_key() && !(typing && t.may_type())))
+    }
+
     /// The presenter applies a flip at the end of the frame. Report the
     /// resulting modes to the message log on the next frame.
     fn graphics_lines(&mut self) {
@@ -4064,19 +4107,17 @@ impl Menus for UiMenus {
         if ctx.mode != Mode::Game {
             return;
         }
-        // The quick-use keys F1 … F5 that reach the gameplay keys.
-        let keys: Vec<Key> = ctx
-            .input
-            .key_events()
-            .filter(|e| e.down)
-            .map(|e| ui_key(e.dik))
-            .collect();
-        let slots = self.ui.quick_use_keys(&keys);
+        let keys = self.ui.party_keys(&pressed_keys(ctx.input));
+        let of = |wanted: fn(&PartyKey) -> bool| -> Vec<PartyKey> {
+            keys.iter().copied().filter(wanted).collect()
+        };
+        // The quick-use keys that reach the gameplay keys.
+        let slots = of(is_quick_use);
         if !slots.is_empty() {
             let live = self.link.borrow().live.clone();
             if let Some(live) = live {
-                for col in slots {
-                    live.party_key(vtm_game::ui::PartyKey::QuickUse(col));
+                for k in slots {
+                    live.party_key(k);
                 }
                 self.link.borrow_mut().dirty = true;
             }
@@ -4086,7 +4127,7 @@ impl Menus for UiMenus {
         // so the frame's target search tests the discipline they select.
         // Rev 21 §4.2: the discipline keys are handled only here, never by the UI update; they select a
         // discipline only while the world camera is in follow mode (the gameplay keys' condition).
-        let discs = self.ui.discipline_keys(&keys);
+        let discs = of(is_discipline);
         if !discs.is_empty() {
             let live = self.link.borrow().live.clone();
             if let Some(live) = live
@@ -4095,8 +4136,8 @@ impl Menus for UiMenus {
                         .unwrap_or(vtm_game::camera::CameraMode::Other),
                 )
             {
-                for d in discs {
-                    live.party_key(vtm_game::ui::PartyKey::Discipline(d));
+                for k in discs {
+                    live.party_key(k);
                 }
                 self.link.borrow_mut().dirty = true;
             }
@@ -4105,7 +4146,7 @@ impl Menus for UiMenus {
         // `party` rev 14 §2.4, `camera` rev 12 §6.2: a switch by TAB or an F-key is complete in the
         // input step, so the released member's AI step, the new member's control and the camera's follow (blend or
         // not) all start in the key's frame, as `SetCurrentPlayer` at that tick point.
-        let switches = self.ui.switch_keys(&keys);
+        let switches = of(is_switch);
         if !switches.is_empty() {
             let live = self.link.borrow().live.clone();
             if let Some(live) = live {
@@ -4173,24 +4214,23 @@ impl Menus for UiMenus {
         let done_closed = done && hidden_at_start && !hidden_after_scripts;
         self.backpack_option();
         let mut input = self.frame_input(ctx);
+        ctx.input.set_overlay(self.overlay_keys());
         if matches!(ctx.mode, Mode::Game | Mode::Covered) {
             self.graphics_lines();
-            graphics_keys(&self.ui.host.display, &mut input.keys);
+            self.graphics_keys(&mut input.keys);
         }
         let early = std::mem::take(&mut self.early);
         // The worn-slot press of the input step is read again by this frame's item clicks.
         self.early.worn_slot = early.worn_slot;
-        if early.quick_use {
-            input.keys.retain(|k| !matches!(k, Key::Function(1..=5)));
-        }
-        if early.discipline {
-            input.keys.retain(|k| !matches!(k, Key::Digit(1..=6)));
-        }
-        if early.switch {
-            input
-                .keys
-                .retain(|k| !matches!(k, Key::Tab | Key::Function(6 | 7)));
-        }
+        // What the input step carried out does not act again.
+        let ui = &self.ui;
+        input.keys.retain(|&k| {
+            !ui.party_key(k).is_some_and(|p| {
+                early.quick_use && is_quick_use(&p)
+                    || early.discipline && is_discipline(&p)
+                    || early.switch && is_switch(&p)
+            })
+        });
         self.handle_input(ctx, input);
         // `startup loop` rev 14 §5.1 (V63; O `conv_choice` t 178): a conversation aborted by the escape key
         // ends inside the input step, its owner's `convended` runs there, and a screen that handler opens (the trade

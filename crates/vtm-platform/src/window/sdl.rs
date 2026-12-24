@@ -360,3 +360,11 @@ fn button(b: SdlButton) -> Option<MouseButton> {
         SdlButton::Unknown => None,
     }
 }
+
+/// What the player's keyboard layout prints on a key (`A` for the DirectInput key `Q` on an AZERTY keyboard).
+pub fn key_label(dik: crate::input::Dik) -> Option<String> {
+    use sdl3::keyboard::{Keycode, Scancode};
+    let code = Scancode::from_i32(i32::try_from(dik.to_scancode()?).ok()?)?;
+    let name = Keycode::from_scancode(code, sdl3::sys::keycode::SDL_KMOD_NONE, false)?.name();
+    (!name.is_empty()).then_some(name)
+}

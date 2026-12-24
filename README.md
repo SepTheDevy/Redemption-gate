@@ -27,6 +27,7 @@ The same frame in Monastery 3 on Linux, with the interface hidden. Compare Chris
 - **Ardan’s Chantry** — Improved movement now handles the last step on level 2. Loading a save after the gate opens on level 3 keeps the way to level 4 clear in both movement modes.
 - **Graphics** — Choose native resolution, classic 4:3, supersampling, sharpening and smoother lighting in **Options → Display → Advanced → Image Quality**. **F10** compares settings with enhancements off. **F12** shows frame rate.
 - **Ray tracing and NVIDIA DLSS** — On Windows and Linux, **F9** toggles ray tracing on supported Vulkan GPUs. **F11** toggles DLSS on compatible NVIDIA hardware.
+- **Key bindings** — Rebind every shortcut in **Options → Controls → Key bindings**, with up to two keys or extra mouse buttons for each action.
 - **Pathfinding** — Enable **Improved movement** in **Options → Controls** to steer around obstacles while keeping your destination.
 - **Gameplay fixes** — Rotating doors update collision bounds. Closing a letter restores the status bar if previously open.
 - **LAN multiplayer** — Host or join games, including Storyteller sessions, under **Multiplayer → LAN**.

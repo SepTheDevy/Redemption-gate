@@ -14,11 +14,13 @@
 //! - **The keys**: A, O, V, L, S, P, TAB and PERIOD in storyteller mode, BACKSLASH on the host.
 //!   The event pane is never built.
 
+use vtm_formats::config::Action;
+
 use super::events::UiSound;
 use super::host::UiHost;
 use super::mp::MpHost;
 use super::screens;
-use super::{Key, PaneId, Ui};
+use super::{PaneId, Ui};
 
 /// The storyteller's bar.
 pub const BAR: &str = "statusBarST.nui";
@@ -31,7 +33,7 @@ pub struct StPane {
     pub file: &'static str,
     pub stem: &'static str,
     pub check: &'static str,
-    pub key: u8,
+    pub key: Action,
 }
 
 /// The five panes of §1 (the event pane is never built, §8).
@@ -40,31 +42,31 @@ pub const PANES: [StPane; 5] = [
         file: "stActorPane.nui",
         stem: "stactorpane",
         check: "sbactorpanecheck",
-        key: b'A',
+        key: Action::StActors,
     },
     StPane {
         file: "stObjectPane.nui",
         stem: "stobjectpane",
         check: "sbobjectpanecheck",
-        key: b'O',
+        key: Action::StObjects,
     },
     StPane {
         file: "stControlPane.nui",
         stem: "stcontrolpane",
         check: "sbcontrolspanecheck",
-        key: b'V',
+        key: Action::StControls,
     },
     StPane {
         file: "stLocationPane.nui",
         stem: "stlocationpane",
         check: "sblocationpanecheck",
-        key: b'L',
+        key: Action::StLocations,
     },
     StPane {
         file: "stScenePane.nui",
         stem: "stscenepane",
         check: "sbscenepanecheck",
-        key: b'S',
+        key: Action::StScenes,
     },
 ];
 
@@ -1018,12 +1020,12 @@ pub(super) fn list_selected<H: UiHost>(ui: &mut Ui<H>, p: PaneId, s: &str, n: &s
 }
 
 /// The storyteller's keys, from the gameplay keys. True when the key was taken.
-pub(super) fn key<H: UiHost>(ui: &mut Ui<H>, k: Key) -> bool {
+pub(super) fn key<H: UiHost>(ui: &mut Ui<H>, a: Action) -> bool {
     if !ui.mp.net_game {
         return false;
     }
-    match k {
-        Key::Backslash => {
+    match a {
+        Action::StMode => {
             if !host_side(ui) {
                 return false;
             }
@@ -1033,30 +1035,29 @@ pub(super) fn key<H: UiHost>(ui: &mut Ui<H>, k: Key) -> bool {
             true
         }
         _ if !ui.st.mode => false,
-        Key::Letter(b'P') => {
+        Action::StPossess => {
             ui.sound(UiSound::ButtonDepress);
             tool(ui, StTool::Possess);
             true
         }
-        Key::Letter(c) => {
-            let Some(p) = PANES.iter().find(|p| p.key == c) else {
+        Action::StNextPlayer => {
+            ui.sound(UiSound::ButtonDepress);
+            tool(ui, StTool::Tab);
+            true
+        }
+        Action::StOwnPlayer => {
+            ui.sound(UiSound::ButtonDepress);
+            tool(ui, StTool::Period);
+            true
+        }
+        a => {
+            let Some(p) = PANES.iter().find(|p| p.key == a) else {
                 return false;
             };
             ui.sound(UiSound::ButtonDepress);
             toggle(ui, p);
             true
         }
-        Key::Tab => {
-            ui.sound(UiSound::ButtonDepress);
-            tool(ui, StTool::Tab);
-            true
-        }
-        Key::Period => {
-            ui.sound(UiSound::ButtonDepress);
-            tool(ui, StTool::Period);
-            true
-        }
-        _ => false,
     }
 }
 
