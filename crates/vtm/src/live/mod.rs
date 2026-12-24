@@ -144,6 +144,8 @@ pub struct UiLinkState {
     /// options are applied ([`crate::menus::EngineUiHost`]).
     pub force_subtitles: bool,
     pub improved_movement: bool,
+    /// The player's key bindings, replaced when the key bindings page's OK applies new ones.
+    pub bindings: vtm_formats::config::Bindings,
     /// The players the character pane is filled for since the UI last looked, in order (`party` rev 10 §6.3
     /// "When the pane is filled"; the UI applies them, open or closed).
     pub char_fills: Vec<Guid>,

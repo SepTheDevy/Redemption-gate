@@ -35,7 +35,7 @@ const ROWS: &[Row] = &[
         bar: "ssaa",
         caption: "Supersampling",
         labels: &["Off", "2x", "4x"],
-        hint: "F10 toggles all enhancements. F11 compares with DLAA.",
+        hint: "The Enhancements and DLSS keys compare settings in play.",
     },
     Row {
         bar: "aa",
@@ -79,7 +79,7 @@ const ROWS: &[Row] = &[
         bar: "dlss",
         caption: "NVIDIA DLSS",
         labels: &["Off", "DLAA", "Quality", "Balanced", "Performance"],
-        hint: "F11 toggles DLSS in play. DLAA uses full resolution.",
+        hint: "The DLSS key toggles it in play. DLAA uses full resolution.",
     },
     Row {
         bar: "rt",
@@ -89,7 +89,7 @@ const ROWS: &[Row] = &[
     },
 ];
 
-fn element(layout: &nui::Layout, name: &str) -> Option<nui::Element> {
+pub(super) fn element(layout: &nui::Layout, name: &str) -> Option<nui::Element> {
     layout
         .elements
         .iter()
@@ -97,7 +97,13 @@ fn element(layout: &nui::Layout, name: &str) -> Option<nui::Element> {
         .cloned()
 }
 
-fn label(template: &nui::Element, name: &str, x: i32, y: i32, width: i32) -> nui::Element {
+pub(super) fn label(
+    template: &nui::Element,
+    name: &str,
+    x: i32,
+    y: i32,
+    width: i32,
+) -> nui::Element {
     let mut e = template.clone();
     e.name = name.as_bytes().to_vec();
     e.pos = (x, y);
@@ -120,16 +126,53 @@ fn label(template: &nui::Element, name: &str, x: i32, y: i32, width: i32) -> nui
 }
 
 pub(super) fn add_button(layout: &mut nui::Layout) {
-    let (Some(t), Some(mut button), Some(mut arrow)) = (
-        element(layout, "opdaDetailString"),
-        element(layout, "opdaOKButton"),
-        element(layout, "opdaDetailMore"),
+    let adv = layout.clone();
+    add_page_button(
+        layout,
+        &adv,
+        "opdaOKButton",
+        ["opdaquality", "opdaqualityarrow", "qualitytitle"],
+    );
+}
+
+/// A button to a further page beside the page's own: its hit area, its arrow and its text box. `adv` is the advanced
+/// page, whose art the arrow has, and `ok` the button of `layout` to make the hit area from.
+pub(super) fn add_page_button(
+    layout: &mut nui::Layout,
+    adv: &nui::Layout,
+    ok: &str,
+    [name, arrow_name, title]: [&str; 3],
+) {
+    let (Some(t), Some(button), Some(mut arrow)) = (
+        element(adv, "opdaDetailString"),
+        element(layout, ok),
+        element(adv, "opdaDetailMore"),
     ) else {
         return;
     };
-    button.name = b"opdaquality".to_vec();
-    button.pos = (442, 23);
-    button.size = (130, 30);
+    arrow.name = arrow_name.as_bytes().to_vec();
+    arrow.pos = (572, 27);
+    arrow.key = 0;
+    arrow.hint = None;
+    layout.elements.extend([
+        hit_area(&button, name, (442, 23), (130, 30)),
+        arrow,
+        label(&t, title, 442, 26, 130),
+    ]);
+    layout.engine_elements += 3;
+}
+
+/// A button without art, under a text box that shows its caption.
+pub(super) fn hit_area(
+    template: &nui::Element,
+    name: &str,
+    pos: (i32, i32),
+    size: (i32, i32),
+) -> nui::Element {
+    let mut button = template.clone();
+    button.name = name.as_bytes().to_vec();
+    button.pos = pos;
+    button.size = size;
     button.flags = 0;
     button.key = 0;
     button.bitmap = None;
@@ -137,14 +180,7 @@ pub(super) fn add_button(layout: &mut nui::Layout) {
     button.depressed = None;
     button.greyed = None;
     button.hint = None;
-    arrow.name = b"opdaqualityarrow".to_vec();
-    arrow.pos = (572, 27);
-    arrow.key = 0;
-    arrow.hint = None;
-    layout
-        .elements
-        .extend([button, arrow, label(&t, "qualitytitle", 442, 26, 130)]);
-    layout.engine_elements += 3;
+    button
 }
 
 fn unavailable(host: &impl UiHost, bar: &str) -> Option<&'static str> {
@@ -156,11 +192,8 @@ fn unavailable(host: &impl UiHost, bar: &str) -> Option<&'static str> {
     }
 }
 
-/// Keep the original frame, title, action buttons and sliders. Tile the
-/// empty portion of the driver panel over the old page's painted controls.
-pub(super) fn layout(mut l: nui::Layout, host: &impl UiHost) -> Option<nui::Layout> {
-    let t = element(&l, "opdaDetailString")?;
-    let original = l.elements.len();
+/// Tile the empty portion of the driver panel over the old page's painted controls.
+pub(super) fn clear_panel(l: &mut nui::Layout) {
     for y in (80..430).step_by(35) {
         for x in [43, 320] {
             l.engine_patches.push(nui::BackgroundPatch {
@@ -170,6 +203,22 @@ pub(super) fn layout(mut l: nui::Layout, host: &impl UiHost) -> Option<nui::Layo
             });
         }
     }
+}
+
+/// Leave of the old page's elements only its OK and Cancel buttons, before those added after the first `original`.
+pub(super) fn keep_added(l: &mut nui::Layout, original: usize) {
+    let controls = l.elements.split_off(original);
+    l.elements
+        .retain(|e| matches!(e.name.as_slice(), b"opdaokbutton" | b"opdacancelbutton"));
+    l.elements.extend(controls);
+    l.engine_elements = 0;
+}
+
+/// Keep the original frame, title, action buttons and sliders.
+pub(super) fn layout(mut l: nui::Layout, host: &impl UiHost) -> Option<nui::Layout> {
+    let t = element(&l, "opdaDetailString")?;
+    let original = l.elements.len();
+    clear_panel(&mut l);
     l.elements.push(label(&t, "title", 70, 400, 500));
     l.elements.push(label(&t, "hint", 48, 85, 544));
     let rows = ROWS
@@ -199,11 +248,7 @@ pub(super) fn layout(mut l: nui::Layout, host: &impl UiHost) -> Option<nui::Layo
             );
         }
     }
-    let controls = l.elements.split_off(original);
-    l.elements
-        .retain(|e| matches!(e.name.as_slice(), b"opdaokbutton" | b"opdacancelbutton"));
-    l.elements.extend(controls);
-    l.engine_elements = 0;
+    keep_added(&mut l, original);
     Some(l)
 }
 

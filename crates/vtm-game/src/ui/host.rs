@@ -162,6 +162,10 @@ pub trait UiHost {
         GameOptions::default()
     }
     fn set_game_options(&mut self, _options: GameOptions) {}
+    /// What the player's keyboard prints on a key; `None` leaves the name to the UI.
+    fn key_label(&self, _key: vtm_platform::input::Dik) -> Option<String> {
+        None
+    }
     /// Whether the registry forces `NoBlood` (the blood box is then hidden, §10.4.2).
     fn registry_forces_no_blood(&self) -> bool {
         false

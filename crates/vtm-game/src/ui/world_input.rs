@@ -21,7 +21,7 @@
 //! * the drop at once and the walk to drop ([`drop_at_once`], [`drop_runs`], `floor_drop.tsv`);
 //! * the cursor image of the game view.
 
-use vtm_platform::input::Dik;
+use vtm_formats::config::Action;
 
 /// Thing id (the script guid).
 pub type Id = i32;
@@ -164,7 +164,7 @@ pub enum Button {
     Right,
 }
 
-/// The keys held at a press (left or right key of each pair, §13.6).
+/// The modifiers held at a press (§13.6), named after their default keys.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Keys {
     pub shift: bool,
@@ -174,13 +174,13 @@ pub struct Keys {
 }
 
 impl Keys {
-    /// The keys held now (`down` tells whether a key is held).
-    pub fn held(down: impl Fn(Dik) -> bool) -> Keys {
+    /// The modifiers held now (`down` tells whether an action's input is held).
+    pub fn held(down: impl Fn(Action) -> bool) -> Keys {
         Keys {
-            shift: down(Dik::LSHIFT) || down(Dik::RSHIFT),
-            ctrl: down(Dik::LCONTROL) || down(Dik::RCONTROL),
-            alt: down(Dik::LMENU) || down(Dik::RMENU),
-            space: down(Dik::SPACE),
+            shift: down(Action::RunModifier),
+            ctrl: down(Action::PartyStopModifier),
+            alt: down(Action::GroundModifier),
+            space: down(Action::Stop),
         }
     }
 }

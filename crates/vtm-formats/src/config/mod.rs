@@ -13,6 +13,7 @@
 //! sections are written only after they were read.
 //! `screenDepth` is written as 16 after a windowed run.
 
+pub mod bindings;
 pub mod cmdline;
 
 use vtm_platform::cfg::{
@@ -21,6 +22,7 @@ use vtm_platform::cfg::{
 use vtm_platform::fs::roots::cd_root_path;
 use vtm_platform::fs::{FsError, GameFs};
 
+pub use bindings::{Action, Bindings};
 pub use cmdline::{CmdOption, CommandLine, split_engine_switches};
 
 /// Section names.
@@ -197,6 +199,8 @@ pub struct GameOptions {
     pub states: [bool; 12],
     /// Engine extension. None preserves an untouched classic profile.
     pub improved_movement: Option<bool>,
+    /// Engine extension, stored in `[keyBindings]`.
+    pub bindings: Bindings,
 }
 
 impl Default for GameOptions {
@@ -204,6 +208,7 @@ impl Default for GameOptions {
     fn default() -> Self {
         GameOptions {
             improved_movement: None,
+            bindings: Bindings::default(),
             states: [
                 false, false, true, false, true, true, false, false, true, true, true, true,
             ],
@@ -850,8 +855,9 @@ impl GameConfig {
         }
     }
 
-    /// Step 3: `[gameOptions]` (defaults: the start-up states).
+    /// Step 3: `[gameOptions]` (defaults: the start-up states) and `[keyBindings]`.
     pub fn read_game_options(&mut self, doc: &Document) {
+        self.options.bindings = Bindings::read(doc);
         self.options.improved_movement =
             match doc.get_int(GAME_OPTIONS, IMPROVED_MOVEMENT.as_bytes(), -1) {
                 0 => Some(false),
@@ -972,9 +978,13 @@ impl GameConfig {
         put_all(fs, profile, MIXER, &self.mixer_entries())
     }
 
-    /// Writes `[gameOptions]`.
+    /// Writes `[gameOptions]` and the changed entries of `[keyBindings]`.
     pub fn write_game_options(&self, fs: &GameFs, profile: &Profile) -> Result<(), FsError> {
-        put_all(fs, profile, GAME_OPTIONS, &self.game_option_entries())
+        put_all(fs, profile, GAME_OPTIONS, &self.game_option_entries())?;
+        for (key, v) in self.options.bindings.entries(&profile.load(fs)) {
+            profile.write_string(fs, bindings::KEY_BINDINGS, key.as_bytes(), v.as_bytes())?;
+        }
+        Ok(())
     }
 
     /// Writes `[render]` then `[renderCustom]`,
@@ -1037,4 +1047,25 @@ fn improved_movement_profile() {
         loaded.read_game_options(&doc);
         assert_eq!(loaded.options, cfg.options);
     }
+}
+
+#[test]
+fn key_bindings_survive_a_restart() {
+    use vtm_platform::input::{Dik, Trigger};
+    let dir = std::env::temp_dir().join(format!("vtm-key-bindings-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let fs = GameFs::new(&dir).unwrap();
+    let profile = Profile::masquerade(&fs);
+    let mut cfg = GameConfig::default();
+    cfg.write_game_options(&fs, &profile).unwrap();
+    let read = || std::fs::read_to_string(dir.join("masquerade.ini")).unwrap();
+    assert!(!read().contains("keyBindings"));
+    let t = Trigger::Key(Dik::T);
+    cfg.options.bindings.bind(Action::Inventory, 0, t).unwrap();
+    cfg.write_game_options(&fs, &profile).unwrap();
+    assert!(read().contains("Inventory=T,NONE"));
+    let mut loaded = GameConfig::default();
+    loaded.read_game_options(&profile.load(&fs));
+    assert_eq!(loaded.options, cfg.options);
+    std::fs::remove_dir_all(&dir).unwrap();
 }

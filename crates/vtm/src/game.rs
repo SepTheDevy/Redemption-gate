@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use vtm_formats::archive::Resources;
+use vtm_formats::config::Action;
 use vtm_formats::nms::MotionSet;
 use vtm_formats::nod::Nod;
 use vtm_game::anim::clip::{ClipLibrary, ClipSource, load_model, load_motion_set, read_resource};
@@ -38,7 +39,6 @@ use vtm_game::world::modifiers::{self, Mod, collect_template};
 use vtm_game::world::thing::Key;
 use vtm_game::world::{Install, Origin, World, load, orient};
 use vtm_platform::fs::GameFs;
-use vtm_platform::input::{Dik, MouseButton};
 use vtm_script::events::{Event as ScriptEvent, Stored};
 use vtm_trace::dump::{Camera as DumpCamera, CameraMode, Ori, Src, ThingKey};
 use vtm_trace::scenario::{CallSelf, Selector, ThingRef as ScnRef, TypedValue, Vec3Arg};
@@ -3525,10 +3525,12 @@ impl WorldGame {
         // starts at t = 6 comes after the player's first idle check). A SPACE of the frame postpones the first node
         // by one frame, so with one the UI update takes the conversation as usual.
         if !background && self.start_tick_ms.take().is_some() {
-            let skip = ctx
-                .input
-                .key_events()
-                .any(|k| k.down && k.dik == Dik::SPACE);
+            let skip = self
+                .live
+                .ui
+                .borrow()
+                .bindings
+                .pressed(ctx.input, Action::Stop);
             if !skip && let Some(c) = self.handle.conv() {
                 let starts = |w: &Self| -> Vec<Option<u64>> {
                     w.live.st.borrow().running.as_ref().map_or(Vec::new(), |r| {
@@ -3588,12 +3590,12 @@ impl WorldGame {
             // The look keys of the frame, under the gameplay key rule; nothing of the host's
             // own view in another live location's update.
             let game = ctx.mode == Mode::Game && !background;
+            let bindings = self.live.ui.borrow().bindings;
             let look = {
-                let k = |d: Dik| game && ctx.input.key_down(d);
-                let b = |m: MouseButton| game && ctx.input.button_down(m);
+                let k = |a| game && bindings.down(ctx.input, a);
                 LookKeys {
-                    mouse_look: k(Dik::NUMPAD5) || k(Dik::X) || b(MouseButton::X2),
-                    head_look: k(Dik::Z) || b(MouseButton::X1),
+                    mouse_look: k(Action::MouseLook) || k(Action::MouseLookButton),
+                    head_look: k(Action::HeadLook),
                 }
             };
             // The screen-edge strips: the test of every follow frame, before the keys, with
@@ -3620,14 +3622,14 @@ impl WorldGame {
                 .iter()
                 .any(|p| p == "buysellpane" || p == "vaultpane");
             if game && !trade_screen {
-                let k = |d: Dik| ctx.input.key_down(d);
+                let k = |a| bindings.down(ctx.input, a);
                 let keys = FollowKeys {
-                    yaw_left: k(Dik::NUMPAD4),
-                    yaw_right: k(Dik::NUMPAD6),
-                    pitch_up: k(Dik::NUMPAD2),
-                    pitch_down: k(Dik::NUMPAD8),
-                    zoom_out: u8::from(k(Dik::MINUS)) + u8::from(k(Dik::SUBTRACT)),
-                    zoom_in: u8::from(k(Dik::EQUALS)) + u8::from(k(Dik::ADD)),
+                    yaw_left: k(Action::TurnLeft),
+                    yaw_right: k(Action::TurnRight),
+                    pitch_up: k(Action::TiltUp),
+                    pitch_down: k(Action::TiltDown),
+                    zoom_out: bindings.held(ctx.input, Action::ZoomOut),
+                    zoom_in: bindings.held(ctx.input, Action::ZoomIn),
                 };
                 run.camera.gameplay_keys(&keys, delta);
             }

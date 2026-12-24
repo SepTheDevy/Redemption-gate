@@ -16,6 +16,7 @@ pub mod draw;
 pub mod events;
 pub mod host;
 pub mod hud;
+mod keybinds;
 pub mod messages;
 pub mod mp;
 pub mod pane;
@@ -28,7 +29,9 @@ pub mod world_input;
 
 use std::collections::HashMap;
 
+use vtm_formats::config::bindings::{Action, Context};
 use vtm_formats::nui::{self, ElementKind, Variant};
+use vtm_platform::input::{Dik, Trigger};
 
 pub use draw::{
     CursorImage, DrawList, ElementDraw, IconDraw, ImageRef, MessageDraw, PaneDraw, TextRow,
@@ -53,57 +56,49 @@ pub enum Mode {
     Play,
 }
 
-/// A key press (physical key, `scenario format` §7.2 names).
+/// A press of a key, or of a mouse button other than the primary two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Key {
     Escape,
     /// Either Enter key.
     Enter,
-    Grave,
-    Tab,
-    /// SPACE: skips a conversation step.
-    Space,
-    /// `A`..`Z` (upper case).
-    Letter(u8),
-    /// `F1`..`F12` (F6, F7 select the party members of slots 0 and 1, `party` §2.4).
-    Function(u8),
-    /// `0`..`9` of the main keyboard (`1` … `6` are the quick-cast keys, `disciplines` §3.1).
-    Digit(u8),
-    /// BACKSLASH: the storyteller's switch.
-    Backslash,
-    /// PERIOD: the storyteller's own player.
-    Period,
-    /// Any other key.
-    Other,
+    /// Any other input. What it does in play is up to the player's key bindings.
+    Other(Trigger),
 }
 
-impl Key {
-    /// The key of a scenario key name.
-    pub fn from_name(name: &str) -> Key {
-        match name {
-            "ESCAPE" => Key::Escape,
-            "ENTER" => Key::Enter,
-            "GRAVE" => Key::Grave,
-            "TAB" => Key::Tab,
-            "SPACE" => Key::Space,
-            "BACKSLASH" => Key::Backslash,
-            "PERIOD" => Key::Period,
-            n if n.len() == 1 && n.as_bytes()[0].is_ascii_uppercase() => {
-                Key::Letter(n.as_bytes()[0])
-            }
-            n if n.len() == 1 && n.as_bytes()[0].is_ascii_digit() => {
-                Key::Digit(n.as_bytes()[0] - b'0')
-            }
-            // The device names of the digit keys (`KEY0` … `KEY9`).
-            n if n.len() == 4 && n.starts_with("KEY") && n.as_bytes()[3].is_ascii_digit() => {
-                Key::Digit(n.as_bytes()[3] - b'0')
-            }
-            n if n.starts_with('F') && matches!(n[1..].parse::<u8>(), Ok(1..=12)) => {
-                Key::Function(n[1..].parse().expect("checked"))
-            }
-            _ => Key::Other,
+impl From<Trigger> for Key {
+    fn from(t: Trigger) -> Key {
+        match t {
+            Trigger::Key(Dik::ESCAPE) => Key::Escape,
+            Trigger::Key(Dik::RETURN | Dik::NUMPADENTER) => Key::Enter,
+            t => Key::Other(t),
         }
     }
+}
+
+/// The party system's key of an action. Regrouping is not one: it also needs the status bar and the run modifier.
+fn party_key(a: Action) -> Option<PartyKey> {
+    Some(match a {
+        Action::NextMember => PartyKey::NextMember,
+        Action::Member1 => PartyKey::Slot(0),
+        Action::Member2 => PartyKey::Slot(1),
+        Action::Follow => PartyKey::Follow,
+        Action::StanceOffensive => PartyKey::Stance(0),
+        Action::StanceNeutral => PartyKey::Stance(1),
+        Action::StanceDefensive => PartyKey::Stance(2),
+        Action::QuickItem1 => PartyKey::QuickUse(0),
+        Action::QuickItem2 => PartyKey::QuickUse(1),
+        Action::QuickItem3 => PartyKey::QuickUse(2),
+        Action::QuickItem4 => PartyKey::QuickUse(3),
+        Action::QuickItem5 => PartyKey::QuickUse(4),
+        Action::Discipline1 => PartyKey::Discipline(1),
+        Action::Discipline2 => PartyKey::Discipline(2),
+        Action::Discipline3 => PartyKey::Discipline(3),
+        Action::Discipline4 => PartyKey::Discipline(4),
+        Action::Discipline5 => PartyKey::Discipline(5),
+        Action::Discipline6 => PartyKey::Discipline(6),
+        _ => return None,
+    })
 }
 
 /// The input of one frame.
@@ -127,6 +122,8 @@ pub struct FrameInput {
     pub clipboard: Option<Vec<u8>>,
     /// A Shift key (left or right) is held: a Tab character is then Shift+Tab.
     pub shift_held: bool,
+    /// An input of [`Action::RunModifier`] is held: regrouping then clears the follow flags.
+    pub run_held: bool,
     /// The left and the right arrow key are held (`LEFT`, `RIGHT`: the keyboard device's down state in this frame,
     /// not key presses): the turn keys of the multiplayer character view.
     pub turn_keys: (bool, bool),
@@ -136,6 +133,9 @@ pub struct FrameInput {
 }
 
 type PaneId = usize;
+
+/// The shipped page the engine's own option pages are made from.
+const ADV_PAGE: &str = "optionsDisplayAdv.nui";
 
 /// The sound a left-button press requests for the kind of the hover element: it depends only on the kind.
 pub fn press_sound(kind: ElementKind) -> Option<UiSound> {
@@ -318,6 +318,8 @@ pub struct Ui<H: UiHost> {
     discard_keys: bool,
     /// A Shift key is held in this frame (Shift+Tab, §7.4).
     shift_held: bool,
+    /// [`FrameInput::run_held`].
+    run_held: bool,
     events: Vec<UiEvent>,
     /// The panes a fade-out's end closed, with the frame: such a close is no
     /// pane-close request, so a reopening in the same frame takes its `close` event back.
@@ -375,6 +377,7 @@ impl<H: UiHost> Ui<H> {
             press_move: (0.0, 0.0),
             discard_keys: false,
             shift_held: false,
+            run_held: false,
             events: Vec::new(),
             fade_closed: Vec::new(),
             music: None,
@@ -755,6 +758,7 @@ impl<H: UiHost> Ui<H> {
             "options",
             "optionsgameplay",
             "optionscontrols",
+            "keybindings",
             "optionsdisplay",
             "optionsdisplayadv",
             "imagequality",
@@ -903,6 +907,7 @@ impl<H: UiHost> Ui<H> {
         self.game_ms = input.game_ms;
         self.discard_keys = false;
         self.shift_held = input.shift_held;
+        self.run_held = input.run_held;
         if input.clipboard.is_some() {
             self.clipboard = input.clipboard.clone();
         }
@@ -964,6 +969,7 @@ impl<H: UiHost> Ui<H> {
     }
 
     fn mouse_press(&mut self) {
+        keybinds::stop(self);
         self.press_move = (0.0, 0.0);
         self.dragging = false;
         self.capture = None;
@@ -1060,55 +1066,45 @@ impl<H: UiHost> Ui<H> {
         }
     }
 
-    /// The quick-use columns (0 … 4) of the keys F1 … F5 among `keys` that reach the gameplay keys of §7.2 as the
-    /// pane update would route them now (no cursor pane or a HUD pane under the cursor, in play, neither the
-    /// advancement screen nor a trade screen open), for the frame's input step (`animation` rev 19 §6.3:
-    /// before the thing updates; `items` §5 rev 6). The keys stay in the input.
-    pub fn quick_use_keys(&self, keys: &[Key]) -> Vec<u8> {
-        if !self.keys_reach_gameplay() {
-            return Vec::new();
-        }
-        keys.iter()
-            .filter_map(|k| match k {
-                Key::Function(f @ 1..=5) => Some(f - 1),
-                _ => None,
-            })
-            .collect()
+    /// The action of a key press in play. In storyteller mode the storyteller's own keys win over the ordinary ones.
+    pub(crate) fn action(&self, k: Key) -> Option<Action> {
+        let Key::Other(t) = k else { return None };
+        let b = self.host.game_options().bindings;
+        let storyteller = (self.st.mode && self.mp.net_game)
+            .then(|| b.action(t, Context::Storyteller))
+            .flatten();
+        storyteller.or_else(|| b.action(t, Context::Play))
     }
 
-    /// The discipline keys `1` … `6` among `keys` that reach the gameplay keys as
-    /// [`Ui::quick_use_keys`] states, for the frame's input step: `hud` rev 17 §13.1 point 3, a discipline key is
-    /// taken in the input step, before the UI update, so the frame's target search tests the newly selected
-    /// discipline. The keys stay in the input.
-    pub fn discipline_keys(&self, keys: &[Key]) -> Vec<u8> {
-        if !self.keys_reach_gameplay() {
-            return Vec::new();
-        }
-        keys.iter()
-            .filter_map(|k| match k {
-                Key::Digit(d @ 1..=6) => Some(*d),
-                _ => None,
-            })
-            .collect()
+    /// The party system's key a press in play stands for.
+    pub fn party_key(&self, k: Key) -> Option<PartyKey> {
+        self.action(k).and_then(party_key)
     }
 
-    /// The party switch keys among `keys` (TAB, F6, F7; `party` §2.4) that reach the gameplay keys as
-    /// [`Ui::quick_use_keys`] states, for the frame's input step: `party` rev 14 §2.4, a switch by a key is complete
-    /// in the input step, before the frame's thing updates and camera update. The keys
-    /// stay in the input.
-    pub fn switch_keys(&self, keys: &[Key]) -> Vec<PartyKey> {
+    /// The party keys among `keys` that reach the gameplay keys of §7.2 as the pane update would route them now (no
+    /// cursor pane or a HUD pane under the cursor, in play, neither the advancement screen nor a trade screen open),
+    /// for the frame's input step: quick use before the thing updates (`animation` rev 19 §6.3, `items` §5 rev 6), a
+    /// discipline before the frame's target search (`hud` rev 17 §13.1 point 3), a member switch before the thing and
+    /// camera updates (`party` rev 14 §2.4). The keys stay in the input.
+    pub fn party_keys(&self, keys: &[Key]) -> Vec<PartyKey> {
         if !self.keys_reach_gameplay() {
             return Vec::new();
         }
-        keys.iter()
-            .filter_map(|k| match k {
-                // `storyteller` §14: TAB selects the next player in storyteller mode.
-                Key::Tab if self.st.mode && self.mp.net_game => None,
-                Key::Tab => Some(PartyKey::NextMember),
-                Key::Function(f @ (6 | 7)) => Some(PartyKey::Slot(f - 6)),
-                _ => None,
-            })
-            .collect()
+        keys.iter().filter_map(|&k| self.party_key(k)).collect()
+    }
+
+    /// Whether the key bindings page waits for the input to bind, which then does nothing else.
+    pub fn capturing_key(&self) -> bool {
+        self.screens.keys.listening()
+    }
+
+    /// Whether typed characters go to a text field.
+    pub fn typing(&self) -> bool {
+        self.live(self.cursor_pane).is_some_and(|p| {
+            let pane = self.pane_ref(p);
+            pane.focus
+                .is_some_and(|f| pane.elems[f].kind() == ElementKind::Edit && !pane.is_hidden(f))
+        })
     }
 
     /// Whether a key pressed now reaches the gameplay keys of §7.2 as the pane update would route it (no cursor
@@ -1129,6 +1125,9 @@ impl<H: UiHost> Ui<H> {
     }
 
     fn key(&mut self, k: Key) {
+        if keybinds::capture(self, k) {
+            return;
+        }
         let target = self.live(self.cursor_pane);
         match target {
             None => {
@@ -1146,7 +1145,7 @@ impl<H: UiHost> Ui<H> {
                     && !mp::typing(self, id)
                 {
                     screens::gameplay_key(self, k);
-                } else if opened != self.frame {
+                } else if opened != self.frame && !matches!(k, Key::Other(Trigger::Mouse(_))) {
                     screens::key(self, id, k);
                 }
             }
@@ -1494,10 +1493,14 @@ impl<H: UiHost> Ui<H> {
     fn layout_in(&mut self, file: &str, md: bool) -> Option<nui::Layout> {
         if pane::stem_of(file) == "imagequality" {
             let variant = if md { Variant::Md } else { Variant::Normal };
+            let base = self.assets.layout(ADV_PAGE, variant, variant)?;
+            return quality::layout(base, &self.host);
+        }
+        if pane::stem_of(file) == "keybindings" {
             let base = self
                 .assets
-                .layout("optionsDisplayAdv.nui", variant, variant)?;
-            return quality::layout(base, &self.host);
+                .layout(ADV_PAGE, Variant::Normal, Variant::Normal)?;
+            return keybinds::layout(base);
         }
         let mut key = file.to_ascii_lowercase();
         if md {
@@ -1543,6 +1546,10 @@ impl<H: UiHost> Ui<H> {
                 && pane::stem_of(file) == "optionscontrols"
             {
                 screens::add_movement_control(l);
+                // The arrow of its key bindings button is the advanced page's.
+                if let Some(adv) = self.assets.layout(ADV_PAGE, variant, slices) {
+                    keybinds::add_button(l, &adv);
+                }
             }
             // The engine's anti-aliasing control (`detail::add_anti_alias_control`; not in the shipped layout).
             if let Some(l) = l.as_mut()

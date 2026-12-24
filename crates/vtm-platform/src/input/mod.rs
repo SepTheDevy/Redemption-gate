@@ -11,11 +11,13 @@
 
 pub mod dik;
 pub mod mouse;
+mod trigger;
 
 use std::collections::VecDeque;
 
 pub use dik::Dik;
 pub use mouse::{VIRTUAL_SIZE, Viewport, fit_rect, virtual_to_game, window_to_game};
+pub use trigger::Trigger;
 
 use crate::cp1252;
 use crate::trace::{Subsystem, Trace};
@@ -182,8 +184,8 @@ pub struct InputConfig {
     pub game_size: (u32, u32),
     /// Buffered events kept per device (keyboard / mouse); later events are dropped and the overflow is reported.
     pub buffer_len: usize,
-    /// The performance overlay's key (engine extension, `perf hud` §2): a device press of F12 is counted
-    /// for [`Input::take_overlay_presses`] and never reaches the game (no key state, no key event). Off in test mode
+    /// The performance overlay's key (engine extension, `perf hud` §2): a device press of it (F12, or
+    /// what [`Input::set_overlay`] names) is counted for [`Input::take_overlay_presses`] and never reaches the game (no key state, no key event). Off in test mode
     /// and scenario runs, where F12 is an ordinary key.
     pub overlay_key: bool,
 }
@@ -276,6 +278,8 @@ pub struct Input {
     look: bool,
     /// Device presses of the overlay key not yet taken ([`InputConfig::overlay_key`]).
     overlay_presses: u32,
+    /// The inputs that act as the overlay key.
+    overlay: [Option<Trigger>; 2],
 }
 
 impl Input {
@@ -301,6 +305,7 @@ impl Input {
             cursor_placed: false,
             look: false,
             overlay_presses: 0,
+            overlay: [Some(Trigger::Key(Dik::F12)), None],
         }
     }
 
@@ -417,11 +422,7 @@ impl Input {
                 ctrl,
             } => {
                 if let Some(dik) = dik::from_scancode(scancode) {
-                    if self.config.overlay_key && dik == Dik::F12 {
-                        // The overlay's toggle consumes the key.
-                        if down && !repeat {
-                            self.overlay_presses = self.overlay_presses.saturating_add(1);
-                        }
+                    if self.overlay_takes(Trigger::Key(dik), down, repeat) {
                         return;
                     }
                     if !repeat {
@@ -452,7 +453,9 @@ impl Input {
                 self.push_motion(dx, dy, time_ms, "device");
             }
             DeviceInput::MouseButton { button, down } => {
-                self.set_button(button, down, time_ms, "device")
+                if !self.overlay_takes(Trigger::Mouse(button), down, false) {
+                    self.set_button(button, down, time_ms, "device")
+                }
             }
             DeviceInput::Wheel { notches } => {
                 let dz = take_whole(&mut self.carry.2, notches * WHEEL_DELTA as f32);
@@ -492,6 +495,21 @@ impl Input {
                 self.relative.1 = self.relative.1.saturating_add(dy);
             }
         }
+    }
+
+    /// Whether the overlay's toggle consumes a device event. The release of an input that went down before it became
+    /// the toggle still reaches the game, so it does not stay held.
+    fn overlay_takes(&mut self, t: Trigger, down: bool, repeat: bool) -> bool {
+        if !self.config.overlay_key
+            || !self.overlay.contains(&Some(t))
+            || (!down && self.trigger_down(t))
+        {
+            return false;
+        }
+        if down && !repeat {
+            self.overlay_presses = self.overlay_presses.saturating_add(1);
+        }
+        true
     }
 
     fn next_seq(&mut self) -> u32 {
@@ -632,6 +650,32 @@ impl Input {
         &self.keys
     }
 
+    /// Whether a key or button is held.
+    pub fn trigger_down(&self, t: Trigger) -> bool {
+        match t {
+            Trigger::Key(k) => self.key_down(k),
+            Trigger::Mouse(b) => self.button_down(b),
+        }
+    }
+
+    /// The buffered key presses, then the button presses, left in their buffers.
+    pub fn presses(&self) -> impl Iterator<Item = Trigger> {
+        let keys = self
+            .key_events()
+            .filter(|e| e.down)
+            .map(|e| Trigger::Key(e.dik));
+        let buttons = self.mouse_events().filter_map(|e| match e.kind {
+            MouseEventKind::Button(b, true) => Some(Trigger::Mouse(b)),
+            _ => None,
+        });
+        keys.chain(buttons)
+    }
+
+    /// The inputs that act as the overlay key ([`InputConfig::overlay_key`]).
+    pub fn set_overlay(&mut self, triggers: [Option<Trigger>; 2]) {
+        self.overlay = triggers;
+    }
+
     /// The device presses of the overlay key since the last call ([`InputConfig::overlay_key`]; always 0 without it).
     pub fn take_overlay_presses(&mut self) -> u32 {
         std::mem::take(&mut self.overlay_presses)
@@ -759,4 +803,39 @@ pub fn control_char(dik: Dik, ctrl: bool) -> Option<u8> {
             .map(|(_, l)| l - b'A' + 1),
         _ => None,
     }
+}
+
+#[test]
+fn the_overlay_key_follows_its_binding() {
+    let mut input = Input::new(InputConfig {
+        overlay_key: true,
+        ..InputConfig::default()
+    });
+    let key = |dik: Dik, down| DeviceInput::Key {
+        scancode: dik.to_scancode().unwrap(),
+        down,
+        repeat: false,
+        ctrl: false,
+    };
+    input.device(key(Dik::F12, true), 0);
+    assert_eq!(input.take_overlay_presses(), 1);
+    assert_eq!(input.presses().count(), 0);
+    // T goes down as an ordinary key and becomes the toggle while held: its release still arrives.
+    input.device(key(Dik::T, true), 0);
+    input.set_overlay([
+        Some(Trigger::Key(Dik::T)),
+        Some(Trigger::Mouse(MouseButton::X1)),
+    ]);
+    input.device(key(Dik::T, false), 0);
+    assert!(!input.key_down(Dik::T));
+    input.device(key(Dik::T, true), 0);
+    let side = DeviceInput::MouseButton {
+        button: MouseButton::X1,
+        down: true,
+    };
+    input.device(side, 0);
+    assert_eq!(input.take_overlay_presses(), 2);
+    input.device(key(Dik::F12, true), 0);
+    assert_eq!(input.take_overlay_presses(), 0);
+    assert!(input.key_down(Dik::F12));
 }
