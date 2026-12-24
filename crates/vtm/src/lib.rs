@@ -9,7 +9,8 @@
 //!   [`hooks::Audio`] hook; [`present`]: the 2D pass on the [`hooks::Presenter`] hook; [`data`]: game data access.
 //! - [`game`]: the game modules (location load, movement, animation, camera) on the [`hooks::Game`] hook.
 //! - [`scene3d`]: the scene pass of frames that show the world (game side and device side); [`particles`]: the
-//!   particle emitters of a location; [`hd`]: the optional HD texture replacement of `vtm play`.
+//!   particle emitters of a location; [`hd`]: the optional HD texture replacement of `vtm play`;
+//!   [`uihd`]: its interface art.
 //! - [`display`]: the game resolution the subsystems share and its changes by the display options.
 //! - [`netplay`]: the link between a joined client's session and the running game.
 //! - [`run`]: the `vtm run` command; [`play`]: the `vtm play` command; [`bench`]: the `vtm bench` command; [`paths`]: where the bundled libraries, the
@@ -45,5 +46,6 @@ pub mod script;
 pub mod sound;
 pub mod startloads;
 pub mod stubs;
+pub mod uihd;
 pub mod videos;
 pub mod wtrace;

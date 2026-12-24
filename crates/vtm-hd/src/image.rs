@@ -85,6 +85,96 @@ pub fn wrap_pad(img: &Img, px: usize, py: usize) -> Img {
     Img::new(pw, ph, c, data)
 }
 
+/// Extends the image like [`wrap_pad`] by repeating its edge pixels: for art that is shown once, where the opposite
+/// edge would bleed in.
+pub fn clamp_pad(img: &Img, px: usize, py: usize) -> Img {
+    let (w, h, c) = (img.width, img.height, img.channels);
+    let (pw, ph) = (w + 2 * px, h + 2 * py);
+    let mut data = Vec::with_capacity(pw * ph * c);
+    for y in 0..ph {
+        let sy = y.saturating_sub(py).min(h - 1);
+        for x in 0..pw {
+            let sx = x.saturating_sub(px).min(w - 1);
+            let at = (sy * w + sx) * c;
+            data.extend_from_slice(&img.data[at..at + c]);
+        }
+    }
+    Img::new(pw, ph, c, data)
+}
+
+/// The margin around an image: the opposite edge for a tiling texture, its own edge otherwise.
+pub fn pad(img: &Img, px: usize, py: usize, tiles: bool) -> Img {
+    if tiles {
+        wrap_pad(img, px, py)
+    } else {
+        clamp_pad(img, px, py)
+    }
+}
+
+/// The least coverage [`edge_alpha`] gives an outline pixel: very dark ones are part of the drawing.
+const EDGE_MIN: u32 = 40;
+
+/// The coverage of a cut-out RGBA picture whose alpha is only on or off. Its art was drawn smooth on black and cut
+/// where black begins, so an outline pixel holds its colour already darkened by its coverage: how dark it is beside
+/// the brightest pixel next to it gives the coverage back.
+pub fn edge_alpha(img: &Img) -> Img {
+    let (w, h) = (img.width as isize, img.height as isize);
+    let px = |x: isize, y: isize| &img.data[((y * w + x) * 4) as usize..][..4];
+    let light = |p: &[u8]| u32::from(p[0].max(p[1]).max(p[2]));
+    let mut data = Vec::with_capacity(img.width * img.height);
+    for y in 0..h {
+        for x in 0..w {
+            if px(x, y)[3] < ALPHA_THRESHOLD {
+                data.push(0);
+                continue;
+            }
+            let near = (-1..=1)
+                .flat_map(|dy| (-1..=1).map(move |dx| (x + dx, y + dy)))
+                .filter(|&(x, y)| (0..w).contains(&x) && (0..h).contains(&y))
+                .map(|(x, y)| px(x, y));
+            let (mut outline, mut brightest) = (false, 1);
+            for p in near {
+                if p[3] < ALPHA_THRESHOLD {
+                    outline = true;
+                } else {
+                    brightest = brightest.max(light(p));
+                }
+            }
+            data.push(if outline {
+                (255 * light(px(x, y)) / brightest).max(EDGE_MIN) as u8
+            } else {
+                255
+            });
+        }
+    }
+    Img::new(img.width, img.height, 1, data)
+}
+
+/// The colour of an RGBA picture on black.
+pub fn on_black(img: &Img) -> Img {
+    let data = img
+        .data
+        .chunks_exact(4)
+        .flat_map(|p| match p[3] < ALPHA_THRESHOLD {
+            true => [0; 3],
+            false => [p[0], p[1], p[2]],
+        })
+        .collect();
+    Img::new(img.width, img.height, 3, data)
+}
+
+/// Takes the black back out of a picture on black, so that blending it by `alpha` over black gives it again.
+pub fn off_black(colour: &mut Img, alpha: &Img) {
+    for (p, &a) in colour.data.chunks_exact_mut(3).zip(&alpha.data) {
+        for c in p {
+            *c = match a {
+                0 => 0,
+                a => (u32::from(*c) * 255 / u32::from(a)).min(255) as u8,
+            };
+        }
+    }
+}
+
 /// The `w × h` part of the image whose top left pixel is (`x0`, `y0`).
 pub fn crop(img: &Img, x0: usize, y0: usize, w: usize, h: usize) -> Img {
     assert!(
@@ -132,7 +222,7 @@ fn lanczos(x: f64) -> f64 {
 /// The source taps of every output position of a 1-D resize from `src` to `dst` samples: (source index, weight)
 /// with the weights summing to 1. Sample centres are aligned (`(d + 0.5) · src / dst − 0.5`); indices beyond the
 /// edge are clamped to it (the wrap padding of §9.2 keeps the edge out of the kept part).
-fn taps(src: usize, dst: usize) -> Vec<Vec<(usize, f32)>> {
+fn taps(src: usize, dst: usize, kernel: fn(f64) -> f64) -> Vec<Vec<(usize, f32)>> {
     let ratio = src as f64 / dst as f64;
     let stretch = ratio.max(1.0);
     let radius = LANCZOS_A * stretch;
@@ -144,7 +234,7 @@ fn taps(src: usize, dst: usize) -> Vec<Vec<(usize, f32)>> {
             let mut v = Vec::with_capacity((hi - lo + 1) as usize);
             let mut sum = 0.0;
             for i in lo..=hi {
-                let w = lanczos((centre - i as f64) / stretch);
+                let w = kernel((centre - i as f64) / stretch);
                 if w == 0.0 {
                     continue;
                 }
@@ -159,9 +249,30 @@ fn taps(src: usize, dst: usize) -> Vec<Vec<(usize, f32)>> {
 
 /// Resizes the image to `nw × nh` with a separable Lanczos-3 filter (rounded and clamped to 0..=255).
 pub fn lanczos_resize(img: &Img, nw: usize, nh: usize) -> Img {
+    resize(img, nw, nh, lanczos)
+}
+
+/// The Catmull-Rom kernel: softer than Lanczos, without its ripples beside a hard edge.
+fn cubic(x: f64) -> f64 {
+    let x = x.abs();
+    if x < 1.0 {
+        (1.5 * x - 2.5) * x * x + 1.0
+    } else if x < 2.0 {
+        ((2.5 - 0.5 * x) * x - 4.0) * x + 2.0
+    } else {
+        0.0
+    }
+}
+
+/// [`lanczos_resize`] with the bicubic kernel, for the outlines of cut-out pictures.
+pub fn cubic_resize(img: &Img, nw: usize, nh: usize) -> Img {
+    resize(img, nw, nh, cubic)
+}
+
+fn resize(img: &Img, nw: usize, nh: usize, kernel: fn(f64) -> f64) -> Img {
     let c = img.channels;
-    let hx = taps(img.width, nw);
-    let vy = taps(img.height, nh);
+    let hx = taps(img.width, nw, kernel);
+    let vy = taps(img.height, nh, kernel);
     let mut tmp = vec![0f32; img.height * nw * c];
     for y in 0..img.height {
         let row = &img.data[y * img.width * c..(y + 1) * img.width * c];
@@ -200,11 +311,11 @@ pub fn threshold(values: &mut [u8]) {
     }
 }
 
-/// Upscales one channel-set image `s` times the way §9.2 steps 2 to 4 do for the alpha channel: wrap padding,
+/// Upscales one channel-set image `s` times the way §9.2 steps 2 to 4 do for the alpha channel: padding ([`pad`]),
 /// Lanczos resize of the padded image, crop back to `W·s × H·s`.
-pub fn padded_lanczos(img: &Img, s: usize) -> Img {
+pub fn padded_lanczos(img: &Img, s: usize, tiles: bool) -> Img {
     let (px, py) = wrap_margins(img.width, img.height);
-    let padded = wrap_pad(img, px, py);
+    let padded = pad(img, px, py, tiles);
     let up = lanczos_resize(&padded, padded.width * s, padded.height * s);
     crop(&up, px * s, py * s, img.width * s, img.height * s)
 }
@@ -247,6 +358,16 @@ mod tests {
     }
 
     #[test]
+    fn clamp_pad_repeats_the_edge() {
+        let img = gray(3, 2, |x, y| (10 * y + x) as u8);
+        let p = clamp_pad(&img, 2, 1);
+        assert_eq!((p.width, p.height), (7, 4));
+        assert_eq!(p.data[..7], [0, 0, 0, 1, 2, 2, 2]);
+        assert_eq!(p.data[21..], [10, 10, 10, 11, 12, 12, 12]);
+        assert_eq!(crop(&p, 2, 1, 3, 2), img);
+    }
+
+    #[test]
     fn wrap_margins_are_at_most_32() {
         assert_eq!(wrap_margins(256, 8), (32, 8));
         assert_eq!(wrap_margins(5, 7), (5, 7));
@@ -274,9 +395,9 @@ mod tests {
         // value left of column 0 (wrapping around) continues smoothly: compare the outer columns with an
         // upscaled double-width tile.
         let tile = gray(8, 8, |x, y| ((x * 31 + y * 17) % 256) as u8);
-        let up = padded_lanczos(&tile, 4);
+        let up = padded_lanczos(&tile, 4, true);
         let double = gray(16, 8, |x, y| ((x % 8 * 31 + y * 17) % 256) as u8);
-        let up2 = padded_lanczos(&double, 4);
+        let up2 = padded_lanczos(&double, 4, true);
         // The centre of the double tile (no edge influence within 32 source columns either way) matches the
         // single tile's result on its columns 0..32 (= double's columns 32..64).
         for y in 0..32 {
@@ -284,6 +405,31 @@ mod tests {
                 assert_eq!(up.data[y * 32 + x], up2.data[y * 64 + 32 + x], "({x},{y})");
             }
         }
+    }
+
+    #[test]
+    fn a_dark_outline_becomes_coverage() {
+        // Transparent, a half-dark outline pixel, then the bright inside.
+        let row = [
+            [9, 9, 9, 0],
+            [100, 50, 0, 255],
+            [200, 100, 0, 255],
+            [200, 100, 0, 255],
+        ];
+        let img = Img::new(4, 1, 4, row.concat());
+        let a = edge_alpha(&img);
+        assert_eq!(a.data, [0, 127, 255, 255]);
+        let mut c = on_black(&img);
+        assert_eq!(c.data[..6], [0, 0, 0, 100, 50, 0]);
+        off_black(&mut c, &a);
+        assert_eq!(c.data, [0, 0, 0, 200, 100, 0, 200, 100, 0, 200, 100, 0]);
+        // Enlarging keeps constants.
+        assert!(
+            cubic_resize(&gray(4, 4, |_, _| 90), 16, 16)
+                .data
+                .iter()
+                .all(|&v| v == 90)
+        );
     }
 
     #[test]

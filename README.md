@@ -22,10 +22,21 @@ https://github.com/user-attachments/assets/20f1ce5d-06a2-4765-8c10-1268d08519b9
 
 The same frame in Monastery 3 on Linux, with the interface hidden. Compare Christof’s shield and the stonework by the flame. The enhanced view also uses 16× anisotropic filtering, sharpening and Ultra ray tracing.
 
+### HD textures and interface
+
+| Original | HD with Real-ESRGAN |
+|:---:|:---:|
+| [<img src="site/media/convent-original.jpg" width="500" alt="Christof in the convent with the original textures and a soft, blocky status bar">](site/media/convent-original.jpg) | [<img src="site/media/convent-hd.jpg" width="500" alt="The same view with sharper wood, stone and cloth and a crisp status bar">](site/media/convent-hd.jpg) |
+| [<img src="site/media/inventory-original.jpg" width="500" alt="The inventory open with the original art and a jagged sword icon">](site/media/inventory-original.jpg) | [<img src="site/media/inventory-hd.jpg" width="500" alt="The same inventory with crisp frames and a smooth sword icon">](site/media/inventory-hd.jpg) |
+| [<img src="site/media/weapons-original.png" width="500" alt="Three sword icons with jagged, blurry blades">](site/media/weapons-original.png) | [<img src="site/media/weapons-enhanced.png" width="500" alt="The same three sword icons with smooth, sharp blades">](site/media/weapons-enhanced.png) |
+
+The same frame at 1920 × 1440 with ray tracing off, and three inventory icons enlarged four times. See [how to generate the HD images](#optional-hd-textures-and-interface).
+
 ## Highlights
 
 - **Ardan’s Chantry** — Improved movement now handles the last step on level 2. Loading a save after the gate opens on level 3 keeps the way to level 4 clear in both movement modes.
 - **Graphics** — Choose native resolution, classic 4:3, supersampling, sharpening and smoother lighting in **Options → Display → Advanced → Image Quality**. **F10** compares settings with enhancements off. **F12** shows frame rate.
+- **HD interface** — Run `./vtm-hd` once to upscale the menus, status bar, item icons and cursor along with the world textures.
 - **Ray tracing and NVIDIA DLSS** — On Windows and Linux, **F9** toggles ray tracing on supported Vulkan GPUs. **F11** toggles DLSS on compatible NVIDIA hardware.
 - **Key bindings** — Rebind every shortcut in **Options → Controls → Key bindings**, with up to two keys or extra mouse buttons for each action.
 - **Pathfinding** — Enable **Improved movement** in **Options → Controls** to steer around obstacles while keeping your destination.
@@ -46,7 +57,15 @@ The same frame in Monastery 3 on Linux, with the interface hidden. Compare Chris
 
 Each archive has a matching `.sha256` checksum. The Mac build has no Apple notarization. Each platform also has a `-source.tar.gz` with the complete source it was built from.
 
-**Optional HD textures** — In the game folder, run `./vtm-hd generate --install . --upscaler builtin` (use `.\vtm-hd.exe` in Windows PowerShell). This writes to `HD/` and preserves the original archives.
+### Optional HD textures and interface
+
+In the game folder, run `./vtm-hd` (`.\vtm-hd.exe` in Windows PowerShell). It upscales the world textures, menus, status bar and icons into `HD/` and preserves the original archives. The game uses them the next time it starts.
+
+For the sharpest result, first download [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN/releases/tag/v0.2.5.0) (`realesrgan-ncnn-vulkan-…` for your system) and unpack it into the game folder. `vtm-hd` finds it there and uses your GPU. This can take an hour or more. You can stop at any time and run `./vtm-hd` again to carry on. Without Real-ESRGAN, a built-in resize finishes in minutes.
+
+- If macOS blocks the downloaded upscaler, run `xattr -dr com.apple.quarantine realesrgan*` in the game folder.
+- To keep an original image, add its name from `HD/manifest.tsv` to `HD/exclude.txt` and run `./vtm-hd` again.
+- `./vtm-hd review` builds a page that compares every image with its original. `./vtm-hd --help` lists the options.
 
 ## Build from source
 

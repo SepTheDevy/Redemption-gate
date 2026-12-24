@@ -1,6 +1,6 @@
 //! `vtm-hd`: the HD texture generator.
 //!
-//! It reads the material textures of an installed game from its archives, upscales each one with an external
+//! It reads the material textures and interface art of an installed game from its archives, upscales each one with an external
 //! upscaler program run once per work folder (or the built-in Lanczos resize), and writes PNG files named by key
 //! into a separate HD folder, with a manifest. The engine reads that folder by itself when it holds PNG files.
 //!
@@ -13,6 +13,7 @@
 //! Safety: every file written is inside the HD folder (its PNGs, `manifest.tsv`, the work folder
 //! [`WORK_DIR`] and the review pages). The install is only read.
 
+pub mod find;
 pub mod image;
 pub mod manifest;
 pub mod pngio;
@@ -29,12 +30,12 @@ use vtm_formats::archive::zip::crc32;
 use vtm_formats::tga::{Header, decode_rgba};
 
 use image::{
-    Img, crop, is_binary, lanczos_resize, nearest, padded_lanczos, threshold, wrap_margins,
-    wrap_pad,
+    Img, crop, cubic_resize, edge_alpha, is_binary, lanczos_resize, nearest, off_black, on_black,
+    pad, padded_lanczos, threshold, wrap_margins,
 };
 use manifest::{Excludes, Row, Status};
 use pngio::{Compression, read_png, write_png};
-use source::{Member, Source, hd_rel_path, key_dir, normalize_prefix};
+use source::{Member, Source, hd_rel_path, is_cutout, is_ui, key_dir, normalize_prefix};
 
 /// The default external upscaler, looked up on `PATH` when no path is given.
 pub const DEFAULT_UPSCALER: &str = "realesrgan-ncnn-vulkan";
@@ -52,10 +53,15 @@ pub const NEAREST: &str = "nearest";
 /// The work folder inside the HD folder. Named default: the spec names no place for it; it is
 /// deleted again at the end of every batch.
 pub const WORK_DIR: &str = ".work";
+/// The file in the HD folder a run holds locked: two runs would delete each other's work folder.
+pub const LOCK: &str = ".lock";
 /// Images per work folder, i.e. per run of the external upscaler. Named default: the spec says the upscaler runs once
 /// per folder, not once per image; batches bound the disk space the work folder takes (its outputs are the upscaled
 /// padded images) and let an interrupted run keep the finished batches.
 pub const BATCH: usize = 256;
+/// Images per run of the external upscaler from the command line: a neural one takes about a second an image, so
+/// small batches show progress and lose little when interrupted.
+pub const EXTERNAL_BATCH: usize = 32;
 /// The largest HD side the engine uses.
 pub const MAX_HD_SIDE: usize = 2048;
 
@@ -80,7 +86,10 @@ impl Upscaler {
     pub fn label(&self) -> String {
         match self {
             Upscaler::Builtin => BUILTIN.to_string(),
-            Upscaler::External { program, .. } => program.clone(),
+            // The file name alone: moving the program must not make every image again.
+            Upscaler::External { program, .. } => Path::new(program)
+                .file_stem()
+                .map_or_else(|| program.clone(), |s| s.to_string_lossy().into_owned()),
             Upscaler::Nearest => NEAREST.to_string(),
         }
     }
@@ -108,6 +117,9 @@ pub struct GenerateOptions {
     pub threads: usize,
     /// Images per work folder ([`BATCH`]).
     pub batch: usize,
+    /// Keep every finished image of an unchanged original, whatever upscaler made it (the built-in resize standing in
+    /// for a missing upscaler must not replace better images).
+    pub keep_finished: bool,
     /// Print progress and per-key problems to standard output.
     pub verbose: bool,
 }
@@ -123,6 +135,7 @@ impl GenerateOptions {
             only: Vec::new(),
             threads: default_threads(),
             batch: BATCH,
+            keep_finished: false,
             verbose: false,
         }
     }
@@ -159,6 +172,9 @@ pub struct Summary {
     pub per_dir: BTreeMap<String, DirCount>,
 }
 
+/// Added to the model column of cut-out pictures: their images made before their edges were smoothed are not current.
+const EDGES: &str = "+edges";
+
 /// What a 32-bit or 24-bit original becomes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Kind {
@@ -190,6 +206,9 @@ struct Job {
     member: Member,
     kind: Kind,
     file: PathBuf,
+    /// The manifest row of the finished image. Until then the manifest keeps the old one, so an interrupted run
+    /// never passes an old image off as this one's.
+    row: Row,
 }
 
 /// Runs `f` over `items` on `threads` threads; results in item order.
@@ -321,6 +340,21 @@ fn check_out(install: &Path, out: &Path) -> Result<bool, String> {
     Ok(false)
 }
 
+/// Locks the HD folder until the file is dropped (or the process ends, however it does).
+fn lock(out: &Path) -> Result<std::fs::File, String> {
+    let path = out.join(LOCK);
+    let f = std::fs::File::create(&path).map_err(|e| format!("create {}: {e}", path.display()))?;
+    match f.try_lock() {
+        Ok(()) => Ok(f),
+        Err(std::fs::TryLockError::WouldBlock) => Err(format!(
+            "another vtm-hd is already working in {}; wait for it or stop it first",
+            out.display()
+        )),
+        // A file system without locks: work without one.
+        Err(std::fs::TryLockError::Error(_)) => Ok(f),
+    }
+}
+
 /// Removes a file; true when it existed.
 fn remove_if_present(p: &Path) -> Result<bool, String> {
     match std::fs::remove_file(p) {
@@ -341,6 +375,7 @@ pub fn generate(o: &GenerateOptions) -> Result<Summary, String> {
     let existed = check_out(&o.install, &o.out)?;
     let src = Source::open(&o.install)?;
     std::fs::create_dir_all(&o.out).map_err(|e| format!("create {}: {e}", o.out.display()))?;
+    let _lock = lock(&o.out)?;
     let mut rows = if existed {
         manifest::read(&o.out)?.unwrap_or_default()
     } else {
@@ -418,6 +453,9 @@ pub fn generate(o: &GenerateOptions) -> Result<Summary, String> {
             rows.insert(m.key.clone(), row);
             continue;
         }
+        if is_cutout(&m.key) && k == Some(Kind::Rgba) {
+            row.model.push_str(EDGES);
+        }
         let (w, ht) = (usize::from(h.width), usize::from(h.height));
         if w == 0 || ht == 0 {
             fail(&mut row, dir, &mut sum.failures, "empty image".into());
@@ -439,20 +477,21 @@ pub fn generate(o: &GenerateOptions) -> Result<Summary, String> {
         let up_to_date = rows.get(&m.key).is_some_and(|old| {
             old.status == Status::Ok
                 && old.crc32 == row.crc32
-                && old.scale == row.scale
-                && old.upscaler == row.upscaler
-                && old.model == row.model
+                && ((o.keep_finished && old.upscaler != BUILTIN)
+                    || (old.scale == row.scale
+                        && old.upscaler == row.upscaler
+                        && old.model == row.model))
         }) && file.is_file();
         if up_to_date {
             sum.skipped += 1;
             dir.ok += 1;
             continue;
         }
-        rows.insert(m.key.clone(), row);
         pending.push(Job {
             member: m.clone(),
             kind: k.expect("checked above"),
             file,
+            row,
         });
     }
     manifest::write(&o.out, &rows)?;
@@ -473,16 +512,13 @@ pub fn generate(o: &GenerateOptions) -> Result<Summary, String> {
     for batch in pending.chunks(o.batch.max(1)) {
         let results = run_batch(&src, batch, o)?;
         for (job, r) in batch.iter().zip(results) {
-            let row = rows
-                .get_mut(&job.member.key)
-                .expect("row inserted with the job");
+            let mut row = job.row.clone();
             let dir = sum
                 .per_dir
                 .entry(key_dir(&job.member.key).to_string())
                 .or_default();
             match r {
                 Ok(()) => {
-                    row.status = Status::Ok;
                     dir.written += 1;
                     dir.ok += 1;
                     sum.written += 1;
@@ -491,12 +527,18 @@ pub fn generate(o: &GenerateOptions) -> Result<Summary, String> {
                     if o.verbose {
                         println!("failed {}: {e}", job.member.key);
                     }
-                    row.status = Status::Failed(e.clone());
                     dir.failed += 1;
-                    sum.failures.push((job.member.key.clone(), e));
+                    sum.failures.push((job.member.key.clone(), e.clone()));
+                    // A finished image of another upscaler stays, with its row, until a new one replaces it.
+                    let keeps = |old: &Row| old.status == Status::Ok && old.crc32 == row.crc32;
+                    if rows.get(&job.member.key).is_some_and(keeps) && job.file.is_file() {
+                        continue;
+                    }
+                    row.status = Status::Failed(e);
                     sum.deleted += usize::from(remove_if_present(&job.file)?);
                 }
             }
+            rows.insert(job.member.key.clone(), row);
         }
         manifest::write(&o.out, &rows)?;
         done += batch.len();
@@ -519,10 +561,21 @@ fn load(src: &Source, m: &Member) -> Result<Img, String> {
     ))
 }
 
+/// Whether an image is a cut-out picture with an on-or-off alpha: its edges are smoothed ([`edge_alpha`]).
+fn has_soft_edges(orig: &Img, key: &str) -> bool {
+    let a = || orig.data.chunks_exact(4).map(|p| p[3]);
+    is_cutout(key) && a().all(|v| v == 0 || v == 255) && a().any(|v| v == 0)
+}
+
 /// The padded colour image the upscaler gets.
-fn padded_rgb(orig: &Img) -> Img {
+fn padded_rgb(orig: &Img, key: &str) -> Img {
     let (px, py) = wrap_margins(orig.width, orig.height);
-    wrap_pad(&orig.first_channels(3), px, py)
+    let colour = if has_soft_edges(orig, key) {
+        on_black(orig)
+    } else {
+        orig.first_channels(3)
+    };
+    pad(&colour, px, py, !is_ui(key))
 }
 
 /// Steps 4 to 6 of §9.2 for one image: crop the upscaled padded colour image, add the alpha for 32-bit originals,
@@ -545,9 +598,17 @@ fn finish(job: &Job, orig: &Img, up: Img, s: usize) -> Result<(), String> {
     let colour = crop(&up, px * s, py * s, w * s, h * s);
     let img = match job.kind {
         Kind::Rgb => colour,
+        Kind::Rgba if has_soft_edges(orig, &job.member.key) => {
+            let alpha = pad(&edge_alpha(orig), px, py, false);
+            let alpha = cubic_resize(&alpha, alpha.width * s, alpha.height * s);
+            let alpha = crop(&alpha, px * s, py * s, w * s, h * s);
+            let mut colour = colour;
+            off_black(&mut colour, &alpha);
+            colour.with_alpha(&alpha)
+        }
         Kind::Rgba => {
             let a = orig.channel(3);
-            let mut hd_alpha = padded_lanczos(&a, s);
+            let mut hd_alpha = padded_lanczos(&a, s, !is_ui(&job.member.key));
             if is_binary(&a.data) {
                 threshold(&mut hd_alpha.data);
             }
@@ -575,9 +636,11 @@ fn run_batch(
         } => run_external(src, jobs, o, program, model, models_dir.as_deref()),
         up => Ok(par_map(jobs, o.threads, |job| {
             let orig = load(src, &job.member)?;
-            let padded = padded_rgb(&orig);
+            let padded = padded_rgb(&orig, &job.member.key);
             let big = if *up == Upscaler::Nearest {
                 nearest(&padded, s)
+            } else if has_soft_edges(&orig, &job.member.key) {
+                cubic_resize(&padded, padded.width * s, padded.height * s)
             } else {
                 lanczos_resize(&padded, padded.width * s, padded.height * s)
             };
@@ -598,8 +661,8 @@ fn last_line(b: &[u8]) -> String {
 }
 
 /// One batch through an external upscaler: the padded images are written as `<n>.png` to `<work>/in`, the program
-/// runs once with `-i <work>/in -o <work>/out`, and `<work>/out/<n>.png` is read back. Named default: a run that
-/// does not start or exits with a non-zero status fails every image of the batch.
+/// runs once with `-i <work>/in -o <work>/out`, and `<work>/out/<n>.png` is read back. A run that does not start, exits
+/// with a non-zero status or writes nothing is an error of the whole run: no finished image is touched.
 fn run_external(
     src: &Source,
     jobs: &[Job],
@@ -621,7 +684,11 @@ fn run_external(
     let name = |i: usize| format!("{i:05}.png");
     let inputs = par_map(&indexed, o.threads, |(i, job)| {
         let orig = load(src, &job.member)?;
-        write_png(&win.join(name(*i)), &padded_rgb(&orig), Compression::Fast)
+        write_png(
+            &win.join(name(*i)),
+            &padded_rgb(&orig, &job.member.key),
+            Compression::Fast,
+        )
     });
     let mut cmd = Command::new(program);
     cmd.arg("-i")
@@ -641,6 +708,7 @@ fn run_external(
     if o.verbose {
         println!("generate: running {program} on {} images", jobs.len());
     }
+    let empty = |d: &Path| std::fs::read_dir(d).is_ok_and(|mut rd| rd.next().is_none());
     let ran: Result<(), String> = match cmd.output() {
         Err(e) => Err(format!("upscaler {program} did not start: {e}")),
         Ok(out) if !out.status.success() => Err(format!(
@@ -648,11 +716,18 @@ fn run_external(
             out.status,
             last_line(&out.stderr)
         )),
+        Ok(out) if !empty(&win) && empty(&wout) => Err(format!(
+            "upscaler {program} wrote no image: {}",
+            last_line(&out.stderr)
+        )),
         Ok(_) => Ok(()),
     };
+    if let Err(e) = ran {
+        let _ = std::fs::remove_dir_all(&work);
+        return Err(e);
+    }
     let results = par_map(&indexed, o.threads, |(i, job)| {
         inputs[*i].clone()?;
-        ran.clone()?;
         let orig = load(src, &job.member)?;
         let (_, img) =
             read_png(&wout.join(name(*i))).map_err(|e| format!("no upscaler output: {e}"))?;
@@ -682,5 +757,160 @@ pub fn clean(out: &Path) -> Result<(), String> {
             out.display()
         ));
     }
+    // Windows does not delete an open file, so the lock is only tried.
+    drop(lock(out)?);
     std::fs::remove_dir_all(out).map_err(|e| format!("delete {}: {e}", out.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::AtomicU32;
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    /// A stored (uncompressed) ZIP of `files`.
+    fn archive(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
+        let (mut out, mut dir) = (Vec::new(), Vec::new());
+        let le16 = |v: usize| (v as u16).to_le_bytes();
+        let le32 = |v: usize| (v as u32).to_le_bytes();
+        for (name, data) in files {
+            let at = out.len();
+            let mut common = Vec::new();
+            common.extend([10, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            common.extend(crc32(data).to_le_bytes());
+            common.extend(le32(data.len()));
+            common.extend(le32(data.len()));
+            common.extend(le16(name.len()));
+            common.extend(le16(0));
+            out.extend(b"PK\x03\x04");
+            out.extend(&common);
+            out.extend(name.as_bytes());
+            out.extend(data);
+            dir.extend(b"PK\x01\x02\x0a\x00");
+            dir.extend(&common);
+            dir.extend([0; 10]);
+            dir.extend(le32(at));
+            dir.extend(name.as_bytes());
+        }
+        let at = out.len();
+        out.extend(&dir);
+        out.extend(b"PK\x05\x06\0\0\0\0");
+        out.extend(le16(files.len()));
+        out.extend(le16(files.len()));
+        out.extend(le32(dir.len()));
+        out.extend(le32(at));
+        out.extend(le16(0));
+        out
+    }
+
+    /// A game folder with one world texture and one interface image, deleted when dropped.
+    /// One exists at a time: a program started by one test holds, until it runs, the locks another test has open.
+    struct Game(PathBuf, #[allow(dead_code)] MutexGuard<'static, ()>);
+
+    static ONE_GAME: Mutex<()> = Mutex::new(());
+
+    impl Game {
+        fn new() -> Game {
+            let guard = ONE_GAME.lock().unwrap_or_else(PoisonError::into_inner);
+            static N: AtomicU32 = AtomicU32::new(0);
+            let n = N.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!("vtm-hd-{}-{n}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut tga = vec![0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 4, 0, 24, 0];
+            tga.extend((0..48u8).map(|v| v * 5));
+            let put = |name: &str, member: &str| {
+                std::fs::write(dir.join(name), archive(&[(member, tga.clone())])).unwrap();
+            };
+            put("Resource.nob", "3d/other/a.tga");
+            put("LMaterials.nob", "materials/a.tga");
+            put("Local_Eng.nob", "ui/materials/b.tga");
+            Game(dir, guard)
+        }
+
+        fn options(&self, up: Upscaler) -> GenerateOptions {
+            GenerateOptions::new(&self.0, &self.0.join("HD"), up)
+        }
+    }
+
+    impl Drop for Game {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn external(program: &str) -> Upscaler {
+        Upscaler::External {
+            program: program.into(),
+            model: DEFAULT_MODEL.into(),
+            models_dir: None,
+        }
+    }
+
+    #[test]
+    fn world_and_interface_images_are_made_once() {
+        let g = Game::new();
+        let o = g.options(Upscaler::Builtin);
+        assert_eq!(generate(&o).unwrap().written, 2);
+        assert!(o.out.join("materials/a.png").is_file());
+        assert!(o.out.join("ui/materials/b.png").is_file());
+        let again = generate(&o).unwrap();
+        assert_eq!((again.written, again.skipped), (0, 2));
+        // Another upscaler makes them again; the built-in resize standing in for it does not.
+        assert_eq!(generate(&g.options(Upscaler::Nearest)).unwrap().written, 2);
+        let mut stand_in = g.options(Upscaler::Builtin);
+        stand_in.keep_finished = true;
+        assert_eq!(generate(&stand_in).unwrap().skipped, 2);
+    }
+
+    #[test]
+    fn a_failing_upscaler_leaves_finished_images_alone() {
+        let g = Game::new();
+        let o = g.options(Upscaler::Builtin);
+        generate(&o).unwrap();
+        let before = manifest::read(&o.out).unwrap();
+        assert!(generate(&g.options(external("/no/such/upscaler"))).is_err());
+        assert_eq!(manifest::read(&o.out).unwrap(), before);
+        assert!(o.out.join("materials/a.png").is_file());
+        assert!(!o.out.join(WORK_DIR).exists());
+        assert_eq!(generate(&o).unwrap().skipped, 2);
+    }
+
+    #[test]
+    fn a_second_run_is_refused() {
+        let g = Game::new();
+        let o = g.options(Upscaler::Builtin);
+        generate(&o).unwrap();
+        let held = lock(&o.out).unwrap();
+        assert!(generate(&o).unwrap_err().contains("already working"));
+        assert!(clean(&o.out).is_err());
+        drop(held);
+        generate(&o).unwrap();
+        clean(&o.out).unwrap();
+        assert!(!o.out.exists());
+    }
+
+    /// An upscaler that writes none of the images it was asked for.
+    #[cfg(unix)]
+    #[test]
+    fn an_image_that_fails_keeps_its_old_version() {
+        use std::os::unix::fs::PermissionsExt;
+        let g = Game::new();
+        generate(&g.options(Upscaler::Builtin)).unwrap();
+        let sh = g.0.join("half");
+        std::fs::write(&sh, "#!/bin/sh\ncp \"$2/00000.png\" \"$4/00009.png\"\n").unwrap();
+        std::fs::set_permissions(&sh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let o = g.options(external(sh.to_str().unwrap()));
+        assert_eq!(generate(&o).unwrap().failures.len(), 2);
+        assert!(o.out.join("materials/a.png").is_file());
+        assert_eq!(generate(&g.options(Upscaler::Builtin)).unwrap().skipped, 2);
+    }
+
+    #[test]
+    fn the_label_is_the_program_name() {
+        assert_eq!(
+            external("/a/b/realesrgan-ncnn-vulkan").label(),
+            DEFAULT_UPSCALER
+        );
+        assert_eq!(external(DEFAULT_UPSCALER).label(), DEFAULT_UPSCALER);
+    }
 }
