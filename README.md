@@ -1,62 +1,125 @@
 <p align="center">
-  <img src="docs/media/banner.jpg" alt="Dark Ages: Redemption Gate, Prague to New York" width="100%">
+  <a href="https://septhedevy.github.io/Redemption-gate/"><picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/media/hero-still.webp">
+    <img src="docs/media/hero.webp" alt="Dark Ages: Redemption Gate, Open Beta. Black marble breaks open on Christof on his throne, in the rain in Prague, and in New York." width="100%">
+  </picture></a>
 </p>
 
 <p align="center">
   <b>A turn-based mod for <i>Vampire: The Masquerade – Redemption</i>.</b><br>
-  Dice you can read, a hotbar you build, and the whole story played one turn at a time.
+  The whole story, Prague to New York, played with dice, one turn at a time.
 </p>
 
 <p align="center">
-  <a href="https://septhedevy.github.io/Redemption-gate/"><b>Website</b></a> ·
-  <a href="https://septhedevy.github.io/Redemption-gate/#roadmap"><b>Roadmap</b></a> ·
-  <a href="https://septhedevy.github.io/Redemption-gate/#report"><b>Report a bug</b></a> ·
-  <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><b>Download for Windows</b></a> ·
-  <a href="#install">Install</a> ·
-  <a href="#highlights">Features</a> ·
-  <a href="docs/CONTROLS.md">Controls</a> ·
-  <a href="#faq">FAQ</a>
+  <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><img src="docs/media/download.webp" alt="Download for Windows" width="380"></a><br>
+  <a href="https://septhedevy.github.io/Redemption-gate/"><img src="docs/media/website.webp" alt="Website" width="30%"></a>
+  <a href="https://septhedevy.github.io/Redemption-gate/#roadmap"><img src="docs/media/roadmap.webp" alt="Roadmap" width="30%"></a>
+  <a href="https://septhedevy.github.io/Redemption-gate/#report"><img src="docs/media/report.webp" alt="Report a bug" width="30%"></a>
 </p>
 
 <p align="center">
-  <img src="docs/media/old-town.jpg" alt="Christof in the rain in Old Town, with the mod's hotbar, party panel and round map" width="100%"><br>
-  <sub>Old Town by night. You walk freely until a fight starts.</sub>
+  Free. One EXE. Bring your own copy of the game from Steam or GOG.
 </p>
 
-## What is Redemption Gate?
+<p align="center">
+  <img src="docs/media/fight.webp" alt="Every swing is a roll. A fight in the mod, with the turn order, the hotbar and the dice in the log." width="100%">
+</p>
 
-*Redemption* came out in 2000 as a real-time action role-playing game. Redemption Gate plays it like a night at the table instead. Fights run in turns, every swing is a pool of ten-sided dice, and the screen is rebuilt around that, in the manner of Baldur's Gate.
+<p align="center">
+  <img src="docs/media/places.webp" alt="Prague, the Silver Mines, Vienna, London and New York, seen through five windows in the marble" width="100%">
+</p>
 
-It takes one EXE. Point it at your copy of the game, press **Set up & play**, and go. Your original game is only read, never changed.
+<p align="center">
+  <img src="docs/media/hud.webp" alt="A screen built for turns. Old Town in the rain, with the party, the round map, the combat log and the hotbar." width="100%">
+</p>
 
-You need your own English copy of the game, from Steam or GOG. No game files are included.
+<p align="center">
+  <img src="docs/media/right.webp" alt="Right-click a foe: every attack with its chance to hit" width="49%">
+  <img src="docs/media/char.webp" alt="Your character: equipment, the model and the bag" width="49%">
+  <img src="docs/media/armoury.webp" alt="The Armoury: a pair of boots, their sockets and a loose gem" width="49%">
+  <img src="docs/media/talk.webp" alt="Choose your words: a conversation with Ecaterina and three replies" width="49%">
+</p>
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/media/combat.jpg" alt="A turn in progress, with the turn order, the foe's health and the dice in the combat log"><br>
-      <sub><b>Your turn.</b> Turn order on top, the foe's health under it, and the dice in the log.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/media/right-click.jpg" alt="The right-click menu on a foe, listing attacks with hit chances"><br>
-      <sub><b>Right-click a foe.</b> Each attack with its chance, or the reason you cannot.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="docs/media/inventory.jpg" alt="The character screen with equipment, the character model and the inventory"><br>
-      <sub><b>Your character.</b> Equipment, the model you can turn, and a searchable bag.</sub>
-    </td>
-    <td width="50%" valign="top">
-      <img src="docs/media/armoury.jpg" alt="The Armoury with a pair of boots, their sockets and a loose gem"><br>
-      <sub><b>The Armoury.</b> Sockets, gems, and a comparison before you commit.</sub>
-    </td>
-  </tr>
-</table>
+<p align="center"><sub>All of it is the released mod, with the optional HD textures and DLSS turned on.</sub></p>
 
-<sub>All pictures come from the released mod, with the optional HD textures and DLSS turned on.</sub>
+## Highlights
 
-## How a turn works
+- **The whole campaign** on its original maps, with its voices and all three endings.
+- **Real dice.** Pools of d10s, parries, dodges, soak, aimed blows and up to four moves in one turn.
+- **A new screen** in the manner of Baldur's Gate, with a hotbar you fill yourself and keys you can change.
+- **Disciplines and firearms**, paid for in blood, Willpower and bullets.
+- **Gems, sockets and relics**, and an Armoury that compares them before you commit.
+- **Enemies that think.** They flank, plan together, lose their nerve and run.
+- **New light.** Weather, blue night in the windows, ray tracing and DLSS.
+
+<details>
+<summary><b>Everything in the mod</b></summary>
+<br>
+
+**The story, turn by turn**
+
+- Redemption's campaign on its original maps, with its people and its story: Prague, the Silver Mines, Vienna, Prague again, London and New York.
+- Three endings, and you can play through to any of them.
+- Conversations, merchants, quests, traps, locked doors, havens, a map and a journal.
+- Torches, the waterwheel, the grate puzzle and the other set pieces work as part of the turns.
+- Walk about freely between fights, or switch to turn-based exploring at any time to creep, set an ambush or slip past.
+
+**Dice and rules**
+
+- Pools of ten-sided dice against a difficulty, in the style of the tabletop game's Dark Ages rules.
+- Initiative is rolled each round. You can delay your turn to act later.
+- Attack, then the defender parries, dodges or blocks, then damage and soak. Bashing, lethal and aggravated wounds, wound penalties and fever.
+- Aim at a body part (body, head, arm, leg, hand, eye or heart), or through a gap in the armour.
+- Act more than once in a turn. **Combine** strings up to four moves together, each one costing dice.
+- Hover a result to see every die, or open the full combat log.
+- When you start a new game, choose whether every ten is rolled again (the default) or only specialties do, and normal or doubled health.
+
+**A screen built for turns**
+
+- Party on the left, turn order at the top, a round map, a target plate with your chance to hit, the combat log and a hotbar.
+- One click walks up and strikes. **Shift** only walks, **Ctrl** only attacks, and right-click lists each attack with its chance, or the reason you cannot.
+- A hotbar you fill yourself. It starts with four rows (two to four), with sections you can resize and a lock.
+- Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.
+- Orders given while someone is still walking are kept. Other turns play at three speeds, and **Space** hurries them.
+- The interface is drawn at your screen's real resolution and scales from 80% to 200%. Saving happens in the background.
+- The bag, character sheet, map, journal and menus still use the older look.
+
+**Disciplines, powers and firearms**
+
+- Potence, Celerity, Awe, Lure of Flames, Shambling Hordes (raise the fallen to fight for you) and more, paid for in blood and Willpower.
+- Learn new ones from scrolls, and train at your haven with experience.
+- In London and New York, firearms: aimed shots, reloading, bursts, automatic fire and strafing.
+
+**Gear, gems and relics**
+
+- Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
+- Gems to fit, pair, recut and be cursed by. The **Armoury** compares a change over five rounds before you commit.
+- Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
+- Eight named relics. Each exists once in a campaign and changes how one move works.
+- Old finds and plain weapons have habits of their own. Weapons and armour do not stack, and you can drop things and come back for them.
+- What you find differs from one campaign to the next.
+
+**Enemies that think**
+
+- They flank, use doorways and cover, plan as a group and shout their orders.
+- They lose their nerve: they run, give up or go wild.
+- Factions fight in their own ways, and each boss has a rule to learn.
+- **Settings → Enemies**: Story, Standard or Ruthless. This changes how cleverly they play, never their numbers.
+
+**Looks and sound**
+
+- Weather and lighting set for fifteen places, with a lighting editor on **F7**.
+- Blue night in the windows, and faces lit from their original painted shading.
+- Optional HD textures from your own copy of the Neural Redemption pack.
+- Ray tracing from Off to Ultra, and NVIDIA DLSS on RTX cards.
+- Sound that comes from where things are, is muffled by walls and echoes underground.
+- The original voices and animations, with lips that move in combat speech.
+
+</details>
+
+<details>
+<summary><b>How a turn works, and the keys</b></summary>
+<br>
 
 1. **Initiative** is rolled each round. The order sits at the top of the screen.
 2. **Act.** Click a foe to walk up and strike, or right-click for other attacks. You can aim at a body part, or through a gap in the armour.
@@ -76,70 +139,19 @@ You need your own English copy of the game, from Steam or GOG. No game files are
 
 The full list is in the [controls guide](docs/CONTROLS.md).
 
-## Highlights
-
-### The story, turn by turn
-
-- Redemption's campaign on its original maps, with its people and its story: Prague, the Silver Mines, Vienna, Prague again, London and New York.
-- Three endings, and you can play through to any of them.
-- Conversations, merchants, quests, traps, locked doors, havens, a map and a journal.
-- Torches, the waterwheel, the grate puzzle and the other set pieces work as part of the turns.
-- Walk about freely between fights, or switch to turn-based exploring at any time to creep, set an ambush or slip past.
-
-### Dice and rules
-
-- Pools of ten-sided dice against a difficulty, in the style of the tabletop game's Dark Ages rules.
-- Initiative is rolled each round. You can delay your turn to act later.
-- Attack, then the defender parries, dodges or blocks, then damage and soak. Bashing, lethal and aggravated wounds, wound penalties and fever.
-- Aim at a body part (body, head, arm, leg, hand, eye or heart), or through a gap in the armour.
-- Act more than once in a turn. **Combine** strings up to four moves together, each one costing dice.
-- Hover a result to see every die, or open the full combat log.
-- When you start a new game, choose whether every ten is rolled again (the default) or only specialties do, and normal or doubled health.
-
-### A screen built for turns
-
-- Party on the left, turn order at the top, a round map, a target plate with your chance to hit, the combat log and a hotbar.
-- One click walks up and strikes. **Shift** only walks, **Ctrl** only attacks, and right-click lists each attack with its chance, or the reason you cannot.
-- A hotbar you fill yourself. It starts with four rows (two to four), with sections you can resize and a lock.
-- Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.
-- Orders given while someone is still walking are kept. Other turns play at three speeds, and **Space** hurries them.
-- The interface is drawn at your screen's real resolution and scales from 80% to 200%. Saving happens in the background.
-- The bag, character sheet, map, journal and menus still use the older look.
-
-### Disciplines, powers and firearms
-
-- Potence, Celerity, Awe, Lure of Flames, Shambling Hordes (raise the fallen to fight for you) and more, paid for in blood and Willpower.
-- Learn new ones from scrolls, and train at your haven with experience.
-- In London and New York, firearms: aimed shots, reloading, bursts, automatic fire and strafing.
-
-### Gear, gems and relics
-
-- Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
-- Gems to fit, pair, recut and be cursed by. The **Armoury** compares a change over five rounds before you commit.
-- Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
-- Eight named relics. Each exists once in a campaign and changes how one move works.
-- Old finds and plain weapons have habits of their own. Weapons and armour do not stack, and you can drop things and come back for them.
-- What you find differs from one campaign to the next.
-
-### Enemies that think
-
-- They flank, use doorways and cover, plan as a group and shout their orders.
-- They lose their nerve: they run, give up or go wild.
-- Factions fight in their own ways, and each boss has a rule to learn.
-- **Settings → Enemies**: Story, Standard or Ruthless. This changes how cleverly they play, never their numbers.
-
-### Looks and sound
-
-- Weather and lighting set for fifteen places, with a lighting editor on **F7**.
-- Blue night in the windows, and faces lit from their original painted shading.
-- Optional HD textures from your own copy of the Neural Redemption pack.
-- Ray tracing from Off to Ultra, and NVIDIA DLSS on RTX cards.
-- Sound that comes from where things are, is muffled by walls and echoes underground.
-- The original voices and animations, with lips that move in combat speech.
+</details>
 
 ## Install
 
-### What you need
+1. **Download** the ZIP from the [latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest) and extract it.
+2. Run **Redemption Gate.exe**. It finds your game, or you drag your game folder onto it.
+3. Press **Set up & play**.
+
+That is all. Your original game is only read, never changed. No game files are included, so you need your own English copy.
+
+<details>
+<summary><b>What you need</b></summary>
+<br>
 
 | | |
 |---|---|
@@ -148,33 +160,25 @@ The full list is in the [controls guide](docs/CONTROLS.md).
 | Graphics | A current driver with Vulkan. An RTX card is only needed for DLSS |
 | Disk | 3 GB free, or 5 GB with HD textures |
 
-### Steps
+</details>
 
-1. Install the original game from Steam or GOG.
-2. Download `Redemption-Gate-…-Windows-x64.zip` from the [latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest) and extract it anywhere.
-3. Run **Redemption Gate.exe**. It looks for your game by itself.
-4. If it does not find it, do any one of these:
-   - press **Browse** and pick `Vampire.exe` in your game folder,
-   - drag the game folder, or `Vampire.exe`, onto the window,
-   - or drag either of them straight onto **Redemption Gate.exe**, and it installs at once.
-5. Press **Set up & play**. The first setup takes a few minutes.
+<details>
+<summary><b>If setup does not find your game</b></summary>
+<br>
 
-There is nothing else to install. The engine and the tools setup needs are inside the EXE, and setup works offline.
+Do any one of these:
 
-Setup keeps a copy of the launcher in your Windows profile and puts **Redemption Gate** on your desktop and in the Start menu, so you can delete the download afterwards. Untick the box if you would rather not. **Your original game is only read, never changed**, and its saves are left alone.
+- press **Browse** and pick `Vampire.exe` in your game folder,
+- drag the game folder, or `Vampire.exe`, onto the window,
+- or drag either of them straight onto **Redemption Gate.exe**, and it installs at once.
 
-### HD textures (optional)
+The first setup takes a few minutes and works offline. It keeps a copy of the launcher in your Windows profile and puts **Redemption Gate** on your desktop and in the Start menu, so you can delete the download afterwards. Untick the box if you would rather not.
 
-Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads folder or in the game folder. Setup finds it. You can also press **Choose ZIP** or drag the ZIP onto the window.
+</details>
 
-### Updating, saves and uninstalling
-
-- **Update:** close the game and run the EXE from the newer release. Your saves stay.
-- **Repair:** the **Repair** button rebuilds the game files without touching your saves.
-- **Saves:** press **Open saves**, or look in `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
-- **Uninstall:** back up your saves, delete the two shortcuts, then delete `%LOCALAPPDATA%\Redemption Gate`.
-
-### If Windows warns you
+<details>
+<summary><b>If Windows warns you</b></summary>
+<br>
 
 The EXE is an unsigned fan build, so Windows SmartScreen may say it "protected your PC". Download it only from this repository's Releases page. To check your download, compare the result of this with the `.sha256` file published beside it:
 
@@ -184,13 +188,36 @@ Get-FileHash .\Redemption-Gate-*-Windows-x64.zip
 
 Then choose **More info → Run anyway**.
 
-## FAQ
+</details>
+
+<details>
+<summary><b>HD textures (optional)</b></summary>
+<br>
+
+Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads folder or in the game folder. Setup finds it. You can also press **Choose ZIP** or drag the ZIP onto the window.
+
+</details>
+
+<details>
+<summary><b>Updating, saves and uninstalling</b></summary>
+<br>
+
+- **Update:** close the game and run the EXE from the newer release. Your saves stay.
+- **Repair:** the **Repair** button rebuilds the game files without touching your saves.
+- **Saves:** press **Open saves**, or look in `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
+- **Uninstall:** back up your saves, delete the two shortcuts, then delete `%LOCALAPPDATA%\Redemption Gate`.
+
+</details>
+
+<details>
+<summary><b>FAQ</b></summary>
+<br>
 
 **Is this official?** No. It is a fan project.
 
 **Which version of the game do I need?** The English one. Setup checks for `Levels.nob` and `Local_Eng.nob`.
 
-**Why does my game look softer than the pictures?** The pictures use the optional HD textures. See [HD textures](#hd-textures-optional).
+**Why does my game look softer than the pictures?** The pictures use the optional HD textures. See **HD textures** under [Install](#install).
 
 **Does it run on Mac or Linux?** The Gate installer is for Windows. The turn-based game has only been played on Windows.
 
@@ -198,11 +225,19 @@ Then choose **More info → Run anyway**.
 
 **Can I change the keys?** Yes, press **F11**. See the [controls guide](docs/CONTROLS.md).
 
+</details>
+
 ## Build from source
+
+<details>
+<summary><b>The Windows installer, or the engine alone</b></summary>
+<br>
 
 **The Windows installer.** You need the pinned Rust toolchain, Python 3.11 or newer, CMake, the Visual Studio C++ Build Tools and the NVIDIA DLSS SDK. Run `python tools/package.py <version> --gate` from the repository root. The full list is in [tools/gate_setup/BUILD.md](tools/gate_setup/BUILD.md).
 
 **The engine alone** (Windows, Linux or macOS). Run `python3 tools/package.py <version>`, with the tools listed in [VTMR's instructions](https://github.com/Vampire-The-Masquerade/VTM-Redemption#build-from-source).
+
+</details>
 
 ## Credits and license
 
@@ -210,3 +245,7 @@ Then choose **More info → Run anyway**.
 - Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as upstream. See [third-party notices](THIRD_PARTY.txt).
 - NVIDIA RTX™. Uses the NVIDIA DLSS SDK.
 - *Vampire: The Masquerade* and related names are trademarks of Paradox Interactive AB. *Redemption* was made by Nihilistic Software and published by Activision. This project is not affiliated with or endorsed by any of them, and ships none of the game's files.
+
+<p align="center">
+  <img src="docs/media/foot.webp" alt="" width="100%">
+</p>
