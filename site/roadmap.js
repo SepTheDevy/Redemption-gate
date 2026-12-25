@@ -201,7 +201,7 @@ window.ROADMAP = {
         "Replay the whole route from start to end and check that old saves still open.",
         "Put back the missing story scenes, among them the abduction of Anezka.",
       ],
-      known: ["A few short story film cues are missing."],
+      known: ["A few story scenes do not play yet, among them the abduction of Anezka."],
     },
     {
       id: "release",
@@ -233,7 +233,7 @@ window.ROADMAP = {
 
   open: [
     ["Black and white outdoors", "Calm outdoor places with no living enemy still turn black and white, now twice as far out. Should the effect go there completely, as it did indoors?"],
-    ["Stringing moves together", "Each extra move costs a die and also adds one difficulty. Is that too harsh?"],
+    ["Stringing moves together", "The first move loses one die and gains one difficulty, the second two of each, and so on. Is that too harsh?"],
   ],
 
   decided: [

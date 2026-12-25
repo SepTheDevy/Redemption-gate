@@ -1,0 +1,20 @@
+{
+ "vertices": 81,
+ "triangles": 128,
+ "positions": {
+  "offset": 0,
+  "stride": 12
+ },
+ "normals": {
+  "offset": 972,
+  "stride": 12
+ },
+ "uvs": {
+  "offset": 1944,
+  "stride": 8
+ },
+ "indices": {
+  "offset": 2592,
+  "count": 384
+ }
+}

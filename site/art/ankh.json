@@ -1,0 +1,122 @@
+{
+ "bin": "ankh.bin",
+ "littleEndian": true,
+ "stride": 20,
+ "vertices": 15041,
+ "indexOffset": 300820,
+ "indexType": "uint16",
+ "attributes": {
+  "position": {
+   "offset": 0,
+   "size": 3,
+   "type": "int16",
+   "normalized": true,
+   "scale": 1.0
+  },
+  "normal": {
+   "offset": 8,
+   "size": 3,
+   "type": "int8",
+   "normalized": true
+  },
+  "tangent": {
+   "offset": 12,
+   "size": 4,
+   "type": "int8",
+   "normalized": true
+  },
+  "uv": {
+   "offset": 16,
+   "size": 2,
+   "type": "uint16",
+   "normalized": true
+  }
+ },
+ "groups": {
+  "silver": {
+   "first": 0,
+   "count": 65064
+  },
+  "gems": {
+   "first": 65064,
+   "count": 7800
+  }
+ },
+ "gems": {
+  "top": {
+   "index": 0,
+   "centre": [
+    0.0,
+    0.866,
+    0.034
+   ],
+   "radius": 0.042,
+   "height": 0.026,
+   "bezel": 0.06
+  },
+  "left": {
+   "index": 1,
+   "centre": [
+    -0.316,
+    -0.13,
+    0.034
+   ],
+   "radius": 0.0406,
+   "height": 0.0252,
+   "bezel": 0.058
+  },
+  "centre": {
+   "index": 2,
+   "centre": [
+    0.0,
+    -0.13,
+    0.0428
+   ],
+   "radius": 0.0574,
+   "height": 0.0356,
+   "bezel": 0.082
+  },
+  "right": {
+   "index": 3,
+   "centre": [
+    0.316,
+    -0.13,
+    0.034
+   ],
+   "radius": 0.0406,
+   "height": 0.0252,
+   "bezel": 0.058
+  },
+  "foot": {
+   "index": 4,
+   "centre": [
+    0.0,
+    -0.772,
+    0.034
+   ],
+   "radius": 0.049,
+   "height": 0.0304,
+   "bezel": 0.07
+  }
+ },
+ "bounds": {
+  "min": [
+   -0.488,
+   -1.0,
+   -0.034
+  ],
+  "max": [
+   0.488,
+   1.0,
+   0.0824
+  ]
+ },
+ "textures": {
+  "normal": "ankh-n.webp",
+  "mask": "ankh-m.webp",
+  "size": [
+   1024,
+   2048
+  ]
+ }
+}

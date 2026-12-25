@@ -1,0 +1,250 @@
+{
+ "size": [
+  1600,
+  900
+ ],
+ "fps": 30,
+ "poster": "idle.webp",
+ "hero": {
+  "head": [
+   0.3113,
+   0.2111
+  ],
+  "chest": [
+   0.2925,
+   0.3467
+  ],
+  "feet": [
+   0.2938,
+   0.7833
+  ]
+ },
+ "foe": {
+  "head": [
+   0.585,
+   0.2389
+  ],
+  "chest": [
+   0.6438,
+   0.3278
+  ],
+  "arms": [
+   0.5656,
+   0.3911
+  ],
+  "legs": [
+   0.6325,
+   0.6222
+  ],
+  "feet": [
+   0.6512,
+   0.7689
+  ]
+ },
+ "clips": [
+  {
+   "name": "idle",
+   "file": "idle.mp4",
+   "seconds": 6.0,
+   "impact": null,
+   "at": null,
+   "loop": true,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof and the Nosferatu face each other in the snow, blades up."
+  },
+  {
+   "name": "hero-strike-hit",
+   "file": "hero-strike-hit.mp4",
+   "seconds": 1.8,
+   "impact": 0.533,
+   "at": [
+    0.6469,
+    0.35
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof steps in and cuts across the enemy's chest. Blood flies and the enemy reels back."
+  },
+  {
+   "name": "hero-strike-miss",
+   "file": "hero-strike-miss.mp4",
+   "seconds": 1.8,
+   "impact": 0.533,
+   "at": [
+    0.6438,
+    0.5333
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof swings low. The enemy leaps back and the blade cuts only air."
+  },
+  {
+   "name": "hero-heavy-hit",
+   "file": "hero-heavy-hit.mp4",
+   "seconds": 2.467,
+   "impact": 0.867,
+   "at": [
+    0.6637,
+    0.3889
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof spins with his whole weight and drives the sword into the enemy's body."
+  },
+  {
+   "name": "hero-heavy-miss",
+   "file": "hero-heavy-miss.mp4",
+   "seconds": 2.467,
+   "impact": 0.867,
+   "at": [
+    0.625,
+    0.3889
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof spins into a heavy blow. The enemy has already sprung out of reach."
+  },
+  {
+   "name": "hero-kick",
+   "file": "hero-kick.mp4",
+   "seconds": 1.8,
+   "impact": 0.5,
+   "at": [
+    0.6312,
+    0.4
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof leans back and kicks the enemy hard in the ribs."
+  },
+  {
+   "name": "hero-power",
+   "file": "hero-power.mp4",
+   "seconds": 2.4,
+   "impact": 0.7,
+   "at": [
+    0.5813,
+    0.3444
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof gathers fire in his hands and hurls it. Flames burst over the enemy."
+  },
+  {
+   "name": "hero-feed",
+   "file": "hero-feed.mp4",
+   "seconds": 2.733,
+   "impact": 0.467,
+   "at": [
+    0.705,
+    0.2911
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "Christof seizes the enemy, bites its throat and drinks until it sinks to its knees."
+  },
+  {
+   "name": "foe-strike-hit",
+   "file": "foe-strike-hit.mp4",
+   "seconds": 1.867,
+   "impact": 0.533,
+   "at": [
+    0.25,
+    0.5222
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "The enemy lunges and cuts Christof across the hip. He staggers back."
+  },
+  {
+   "name": "foe-strike-parry",
+   "file": "foe-strike-parry.mp4",
+   "seconds": 1.933,
+   "impact": 0.533,
+   "at": [
+    0.25,
+    0.0733
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "The enemy chops down. Christof catches the blade on his own, sparks fly and the enemy is thrown back."
+  },
+  {
+   "name": "foe-strike-dodge",
+   "file": "foe-strike-dodge.mp4",
+   "seconds": 1.933,
+   "impact": 0.567,
+   "at": [
+    0.325,
+    0.7467
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "The enemy brings its sword down. Christof slips aside and the blade strikes the ground."
+  },
+  {
+   "name": "foe-strike-block",
+   "file": "foe-strike-block.mp4",
+   "seconds": 2.467,
+   "impact": 1.1,
+   "at": [
+    0.2612,
+    0.0533
+   ],
+   "loop": false,
+   "hold": false,
+   "next": "idle",
+   "text": "The enemy spins into a heavy blow. Christof braces, blocks it high and is pushed back."
+  },
+  {
+   "name": "foe-down",
+   "file": "foe-down.mp4",
+   "seconds": 2.6,
+   "impact": 0.533,
+   "at": [
+    0.6562,
+    0.4889
+   ],
+   "loop": false,
+   "hold": true,
+   "next": "foe-gone",
+   "text": "Christof's last cut fells the enemy. It crashes into the snow and lies still."
+  },
+  {
+   "name": "hero-down",
+   "file": "hero-down.mp4",
+   "seconds": 2.6,
+   "impact": 0.533,
+   "at": [
+    0.2562,
+    0.52
+   ],
+   "loop": false,
+   "hold": true,
+   "next": null,
+   "text": "The enemy's cut goes deep. Christof doubles over and falls into the snow."
+  },
+  {
+   "name": "foe-gone",
+   "file": "foe-gone.mp4",
+   "seconds": 6.0,
+   "impact": null,
+   "at": null,
+   "loop": true,
+   "hold": false,
+   "next": "foe-gone",
+   "text": "Christof stands guard over the fallen enemy while the snow falls."
+  }
+ ]
+}

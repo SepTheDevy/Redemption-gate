@@ -1,4 +1,4 @@
-# The field ids are filled in by the form on the website (site/bugs.html). Keep them the same there.
+# The field ids are filled in by the form on the website (site/index.html, #report). Keep them the same there.
 name: Idea
 description: Something that should play better, look better or be easier.
 labels: ["enhancement"]

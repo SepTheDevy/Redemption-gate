@@ -9,8 +9,8 @@
 
 <p align="center">
   <a href="https://septhedevy.github.io/Redemption-gate/"><b>Website</b></a> ·
-  <a href="https://septhedevy.github.io/Redemption-gate/roadmap.html"><b>Roadmap</b></a> ·
-  <a href="https://septhedevy.github.io/Redemption-gate/bugs.html"><b>Report a bug</b></a> ·
+  <a href="https://septhedevy.github.io/Redemption-gate/#roadmap"><b>Roadmap</b></a> ·
+  <a href="https://septhedevy.github.io/Redemption-gate/#report"><b>Report a bug</b></a> ·
   <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><b>Download for Windows</b></a> ·
   <a href="#install">Install</a> ·
   <a href="#highlights">Features</a> ·
