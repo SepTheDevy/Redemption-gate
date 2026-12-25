@@ -84,8 +84,8 @@ impl Handle {
     /// The party at a location start: with no member yet, the world's first member is the
     /// starting character (its follow flag, its experience from the character file); members the world brings that
     /// the party does not know join it.
-    pub fn party_location_start(&self) {
-        self.party_enters(true);
+    pub fn party_location_start(&self, flash: bool) {
+        self.party_enters(true, flash);
     }
 
     /// The party's part of a scene replacement without a location start (`ChangeScene` of the resident location,
@@ -93,10 +93,10 @@ impl Handle {
     /// changes nothing, so no selection shell is given (`world` rev 21 §8.1 pass 2, "No selection shell at
     /// a scene replacement"; O `m5/quest_chronicle` `scn_d_*`), and no HUD is built.
     pub fn party_scene_replaced(&self) {
-        self.party_enters(false);
+        self.party_enters(false, false);
     }
 
-    fn party_enters(&self, location_start: bool) {
+    fn party_enters(&self, location_start: bool, flash: bool) {
         let Some(rpg) = self.rpg() else { return };
         let (members, character) = self
             .run(|r, _| {
@@ -129,7 +129,9 @@ impl Handle {
         }
         // `natives misc` rev 6 §3: the control given to the controlled character at every location start and
         // after every save-game load flashes its white selection shell.
-        if location_start
+        // The tactical HUD already marks the selected member. Keep the
+        // original flash in the real-time campaign and save reader.
+        if flash
             && let Some(c) = self
                 .run(|r, _| r.controlled().map(|ti| r.guid(ti)))
                 .flatten()

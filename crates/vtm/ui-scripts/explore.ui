@@ -1,0 +1,28 @@
+// Walking, looking and reading in the first level.
+mine
+skip scene
+expect fight off
+expect panel World
+
+// A click on the ground sends the leader there.
+click ground free 4
+until position hero moved 4000
+expect position Christof moved
+
+// The answer to a click, in pictures and in the world.
+wait 3000
+response ground free 3
+wait 3000
+
+// The wheel zooms and never walks.
+wheel -3 at 640,360
+wait 500
+expect position hero still
+wheel 3
+wait 500
+
+// Every box of the bar shows where the pointer is.
+move Open(Inventory)
+wait 600
+expect hit Open(Inventory)
+shot hover

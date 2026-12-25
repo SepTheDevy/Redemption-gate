@@ -1,78 +1,148 @@
-[![VTM Redemption open-source game engine](site/media/vtm-redemption.png)](#highlights)
+# Redemption Gate
 
-# Vampire: The Masquerade – Redemption
+**Vampire: The Masquerade – Redemption**, rebuilt as a turn-based game on tabletop-style dice rules.
 
-**VTM Redemption** (VTMR) is an open-source Rust engine for the 2000 PC role-playing game. Play the original campaign or LAN multiplayer using your own installed game files. Native builds target Windows, Linux and macOS.
+Redemption Gate is an unofficial fork of [VTM Redemption](https://github.com/Vampire-The-Masquerade/VTM-Redemption) (VTMR), an open-source Rust engine for the 2000 PC role-playing game. That project brought the game to modern computers. This fork adds a second way to play it: the whole story again, turn by turn, with dice you can read.
 
-[Releases](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases) · [Install](#install) · [Features](#highlights) · [Build from source](#build-from-source) · [FAQ](#faq) · [Game on Wikipedia](https://en.wikipedia.org/wiki/Vampire:_The_Masquerade_%E2%80%93_Redemption) · [Report a bug](https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues/new)
+**[Download the latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest)** (Windows)
 
-[Download the latest release](https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases/latest) for Windows, Linux or Apple Silicon Macs.
+[Install](#install) · [What it does](#highlights) · [Controls](docs/CONTROLS.md) · [FAQ](#faq) · [Build from source](#build-from-source)
 
-## Graphics comparison
-
-See the same scenes with graphics enhancements off and on. The final seven seconds compare native rendering and NVIDIA DLSS Quality. Both sides use Ultra ray tracing in that shot.
-
-https://github.com/user-attachments/assets/20f1ce5d-06a2-4765-8c10-1268d08519b9
-
-[Watch the full-quality video with optional captions](https://vampire-the-masquerade.github.io/VTM-Redemption/#video) · 1920 × 1440 · 35 seconds
-
-| 640 × 480 · Original textures | 1600 × 1200 · HD textures |
-|:---:|:---:|
-| [<img src="site/media/monastery-classic.png" width="500" alt="Christof and an archer in the torchlit monastery with ray tracing off">](site/media/monastery-classic.png) | [<img src="site/media/monastery-enhanced.png" width="500" alt="The same view with Ultra ray tracing and sharper detail on Christof’s shield and the stone walls">](site/media/monastery-enhanced.png) |
-
-The same frame in Monastery 3 on Linux, with the interface hidden. Compare Christof’s shield and the stonework by the flame. The enhanced view also uses 16× anisotropic filtering, sharpening and Ultra ray tracing.
+You need your own copy of the English game, from Steam or GOG. No game files are included.
 
 ## Highlights
 
-- **Ardan’s Chantry** — Improved movement now handles the last step on level 2. Loading a save after the gate opens on level 3 keeps the way to level 4 clear in both movement modes.
-- **Graphics** — Choose native resolution, classic 4:3, supersampling, sharpening and smoother lighting in **Options → Display → Advanced → Image Quality**. **F10** compares settings with enhancements off. **F12** shows frame rate.
-- **Ray tracing and NVIDIA DLSS** — On Windows and Linux, **F9** toggles ray tracing on supported Vulkan GPUs. **F11** toggles DLSS on compatible NVIDIA hardware.
-- **Pathfinding** — Enable **Improved movement** in **Options → Controls** to steer around obstacles while keeping your destination.
-- **Gameplay fixes** — Rotating doors update collision bounds. Closing a letter restores the status bar if previously open.
-- **LAN multiplayer** — Host or join games, including Storyteller sessions, under **Multiplayer → LAN**.
+### The story, turn by turn
+
+- Redemption's campaign on its original maps, with its people and its story: Prague, the Silver Mines, Vienna, Prague again, London and New York.
+- Three endings, and you can play through to any of them.
+- Conversations, merchants, quests, traps, locked doors, havens, a map and a journal.
+- Torches, the waterwheel, the grate puzzle and the other set pieces work as part of the turns.
+- Walk about freely between fights, or switch to turn-based exploring at any time to creep, set an ambush or slip past.
+
+### Dice and rules
+
+- Pools of ten-sided dice against a difficulty, in the style of the tabletop game's Dark Ages rules.
+- Initiative is rolled each round. You can delay your turn to act later.
+- Attack, then the defender parries, dodges or blocks, then damage and soak. Bashing, lethal and aggravated wounds, wound penalties and fever.
+- Aim at a body part (body, head, arm, leg, hand, eye or heart), or through a gap in the armour.
+- Act more than once in a turn. **Combine** strings up to four moves together, each one costing dice.
+- Hover a result to see every die, or open the full combat log.
+- When you start a new game, choose whether every ten is rolled again (the default) or only specialties do, and normal or doubled health.
+
+### A screen built for turns
+
+- Party on the left, turn order at the top, a round map, a target plate with your chance to hit, the combat log and a hotbar.
+- One click walks up and strikes. **Shift** only walks, **Ctrl** only attacks, and right-click lists each attack with its chance, or the reason you cannot.
+- A hotbar you fill yourself. It starts with four rows (two to four), with sections you can resize and a lock.
+- Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.
+- Orders given while someone is still walking are kept. Other turns play at three speeds, and **Space** hurries them.
+- The interface is drawn at your screen's real resolution and scales from 80% to 200%. Saving happens in the background.
+- The bag, character sheet, map, journal and menus still use the older look.
+
+### Disciplines, powers and firearms
+
+- Potence, Celerity, Awe, Lure of Flames, Shambling Hordes (raise the fallen to fight for you) and more, paid for in blood and Willpower.
+- Learn new ones from scrolls, and train at your haven with experience.
+- In London and New York, firearms: aimed shots, reloading, bursts, automatic fire and strafing.
+
+### Gear, gems and relics
+
+- Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
+- Gems to fit, pair, recut and be cursed by. The **Armoury** compares a change over five rounds before you commit.
+- Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
+- Eight named relics. Each exists once in a campaign and changes how one move works.
+- Old finds and plain weapons have habits of their own. Weapons and armour do not stack, and you can drop things and come back for them.
+- What you find differs from one campaign to the next.
+
+### Enemies that think
+
+- They flank, use doorways and cover, plan as a group and shout their orders.
+- They lose their nerve: they run, give up or go wild.
+- Factions fight in their own ways, and each boss has a rule to learn.
+- **Settings → Enemies**: Story, Standard or Ruthless. This changes how cleverly they play, never their numbers.
+
+### Looks and sound
+
+- Weather and lighting set for fifteen places, with a lighting editor on **F7**.
+- Blue night in the windows, and faces lit from their original painted shading.
+- Optional HD textures from your own copy of the Neural Redemption pack.
+- Ray tracing from Off to Ultra, and NVIDIA DLSS on RTX cards.
+- Sound that comes from where things are, is muffled by walls and echoes underground.
+- The original voices and animations, with lips that move in combat speech.
+
+### The engine underneath
+
+VTMR's real-time campaign and LAN multiplayer are still in the source. The Gate installer starts the turn-based game.
 
 ## Install
 
-1. Back up `SaveGames` and `Crypt`. The engine shares saves and multiplayer characters with the original PC game.
-2. Download your platform archive from the release assets. Java and media libraries are included.
-3. Extract the **contents** into a writable game folder beside `Resource.nob`, `Codex.nob` and `classes.zip`. Launch from there.
+### What you need
 
-| Platform | Archive ending | Launch |
-|---|---|---|
-| Windows x64 | `windows-x86_64.zip` | Double-click `start-vtm.cmd` |
-| Linux x64 | `linux-x86_64.tar.gz` | Run `./vtm` in a terminal |
-| macOS on Apple Silicon | `macos-arm64.tar.gz` | Run `./vtm` in Terminal |
+| | |
+|---|---|
+| The game | Your own English copy of *Vampire: The Masquerade – Redemption* (Steam or GOG) |
+| System | Windows 10 or 11, 64-bit, with .NET Framework 4.8 (part of current Windows) |
+| Graphics | A current driver with Vulkan. An RTX card is only needed for DLSS |
+| Disk | 3 GB free, or 5 GB with HD textures |
 
-Each archive has a matching `.sha256` checksum. The Mac build has no Apple notarization. Each platform also has a `-source.tar.gz` with the complete source it was built from.
+### Steps
 
-**Optional HD textures** — In the game folder, run `./vtm-hd generate --install . --upscaler builtin` (use `.\vtm-hd.exe` in Windows PowerShell). This writes to `HD/` and preserves the original archives.
+1. Install the original game from Steam or GOG.
+2. Download `Redemption-Gate-…-Windows-x64.zip` from the [latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest) and extract it anywhere.
+3. Run **Redemption Gate.exe**. It looks for your game by itself.
+4. If it does not find it, do any one of these:
+   - press **Browse** and pick `Vampire.exe` in your game folder,
+   - drag the game folder, or `Vampire.exe`, onto the window,
+   - or drag either of them straight onto **Redemption Gate.exe**, and it installs at once.
+5. Press **Set up & play**. The first setup takes a few minutes.
 
-## Build from source
+There is nothing else to install. The engine and the tools setup needs are inside the EXE, and setup works offline.
 
-Install [Rust through rustup](https://rustup.rs/), Python 3.10+, CMake, Git and curl. Rustup reads the pinned toolchain automatically.
+Setup keeps a copy of the launcher in your Windows profile and puts **Redemption Gate** on your desktop and in the Start menu, so you can delete the download afterwards. Untick the box if you would rather not. **Your original game is only read, never changed**, and its saves are left alone.
 
-- **Ubuntu** — Run `sudo apt update && sudo apt install $(cat tools/ubuntu-packages.txt)`.
-- **Windows** — Install Visual Studio 2022 with Desktop development with C++ and MSYS2 in `C:\msys64`. In MSYS2 run `pacman -S --needed make diffutils`. Build from the **x64 Native Tools Command Prompt** with MSVC Rust. Use `python` in place of `python3`.
-- **Mac** — Install Xcode Command Line Tools with `xcode-select --install`.
+### HD textures (optional)
 
-From the repository root, run `python3 tools/package.py 0.1.0`. Replace the version as needed. This downloads dependencies, builds for the current host, checks the package and writes the archive and checksum to `dist/`.
+Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads folder or in the game folder. Setup finds it. You can also press **Choose ZIP** or drag the ZIP onto the window.
+
+### Updating, saves and uninstalling
+
+- **Update:** close the game and run the EXE from the newer release. Your saves stay.
+- **Repair:** the **Repair** button rebuilds the game files without touching your saves.
+- **Saves:** press **Open saves**, or look in `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
+- **Uninstall:** back up your saves, delete the two shortcuts, then delete `%LOCALAPPDATA%\Redemption Gate`.
+
+### If Windows warns you
+
+The EXE is an unsigned fan build, so Windows SmartScreen may say it "protected your PC". Download it only from this repository's Releases page. To check your download, compare the result of this with the `.sha256` file published beside it:
+
+```powershell
+Get-FileHash .\Redemption-Gate-*-Windows-x64.zip
+```
+
+Then choose **More info → Run anyway**.
 
 ## FAQ
 
-**Is this an official remaster?** No. This independent engine requires the original *Redemption* data. It cannot run *Bloodlines*.
+**Is this official?** No. It is a fan project.
 
-**Can I play in a widescreen window?** Run `./vtm --res 1920x1080 -window` or `start-vtm.cmd --res 1920x1080 -window` on Windows.
+**Which version of the game do I need?** The English one. Setup checks for `Levels.nob` and `Local_Eng.nob`.
 
-**Do I need Wine or Proton on Linux?** No. The engine runs natively.
+**Does it run on Mac or Linux?** The Gate installer is for Windows. The turn-based game has only been played on Windows.
 
-**Do I need an RTX card?** No. Ray tracing and DLSS are optional.
+**Something went wrong.** Press **Repair** in the launcher to rebuild the game files, and **Setup log** to see which step failed. The log can contain folder names from your PC, so read it before you share it.
 
-## Draft a GitHub release
+**Can I change the keys?** Yes, press **F11**. See the [controls guide](docs/CONTROLS.md).
 
-Update **Highlights** and **Install** above for the release notes. Open [Draft release](https://github.com/Vampire-The-Masquerade/VTM-Redemption/actions/workflows/release.yml), select **Run workflow** and enter a version or leave it blank for the next patch (initially `0.0.1`).
+## Build from source
 
-After all three builds pass, check the draft and twelve assets under **Releases**. Follow the [release checklist](AGENTS.md#before-publishing) before publishing manually.
+**The Windows installer.** You need the pinned Rust toolchain, Python 3.11 or newer, CMake, the Visual Studio C++ Build Tools and the NVIDIA DLSS SDK. Run `python tools/package.py <version> --gate` from the repository root. The full list is in [tools/gate_setup/BUILD.md](tools/gate_setup/BUILD.md).
+
+**The engine alone** (Windows, Linux or macOS). Run `python3 tools/package.py <version>`, with the tools listed in [VTMR's instructions](https://github.com/Vampire-The-Masquerade/VTM-Redemption#build-from-source).
 
 ## Credits and license
 
-Independent project unaffiliated with the game's owners. Engine licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE). Original game artwork shown in screenshots belongs to its respective owners. See [third-party notices](THIRD_PARTY.txt).
+- The engine is [VTM Redemption](https://github.com/Vampire-The-Masquerade/VTM-Redemption) by its authors. This fork would not exist without their work.
+- Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as upstream. See [third-party notices](THIRD_PARTY.txt).
+- NVIDIA RTX™. Uses the NVIDIA DLSS SDK.
+- *Vampire: The Masquerade* and related names are trademarks of Paradox Interactive AB. *Redemption* was made by Nihilistic Software and published by Activision. This project is not affiliated with or endorsed by any of them, and contains none of the game's files.

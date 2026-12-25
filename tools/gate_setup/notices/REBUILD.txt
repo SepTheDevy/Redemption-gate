@@ -1,0 +1,66 @@
+Redemption Gate media components for Windows x64
+
+These notes are for developers rebuilding the included media tools.
+Playing the game requires no compiler or network connection.
+
+Unmodified upstream sources are included under licenses/openal-soft,
+licenses/ffmpeg and licenses/lame. Copy the three archives into one
+working directory. The Gate package builder uses target/qa-setup-runtime
+under its checkout. All paths below are relative to that directory.
+
+OpenAL Soft 1.25.1
+
+https://codeload.github.com/kcat/openal-soft/tar.gz/refs/tags/1.25.1
+SHA-256 5f8efe8dfba5e9307a50251ba615ace857c7fa9dddfE34130b83e213d7f7cf24
+https://github.com/kcat/openal-soft/releases/download/1.25.1/openal-soft-1.25.1-bin.zip
+SHA-256 0915af01928b17e46f7c59ffc44a7413486bbef8424a3465109f489a80cb68a2
+
+The included soft_oal.dll is the upstream bin/Win64/soft_oal.dll.
+Copy it into the working directory. To build a replacement, unpack
+openal-soft-1.25.1.tar.gz and use the project's CMake instructions in
+README.md for a 64-bit shared library with the Windows audio backend.
+
+LAME 3.100
+
+https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz
+SHA-256 ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e
+
+From an x64 Visual Studio Native Tools Command Prompt, run
+
+    tar -xf lame-3.100.tar.gz
+    cd lame-3.100
+    nmake /nologo /f Makefile.MSVC MSVCVER=Win64 ASM=NO MMX=NO MACHINE=/MACHINE:X64 libmp3lame.dll
+    cd ..
+    mkdir deps\lame
+    copy lame-3.100\include\lame.h deps\lame\lame.h
+    copy lame-3.100\output\libmp3lame.lib deps\mp3lame.lib
+
+FFmpeg 6.1.1
+
+https://ffmpeg.org/releases/ffmpeg-6.1.1.tar.xz
+SHA-256 8684f4b00f94b85461884c3719382f1261f0d9eb3d59640a1f4ac0873616f968
+
+This build uses the Microsoft x64 C compiler 19.51, Git Bash and GNU
+Make 4.4.1. The source is unchanged. The Bink decoders and MP3 and
+raw video outputs are linked into a standalone CLI. LAME remains a
+separate DLL. No network protocols or GPL-only components are enabled.
+
+Continue in the same Native Tools Command Prompt with
+
+    mkdir sanitized
+    tar -xf ffmpeg-6.1.1.tar.xz -C sanitized
+    set "INCLUDE=%CD%\deps;%INCLUDE%"
+    set "LIB=%CD%\deps;%LIB%"
+    "%ProgramFiles%\Git\usr\bin\bash.exe"
+
+In Bash, with GNU Make in PATH or under usr/bin, run
+
+    export PATH="$(cygpath -u "$VCToolsInstallDir")/bin/Hostx64/x64:$PWD/usr/bin:/usr/bin:$PATH"
+    export LANG=C LC_ALL=C
+    cd sanitized/ffmpeg-6.1.1
+    sh ./configure --toolchain=msvc --arch=x86_64 --disable-everything --disable-autodetect --disable-network --disable-debug --disable-doc --disable-ffprobe --disable-ffplay --disable-avdevice --disable-postproc --disable-shared --enable-static --disable-x86asm --disable-gpl --disable-nonfree --disable-version3 --enable-protocol=file,pipe --enable-demuxer=bink --enable-decoder=bink,binkaudio_rdft,binkaudio_dct --enable-muxer=rawvideo,mp3 --enable-libmp3lame --enable-encoder=rawvideo,libmp3lame --enable-filter=fps,aresample,aformat,format,scale --extra-cflags=-MT --pkg-config=false
+    export CL="/experimental:deterministic /pathmap:\"$(cygpath -w "$PWD")=build\""
+    make -j8 ffmpeg.exe
+
+Place ffmpeg.exe and lame-3.100/output/libmp3lame.dll together when
+running them. The Gate setup tool runs the CLI as a separate process.

@@ -1,0 +1,137 @@
+// London 1999. Sky and fog are one green-teal, and every lamp is amber.
+
+look l1_west from london-street         // West London
+  // Air: the windows of the club throw violet light across the street, and steam rises from the stairs of the Underground.
+  shaft -384 -3406 256 0 -0.72 -0.69 16.35m 4.4m 4.4m #a24dff 1.7 bars 3 3 facing 180
+  shaft -704 -3406 256 0 -0.72 -0.69 16.35m 4.4m 4.4m #a24dff 1.7 bars 3 3 facing 180
+  shaft 14 -3008 256 0.67 0 -0.74 10.63m 4.4m 4.4m #a24dff 1.7 bars 3 3 facing 90
+  shaft -96 -3296 256 0.51 -0.51 -0.69 16.35m 3.2m 4.4m #d04dff 1.7 bars 2 3 facing 135
+  shaft -1920 -1280 320 0.77 0 -0.64 11.04m 4.4m 4.4m #e8ecff 1.1 bars 1 0 facing 90
+  zone 1192 -1395 -375 1368 -845 -166 #8c9c9a 0.16 1.4m
+  zone -2170 -2225 -43 -630 -1675 123 #567068 0.09 3m
+  zone -460 -3870 -283 860 -3430 -118 #567068 0.09 3m
+  zone -850 -430 248 250 230 413 #567068 0.09 3m
+look l1_east from london-thames         // East London
+
+look l1_ten1 from london-club           // Club Tenebrae
+  beam 456 -652 -216 0.35 0.62 -0.70 7 11.5m #4fd8e8 3 sweep 24 11 0
+  beam 872 -652 -216 -0.40 0.58 -0.70 7 11.5m #4fd8e8 3 sweep 26 13 0.30
+  beam 456 -188 -216 0.42 -0.56 -0.70 7 11.5m #4fd8e8 3 sweep 28 12 0.55
+  beam 872 -188 -216 -0.30 -0.64 -0.70 7 11.5m #4fd8e8 3 sweep 24 14 0.80
+  beam 612 -386 -218 0.45 -0.45 -0.77 8 10.5m #ff2f8a 3 sweep 34 9 0.15
+  beam 997 -297 -218 -0.60 -0.30 -0.74 8 10.5m #ff2f8a 3 sweep 30 10 0.65
+  beam 372 -298 -218 0.55 -0.30 -0.78 8 10.5m #ff2f8a 3 sweep 30 12 0.40
+  beam 1148 -644 -216 -0.58 0.40 -0.71 8 10.5m #ff2f8a 3 sweep 26 10 0.90
+look l1_curi from london-warm           // the curio shop
+  // Air: dust in the shop, and the street lamp in its big window.
+  shaft -104 -256 224 -0.8 -0.2 -0.56 6.35m 3.4m 3.4m #a8c8b0 1.6 bars 3 3 facing 270
+  shaft -104 -80 224 -0.8 -0.2 -0.56 6.35m 1.6m 3.4m #a8c8b0 1.6 bars 1 3 facing 270
+  beam -1088 520 448 0 0 -1 12 6.5m #cdffff 1.2
+  beam -1184 792 544 0 0 -1 12 8m #cdffff 1.2
+  beam -992 792 544 0 0 -1 12 8m #cdffff 1.2
+  beam -840 712 544 0 0 -1 12 8m #cdffff 1.2
+  beam -1336 712 544 0 0 -1 12 8m #cdffff 1.2
+look l1_brot from london-warm           // the brothel in Soho
+  shadow #260d18 0.62
+  middle #86564e 0.28
+  kind unseen 0.6
+  kind stainedglass 0.35
+  lamps 0.9 1.0
+  bounce 0.5
+  // Air: stage haze, cut by two theatre lamps for each corner.
+  beam 1246 1234 198 -0.23 -0.41 -0.88 10 8m #ffb060 1.8
+  beam -1019 368 305 0.43 0.25 -0.87 10 9m #ff5a8a 1.6
+  beam -893 415 305 -0.43 0.25 -0.87 10 9m #ffb060 1.4
+  beam -230 -1013 225 -0.43 -0.25 -0.87 10 9m #ff5a8a 1.6
+  beam -136 -925 225 0.43 -0.25 -0.87 10 9m #ffb060 1.4
+  beam 493 621 358 0.16 -0.44 -0.88 10 8m #ffb060 1.6
+  beam 1339 -210 206 -0.47 0 -0.88 10 8m #ffc070 1.6
+
+look l1_havn from london-hold           // the haven under the bridge
+  // Air: drips and mist, and headlights that pass over the ceiling.
+  beam 600 330 250 -0.95 -0.18 0.26 11 12m #ffe2b0 2.0 sweep 70 8 0
+  beam 304 -48 372 0 0 -1 20 6.8m #a8d0c4 1.2
+  beam -16 272 372 0 0 -1 20 6.8m #a8d0c4 1.2
+look l1_carg from london-hold           // the St. Magdelena
+  exposure 0.92
+  contrast 1.50 0.44
+  // Air: salt mist, and one work lamp that swings on its cable.
+  beam -800 8 360 0.35 0 -0.94 24 8m #dfeaff 2.2 sweep 70 5.5 0
+  beam -1440 592 360 0 0 -1 30 7.5m #cfdcff 1.1
+  beam -800 592 360 0 0 -1 30 7.5m #cfdcff 1.1
+  beam -1440 8 360 0 0 -1 30 7.5m #cfdcff 1.1
+  beam -2080 592 360 0 0 -1 30 7.5m #cfdcff 1.1
+  beam -2080 8 360 0 0 -1 30 7.5m #cfdcff 1.1
+
+look l1_soc1 from london-ward           // the Society of Leopold
+  // Air: clean, with cold light from slats in the ceiling.
+  shaft -516 -3009 -474 0.56 0.56 -0.62 7.35m 2.1m 3.9m #a8c4c8 1.5 bars 1 3 facing 45
+  shaft -592 -2836 -471 0.79 0 -0.62 7.46m 2.1m 3.9m #a8c4c8 1.5 bars 1 3 facing 90
+  shaft 216 697 231 -0.43 -0.25 -0.87 10.22m 1.2m 3.2m #a8c4c8 1.4 bars 1 3
+  shaft -1029 -1075 231 -0.43 -0.25 -0.87 10.22m 1.2m 3.2m #a8c4c8 1.4 bars 1 3
+  shaft 1243 -266 232 -0.43 -0.25 -0.87 10.22m 1.2m 3.2m #a8c4c8 1.4 bars 1 3
+  shaft 6 -2273 232 -0.43 -0.25 -0.87 10.22m 1.2m 3.2m #a8c4c8 1.4 bars 1 3
+look l1_soc2 from london-tower
+  exposure 1.12
+  contrast 1.50 0.48
+  // Air: damp cells, a cold lamp behind a grille for each corridor.
+  shaft -1354 -329 642 0.41 -0.23 -0.88 8.02m 1.1m 2.8m #a8c0c4 1.4 bars 1 4
+  shaft 273 2102 642 0.41 -0.23 -0.88 8.02m 1.1m 2.8m #a8c0c4 1.4 bars 1 4
+  shaft -2727 1511 642 0.41 -0.23 -0.88 8.02m 1.1m 2.8m #a8c0c4 1.4 bars 1 4
+  shaft -1457 2730 642 0.41 -0.23 -0.88 8.02m 1.1m 2.8m #a8c0c4 1.4 bars 1 4
+  shaft -17 721 642 0.41 -0.23 -0.88 8.02m 1.1m 2.8m #a8c0c4 1.4 bars 1 4
+look l1_soc3 from london-ward
+  painted 0.96 #a8b4a8 0.60 1.20
+  mist #6c8074 0.38 0.7m patches 0.70 drift 0.12
+  // Air: water drips out of gratings, and a little light with it.
+  shaft 1388 -1365 406 0.24 -0.14 -0.96 6.38m 1.2m 1.2m #9fc0b0 1.3 bars 4 4
+  shaft 2536 1017 486 0.24 -0.14 -0.96 6.38m 1.2m 1.2m #9fc0b0 1.3 bars 4 4
+  shaft 490 1721 406 0.24 -0.14 -0.96 6.38m 1.2m 1.2m #9fc0b0 1.3 bars 4 4
+  shaft -8 -1907 406 0.24 -0.14 -0.96 6.38m 1.2m 1.2m #9fc0b0 1.3 bars 4 4
+  shaft 1739 2021 406 0.24 -0.14 -0.96 6.38m 1.2m 1.2m #9fc0b0 1.3 bars 4 4
+
+look l1_set1 from london-temple         // the Setite temple
+  // Air: incense, and fine sand that falls through the light.
+  shaft 2182 1312 225 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 337 507 97 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 2050 -1394 -79 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft -438 -858 401 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft -2064 1004 385 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+look l1_set2 from london-temple
+  // Air: incense, and fine sand that falls through the light.
+  shaft 4446 698 -719 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 512 4082 -199 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 618 434 -639 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft -543 -1015 -191 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft -593 2163 -191 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+look l1_set3 from london-temple
+  // Air: incense, and fine sand that falls through the light.
+  shaft -1555 4285 125 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft -1962 2204 13 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 2117 -2214 153 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft -149 -982 297 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 311 2704 285 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+look l1_set4 from london-temple
+  shadow #210f0c 0.62
+  // Air: incense, and fine sand that falls through the light.
+  shaft 2890 771 -319 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 296 1356 -127 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 1654 1448 -223 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+  shaft 2798 2020 -319 0.05 -0.13 -0.99 8.34m 1.2m 1.2m #d8c070 1.3 soft 0.35
+
+look l1_tol1 from london-tower          // the Tower of London
+  haze 1.10 #3e524e
+  // Air: a searchlight outside passes over the yard.
+  beam -421 -806 468 -0.41 0.23 -0.88 5 12m #d0e4ff 2.2 sweep 46 9 0
+look l1_tol2 from london-tower
+  // Air: a searchlight outside passes over the yard.
+  beam -1183 -695 468 -0.41 0.23 -0.88 5 12m #d0e4ff 2.2 sweep 46 9 0
+look l1_tol3 from london-tower
+  // Air: a searchlight outside passes over the yard.
+  beam -478 1325 468 -0.41 0.23 -0.88 5 12m #d0e4ff 2.2 sweep 46 9 0
+look l1_tol4 from london-tower
+  painted 0.86 #97a5a0 0.60 1.24
+  exposure 1.80
+  contrast 1.70 0.42
+  // Air: the cage lamp hangs in river mist.
+  beam -352 0 590 0 0 -1 16 12m #ffd19f 1.4

@@ -558,7 +558,7 @@ impl WorldGame {
         if saved.is_none() {
             self.handle.register_scene_players();
         }
-        self.handle.party_location_start();
+        self.handle.party_location_start(true);
         if let Some(w) = &saved {
             let records: Vec<&vtm_formats::save::ThingRecord> = w.things.iter().collect();
             self.handle.restore_saved_actors(&records);

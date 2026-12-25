@@ -336,6 +336,7 @@ pub fn play_setup(
             try_rt: true,
             ..Default::default()
         },
+        show_surfaces: None,
         // The overlay of F12, off unless `--perf-hud`.
         perf_hud: Some(perf_hud),
         lightmaps: crate::display::LightmapSetting::Stored,

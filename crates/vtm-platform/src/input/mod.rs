@@ -91,6 +91,8 @@ pub struct MouseEvent {
     pub kind: MouseEventKind,
     pub time_ms: u32,
     pub seq: u32,
+    /// The cursor when the event arrived: a fast hand is elsewhere by the time the frame reads the press.
+    pub at: (i32, i32),
 }
 
 /// Movement accumulated since the last [`Input::take_mouse_delta`].
@@ -186,6 +188,9 @@ pub struct InputConfig {
     /// for [`Input::take_overlay_presses`] and never reaches the game (no key state, no key event). Off in test mode
     /// and scenario runs, where F12 is an ordinary key.
     pub overlay_key: bool,
+    /// Keep movement in the mouse event buffer as well as in the frame's sum. Off for a reader of the sum only: a
+    /// fast mouse then cannot fill the buffer in a long frame and push a press out of it.
+    pub buffer_moves: bool,
 }
 
 impl Default for InputConfig {
@@ -195,6 +200,7 @@ impl Default for InputConfig {
             game_size: VIRTUAL_SIZE,
             buffer_len: 256,
             overlay_key: false,
+            buffer_moves: true,
         }
     }
 }
@@ -268,7 +274,9 @@ pub struct Input {
     /// The window holds the pointer (relative mouse mode): device movement moves the cursor by its counts, kept on
     /// the screen, instead of following the system pointer.
     captured: bool,
-    /// The cursor position in game pixels with its fraction, while captured.
+    /// The system moves the pointer ([`Input::set_free`]).
+    free: bool,
+    /// The cursor position in game pixels with its fraction.
     cursor_f: (f32, f32),
     /// The cursor has been placed by a device or injected movement.
     cursor_placed: bool,
@@ -288,6 +296,7 @@ impl Input {
             key_events: Buffer::new(config.buffer_len),
             chars: Buffer::new(config.buffer_len),
             mouse_events: Buffer::new(config.buffer_len),
+            free: false,
             cursor: (0, 0),
             buttons: [false; 5],
             delta: MouseDelta::default(),
@@ -308,7 +317,12 @@ impl Input {
     /// The game then draws and moves its own cursor and keeps it on the screen, so the cursor can rest on a screen
     /// edge (the follow camera's edge turn) and the look modes get every movement.
     pub fn wants_capture(&self) -> bool {
-        self.config.real_input
+        self.config.real_input && !self.free
+    }
+
+    /// Leaves the pointer to the system (`true`): the window shows a real mouse cursor and does not hold it.
+    pub fn set_free(&mut self, free: bool) {
+        self.free = free;
     }
 
     /// The window holds the pointer from now on (`true`) or releases it. A cursor that was never placed starts at
@@ -443,6 +457,8 @@ impl Input {
             DeviceInput::MouseMotion { x, y, xrel, yrel } => {
                 if !self.captured {
                     self.cursor = window_to_game(x, y, self.viewport, self.config.game_size);
+                    self.cursor_f =
+                        mouse::place_in_game(x, y, self.viewport, self.config.game_size);
                 } else if !self.look {
                     self.move_captured(xrel, yrel);
                 }
@@ -553,18 +569,21 @@ impl Input {
             return;
         }
         let seq = self.next_seq();
-        if dx != 0 {
+        let buffered = self.config.buffer_moves;
+        if dx != 0 && buffered {
             self.mouse_events.push(MouseEvent {
                 kind: MouseEventKind::MoveX(dx),
                 time_ms,
                 seq,
+                at: self.cursor,
             });
         }
-        if dy != 0 {
+        if dy != 0 && buffered {
             self.mouse_events.push(MouseEvent {
                 kind: MouseEventKind::MoveY(dy),
                 time_ms,
                 seq,
+                at: self.cursor,
             });
         }
         self.delta.dx = self.delta.dx.saturating_add(dx);
@@ -580,6 +599,7 @@ impl Input {
             kind: MouseEventKind::Wheel(dz),
             time_ms,
             seq,
+            at: self.cursor,
         });
         self.delta.dz = self.delta.dz.saturating_add(dz);
         self.trace
@@ -597,6 +617,7 @@ impl Input {
             kind: MouseEventKind::Button(button, down),
             time_ms,
             seq,
+            at: self.cursor,
         });
         self.trace.emit(Subsystem::Input, "button", || {
             format!("src={src} button={} down={}", button.name(), u8::from(down))
@@ -704,6 +725,15 @@ impl Input {
     /// The cursor position in game pixels.
     pub fn cursor(&self) -> (i32, i32) {
         self.cursor
+    }
+
+    /// The place of the cursor in the picture, 0 to 1 in each direction, as exact as the window tells it.
+    pub fn cursor_share(&self) -> (f32, f32) {
+        let (w, h) = self.config.game_size;
+        (
+            self.cursor_f.0 / w.max(1) as f32,
+            self.cursor_f.1 / h.max(1) as f32,
+        )
     }
 
     pub fn button_down(&self, button: MouseButton) -> bool {

@@ -25,8 +25,7 @@ use vtm_game::anim::num::dt_from_ms;
 use vtm_game::anim::player::{AnimEvent, EVENT_LOOP_END, Player};
 use vtm_game::anim::random::{CRand, RandomSource};
 use vtm_game::camera::{
-    Basis, Camera, CameraMode as CamMode, CameraWorld, FollowKeys, FrameDelta, LookKeys, ThingId,
-    Vec3,
+    Basis, Camera, CameraMode as CamMode, CameraWorld, FrameDelta, ThingId, Vec3,
 };
 use vtm_game::sim::collide::Body;
 use vtm_game::sim::collide::query::{GeoLevel, Obstacles, Prop};
@@ -38,12 +37,13 @@ use vtm_game::world::modifiers::{self, Mod, collect_template};
 use vtm_game::world::thing::Key;
 use vtm_game::world::{Install, Origin, World, load, orient};
 use vtm_platform::fs::GameFs;
-use vtm_platform::input::{Dik, MouseButton};
+use vtm_platform::input::Dik;
 use vtm_script::events::{Event as ScriptEvent, Stored};
 use vtm_trace::dump::{Camera as DumpCamera, CameraMode, Ori, Src, ThingKey};
 use vtm_trace::scenario::{CallSelf, Selector, ThingRef as ScnRef, TypedValue, Vec3Arg};
 use vtm_trace::writer::CheckpointData;
 
+use self::camera_keys::camera_keys;
 use crate::hooks::{CodexCall, Ctx, Game, Location, LocationRequest, Mode};
 use crate::live::{Handle, HostWorld, Live, State, UiLink};
 use crate::scene3d::{SharedScene, build_frame};
@@ -52,6 +52,7 @@ use crate::sound::SharedSound;
 
 pub(crate) mod chron;
 
+mod camera_keys;
 mod netclient;
 mod nethost;
 
@@ -450,6 +451,7 @@ pub struct Running {
     pub world: World,
     pub sim: MoveSim,
     pub geo: GeoLevel,
+    pub(crate) camera_walls: Option<vtm_game::camera::collision::Walls>,
     pub camera: Camera,
     /// Per thing (world order): its animation state.
     pub anims: Vec<Option<Animated>>,
@@ -478,6 +480,8 @@ pub struct Running {
     /// The debris of a container removed with a destroy template, by thing index: the game
     /// time of the removal; its animation speed falls linearly from 1 to 0 over [`DEBRIS_RAMP_MS`].
     pub debris_ramps: HashMap<usize, i64>,
+    /// Things whose clips run faster or slower than usual, with the factor.
+    pub clip_rates: HashMap<usize, f32>,
     /// The portrait heads of the party members, by the member's thing index.
     pub heads: HashMap<usize, HeadAnim>,
     /// The hands-variant model part shown on an actor, by thing index: the part's
@@ -1173,6 +1177,12 @@ impl WorldGame {
             .or_else(|| self.viewer_position().map(|(_, sector)| sector))
             .filter(|_| !menu_screen);
         let dt_s = (ctx.real_dt_ms.max(0.0) / 1000.0) as f32;
+        // The film supplies the complete mix. Defer point and sector sounds
+        // until we cut to the room, but keep the streaming clock ticking.
+        if ctx.gate.as_ref().is_some_and(|g| g.playing_intro()) {
+            sound.borrow_mut().voice_update(ctx.events, ctx.t, dt_s);
+            return;
+        }
         sound
             .borrow_mut()
             .game_sound_update(ctx.events, ctx.t, sector, dt_s);
@@ -1228,8 +1238,21 @@ impl WorldGame {
             .filter(|_| open)
     }
 
-    fn publish_scene(&mut self) {
+    fn publish_scene(&mut self, gate: Option<&crate::gate::Gate>) {
+        let tactical = gate.is_some();
         if let Some(d) = self.display.clone() {
+            if let Some(gate) = gate {
+                d.set_size(gate.target_size());
+                // Choose the same lighting path for scene preparation and GPU
+                // submission, including the first frame after changing floors.
+                if d.rt_step() != gate.ray_tracing() {
+                    d.set_rt_step(gate.ray_tracing());
+                }
+                if d.dlss_step() != gate.dlss() {
+                    d.set_dlss_step(gate.dlss());
+                }
+                d.set_hd_enabled(gate.hd_textures());
+            }
             self.res = d.output_size();
             if let Some(v) = d.take_render() {
                 self.apply_render(&v);
@@ -1255,7 +1278,10 @@ impl WorldGame {
             Some(s) => s,
             None => &mut process_shared,
         };
-        let (unseen, factors) = self.unseen_things();
+        let (mut unseen, factors) = self.unseen_things();
+        if let Some(gate) = gate {
+            gate.conceal_scouted(&self.handle, &mut unseen);
+        }
         let mut st = self.live.st.borrow_mut();
         // `world` rev 28 §8 "Things in a conversation": the participants that carry
         // `THING_AF2_CONVERSATION` at this draw; the hold is kept on the model, so one without a model is not held.
@@ -1280,6 +1306,54 @@ impl WorldGame {
         let full_detail = *full_detail_mark;
         if let Some(run) = running.as_mut() {
             crate::scene3d::scene_hook(&sys.thing, run);
+            // The exact device path remains available for capture replay.
+            if self.fast_path
+                && gate.is_none()
+                && run.scene.environment.as_ref().is_none_or(|a| {
+                    a.scene != run.world.scene_stem || a.level != run.world.level_stem
+                })
+            {
+                use crate::scene3d::{atmosphere::Environment, glow};
+                let (shining, paint) = install.as_ref().map_or_else(Default::default, |install| {
+                    (
+                        glow::shining(install, &mut run.assets, &run.world),
+                        glow::paint(install, &run.world),
+                    )
+                });
+                run.scene.environment = Some(Environment::from_world(&run.world, &shining, &paint));
+            }
+            run.scene.shared_light = gate.map_or_else(
+                || {
+                    self.fast_path
+                        && run
+                            .scene
+                            .environment
+                            .as_ref()
+                            .is_some_and(|e| !e.place.convent())
+                },
+                |g| g.lit_world() && !g.convent(),
+            );
+            run.scene.reflected_light = gate.map_or_else(
+                || {
+                    run.scene
+                        .environment
+                        .as_ref()
+                        .filter(|e| e.room.fill > 0.)
+                        .map_or(0., |e| {
+                            crate::scene3d::atmosphere::Look::for_place(e.place).flames as f32
+                                * 0.01
+                        })
+                },
+                |g| g.reflected_light(),
+            );
+            run.scene.gentle_flashes = gate.is_some_and(|g| g.gentle_flashes());
+            // Gate framing also attenuates foreground foliage. Apply perception first.
+            run.scene.intensity.extend(factors);
+            if let Some(gate) = gate
+                && let Some(p) = run.controlled()
+            {
+                gate.style(run, p);
+            }
             // `particles` rev 15 §2.2: a thing's own emitter is touched before its attachments' emitters,
             // those the most recently made attachment first (the holder's attach order).
             let mut attached = HashMap::new();
@@ -1321,7 +1395,7 @@ impl WorldGame {
             // visited thing with a model is tested itself, an attached thing included (its own factor); the copy
             // into sub-models reaches only the parts drawn with the thing's own model (`scene3d`), not the things
             // attached to it.
-            run.scene.intensity.extend(factors);
+
             run.scene.unseen = unseen;
             run.scene.particles.set_holders(holders, attached);
         }
@@ -1329,7 +1403,7 @@ impl WorldGame {
         // right half while a shown pane covers the other half.
         let view = {
             let ui = self.live.ui.borrow();
-            let hud_open = ui.open.iter().any(|p| crate::present::is_hud_pane(p));
+            let hud_open = !tactical && ui.open.iter().any(|p| crate::present::is_hud_pane(p));
             crate::scene3d::world_view(hud_open, ui.covered.iter().copied())
         };
         let styled_before = running.as_ref().and_then(|r| r.scene.styled_frame);
@@ -1339,7 +1413,7 @@ impl WorldGame {
                 // The previous frame, its lists cleared and reused (their capacity kept, performance phases 1b and
                 // 1c); the slot gets the new frame below.
                 let prev = slot.borrow_mut().take();
-                Some(build_frame(
+                let mut frame = build_frame(
                     install,
                     run,
                     self.res.0,
@@ -1369,7 +1443,14 @@ impl WorldGame {
                         },
                     },
                     prev,
-                ))
+                );
+                if self.fast_path
+                    && gate.is_none()
+                    && let Some(env) = &run.scene.environment
+                {
+                    env.draw(&mut frame);
+                }
+                Some(frame)
             }
             _ => None,
         };
@@ -1439,6 +1520,9 @@ impl WorldGame {
     /// The developer start: loads the location and begins its scene.
     fn developer_start(&mut self, ctx: &mut Ctx, level: &str, scene: &str) -> bool {
         self.open_install();
+        if let (Some(gate), Some(sound)) = (ctx.gate.as_deref_mut(), self.sound.as_ref()) {
+            gate.begin_sound(&mut sound.borrow_mut(), ctx.events, ctx.t);
+        }
         // The current save folder is emptied.
         self.handle.clear_current_saves();
         {
@@ -1450,18 +1534,37 @@ impl WorldGame {
             let Some(install) = install.as_mut() else {
                 return false;
             };
-            let world =
-                match install.developer_start(level.as_bytes(), Some(scene.as_bytes()), ctx.t) {
-                    Ok(w) => w,
-                    Err(e) => {
-                        log::error!("developer start {level} / {scene}: {e}");
-                        return false;
-                    }
-                };
+            let loaded = if ctx.gate.is_some() {
+                install.chronicle_location(
+                    level.as_bytes(),
+                    Some(scene.as_bytes()),
+                    ctx.t,
+                    b"christof",
+                )
+            } else {
+                install.developer_start(level.as_bytes(), Some(scene.as_bytes()), ctx.t)
+            };
+            let world = match loaded {
+                Ok(w) => w,
+                Err(e) => {
+                    log::error!("developer start {level} / {scene}: {e}");
+                    return false;
+                }
+            };
             let install = &*install;
+            let mut world = world;
+            if let Some(gate) = ctx.gate.as_deref()
+                && !gate.stage_company(install, &mut world)
+            {
+                log::error!("Missing party actor for {scene}");
+                return false;
+            }
             let mut running = build_running(install, world, &self.rand, ctx.clock.game_ms() as i64);
             running.scene.styles = styles;
             let next = running.assign_guids(base);
+            if let Some(gate) = ctx.gate.as_deref_mut() {
+                gate.prepare(&mut running, install);
+            }
             // movement rev 7 §9.1: the things made for the location remember "outside" for every region; a thing
             // that starts inside one gets `entered` at its first step there.
             if let Some(clips) = clips.as_mut() {
@@ -1469,6 +1572,9 @@ impl WorldGame {
             }
             let mut camera = std::mem::take(&mut running.camera);
             camera.begin_location(&View::of(&running, install));
+            if ctx.gate.is_some() {
+                camera.frame_melee();
+            }
             running.camera = camera;
             // Guids are never given again in a run (contract §11.2).
             st.next_guid = next;
@@ -1479,10 +1585,14 @@ impl WorldGame {
         self.handle.register_start_effects();
         self.handle.register_items();
         self.handle.register_scene_players();
-        self.handle.party_location_start();
+        self.handle.party_location_start(ctx.gate.is_none());
         self.handle.create_brains();
         self.handle.preload_foley();
         self.handle.start_create_foleys();
+        // `gate/turns/arena/rooms.rs` sets its rooms up the same way.
+        if let Some(gate) = ctx.gate.as_deref() {
+            gate.settle_bodies(&self.handle);
+        }
         self.locations += 1;
         self.scene_sound(ctx);
         self.begin_scripts(ctx);
@@ -1975,7 +2085,9 @@ impl WorldGame {
             run.sim.action_update(ti);
         }
         // An actor's brain and actions; the player's click orders in the controlled character's update.
-        self.handle.update_actor(g, controlled, items_done);
+        if ctx.gate.is_none() {
+            self.handle.update_actor(g, controlled, items_done);
+        }
         let mut tags: Vec<(i32, i32)> = Vec::new();
         {
             let mut st = self.live.st.borrow_mut();
@@ -2238,7 +2350,35 @@ pub(crate) fn scene_record<'a>(
 
 /// The running world of a location its load made at game time `made_ms` (the start tick point, `load`):
 /// every thing of the world is made there.
+#[cfg(test)]
+pub(crate) fn rehearsal(install: &Install, world: World) -> Running {
+    let mut r = build_running(install, world, &SharedRand::new(1), 0);
+    r.assign_guids(1);
+    r
+}
+
+/// The same without the files that only drawing needs. Most of the loading time goes there.
+#[cfg(test)]
+pub(crate) fn rehearsal_unseen(install: &Install, world: World) -> Running {
+    let mut r = build_unseen(install, world, &SharedRand::new(1));
+    r.assign_guids(1);
+    r
+}
+
 fn build_running(install: &Install, world: World, rand: &SharedRand, made_ms: i64) -> Running {
+    let n = world.things.len();
+    let mut run = build_unseen(install, world, rand);
+    // `load` §3.2: the files the start loads for drawing.
+    run.scene.preload = Rc::new(crate::scene3d::loads::start_loads(install, &mut run));
+    // `world` rev 30 §14.2: the things' halo materials are held from the build (a resident location never
+    // entered included).
+    crate::scene3d::holds::hold_halos(&mut run);
+    run.scene.particles.location_made(made_ms, n);
+    run
+}
+
+/// Everything of [`build_running`] but the files the start loads for drawing.
+fn build_unseen(install: &Install, world: World, rand: &SharedRand) -> Running {
     let mut assets = Assets::default();
     let mut sim = MoveSim::new(NavLevel::new(&world.level));
     sim.rand = Box::new(rand.clone());
@@ -2274,12 +2414,13 @@ fn build_running(install: &Install, world: World, rand: &SharedRand, made_ms: i6
     let yaws = sim.things.iter().map(|m| m.yaw).collect();
     let angles = sim.things.iter().map(|m| m.angles).collect();
     let n = world.things.len();
-    let mut run = Running {
+    Running {
         guids: Vec::new(),
         by_guid: HashMap::new(),
         gone: vec![false; n],
         to_delete: Vec::new(),
         debris_ramps: HashMap::new(),
+        clip_rates: HashMap::new(),
         heads: HashMap::new(),
         hands: HashMap::new(),
         scripts: vec![None; n],
@@ -2294,6 +2435,7 @@ fn build_running(install: &Install, world: World, rand: &SharedRand, made_ms: i6
         trails,
         lightmaps: Rc::new(world.level.lightmaps.clone()),
         geo: GeoLevel::new(&world.level),
+        camera_walls: None,
         world,
         sim,
         camera: Camera::new(),
@@ -2304,14 +2446,7 @@ fn build_running(install: &Install, world: World, rand: &SharedRand, made_ms: i6
         selectors: None,
         assets,
         scene: crate::scene3d::SceneState::default(),
-    };
-    // `load` §3.2: the files the start loads for drawing.
-    run.scene.preload = Rc::new(crate::scene3d::loads::start_loads(install, &mut run));
-    // `world` rev 30 §14.2: the things' halo materials are held from the build (a resident location never
-    // entered included).
-    crate::scene3d::holds::hold_halos(&mut run);
-    run.scene.particles.location_made(made_ms, n);
-    run
+    }
 }
 
 /// The template modifier holding a region's flag word.
@@ -2327,7 +2462,12 @@ fn weapon_anim_type(install: &Install, weapon: &str) -> Option<i32> {
 
 /// The inputs of the standard motion choice of a thing; `ai_enemy`: its brain is in its enemy
 /// mode (`ai` §3.5 rev 13: the wake-up's request names the mode the brain had before the target).
-fn standard_inputs(install: &Install, run: &Running, ti: usize, ai_enemy: bool) -> StandardInputs {
+pub(crate) fn standard_inputs(
+    install: &Install,
+    run: &Running,
+    ti: usize,
+    ai_enemy: bool,
+) -> StandardInputs {
     let t = &run.world.things[ti];
     let player = matches!(t.key, Key::Player(_));
     // `animation` §8.5 rev 20: a new game's starting character counts the weapon of its character file until its
@@ -2360,7 +2500,7 @@ fn standard_inputs(install: &Install, run: &Running, ti: usize, ai_enemy: bool) 
 
 /// The standard motion as it is for a walker walking at `speed` (its walk or run clip, `animation` §9.1), whatever
 /// its walk state: the clip a pause's end takes.
-fn request_walk_clip(
+pub(crate) fn request_walk_clip(
     install: &Install,
     run: &mut Running,
     ti: usize,
@@ -2515,6 +2655,9 @@ fn player_update(
     // `items` §7 rev 6: a container's debris slows its clip to a stop over 9,000 ms.
     if let Some(&start) = run.debris_ramps.get(&ti) {
         dt *= debris_speed(i64::from(game_ms) - start);
+    }
+    if let Some(&rate) = run.clip_rates.get(&ti) {
+        dt *= rate;
     }
     // `neutral dump` rev 31 §6.9: the walker trace record's players are handed again (a grown thing list moves them).
     crate::wtrace::refresh(run);
@@ -2772,6 +2915,14 @@ impl<'a> View<'a> {
 }
 
 impl CameraWorld for View<'_> {
+    fn tactical_space(&self) -> Option<vtm_game::camera::collision::Space<'_>> {
+        Some(vtm_game::camera::collision::Space {
+            walls: self.run.camera_walls.as_ref()?,
+            level: &self.run.geo,
+            obstacles: &self.obstacles,
+        })
+    }
+
     fn thing_position(&self, id: ThingId) -> Option<Vec3> {
         self.thing(id).map(|t| t.position)
     }
@@ -3077,7 +3228,9 @@ impl Game for WorldGame {
         if let Some(d) = crate::data::GameData::open(&self.game_dir, self.user_dir.as_deref()) {
             *self.live.strings.borrow_mut() = Some(d.start_tables());
         }
-        self.start_scripts(ctx);
+        if ctx.gate.is_none() {
+            self.start_scripts(ctx);
+        }
         // startup loop §2.4: the module start loads the sounds and foley sets of the UI.
         self.handle.preload_foley_set(b"ui.nag");
         // §2.4 rev 3: the rest of the module-start load set (layouts with their images, fonts, HUD images, the data
@@ -3142,7 +3295,7 @@ impl Game for WorldGame {
         self.live.net_client.set(false);
         self.live.net_host.set(false);
         self.handle.net_worlds_clear();
-        self.publish_scene();
+        self.publish_scene(None);
     }
 
     fn frame_start(&mut self, ctx: &mut Ctx) {
@@ -3170,10 +3323,21 @@ impl Game for WorldGame {
         // §2.4) and before the world update (scripts, AI, thing updates), the UI update and the draw.
         self.sound_update(ctx);
         self.update_world(ctx, false);
+        // Include animation tags started this frame before the device pump.
+        if let (Some(gate), Some(sound)) = (ctx.gate.as_deref_mut(), self.sound.as_ref()) {
+            gate.place_sound(&self.handle, &mut sound.borrow_mut(), ctx.events, ctx.t);
+        }
     }
 
-    fn build_scene(&mut self, _ctx: &mut Ctx) {
-        self.publish_scene();
+    fn build_scene(&mut self, ctx: &mut Ctx) {
+        // A check run prepares only the pictures that it looks at.
+        if !ctx
+            .gate
+            .as_deref()
+            .is_some_and(crate::gate::Gate::draws_nothing)
+        {
+            self.publish_scene(ctx.gate.as_deref());
+        }
         // Q1054: a light made after the draw (the end-of-frame work) is placed by the next frame's update.
         self.live.st.borrow_mut().sys.thing.updates_done = false;
     }
@@ -3247,7 +3411,7 @@ impl Game for WorldGame {
         // torch triple in the frame of the change, the next at t = 71); a scene is published here only to clear the
         // view when no location runs.
         if r.is_some() && self.live.st.borrow().running.is_none() {
-            self.publish_scene();
+            self.publish_scene(None);
         }
         r
     }
@@ -3552,7 +3716,14 @@ impl WorldGame {
             }
         }
         // The player's clicks on the game view: orders given before the thing updates of the frame.
-        if !background && ctx.mode == Mode::Game {
+        if let Some(gate) = ctx.gate.as_deref_mut() {
+            gate.clock(ctx.clock.last_reading());
+            gate.update(&self.handle, ctx.input, ctx.game_dt_ms);
+            gate.stage_casts(&self.handle);
+            if let Some(sound) = self.sound.as_ref() {
+                gate.stage_footsteps(&mut sound.borrow_mut());
+            }
+        } else if !background && ctx.mode == Mode::Game {
             self.handle.world_input(ctx.input, ctx.clock.game_ms());
         }
         // `lipsync` §3: a lip synchronisation lasts while its voice exists.
@@ -3588,17 +3759,10 @@ impl WorldGame {
             // The look keys of the frame, under the gameplay key rule; nothing of the host's
             // own view in another live location's update.
             let game = ctx.mode == Mode::Game && !background;
-            let look = {
-                let k = |d: Dik| game && ctx.input.key_down(d);
-                let b = |m: MouseButton| game && ctx.input.button_down(m);
-                LookKeys {
-                    mouse_look: k(Dik::NUMPAD5) || k(Dik::X) || b(MouseButton::X2),
-                    head_look: k(Dik::Z) || b(MouseButton::X1),
-                }
-            };
+            let (look, keys) = camera_keys(ctx.input, game && ctx.gate.is_none());
             // The screen-edge strips: the test of every follow frame, before the keys, with
             // the frame's mouse push; its result decides the clearing of the rates at the UI update.
-            if !background {
+            if !background && ctx.gate.is_none() {
                 let (cursor, mouse_pitch) = edge_cursor(ctx, &self.live.ui.borrow());
                 // A position a scenario put (`mouse_move`) is no mouse movement (§6.10: the reference run sets the
                 // cursor); relative movement is.
@@ -3620,15 +3784,6 @@ impl WorldGame {
                 .iter()
                 .any(|p| p == "buysellpane" || p == "vaultpane");
             if game && !trade_screen {
-                let k = |d: Dik| ctx.input.key_down(d);
-                let keys = FollowKeys {
-                    yaw_left: k(Dik::NUMPAD4),
-                    yaw_right: k(Dik::NUMPAD6),
-                    pitch_up: k(Dik::NUMPAD2),
-                    pitch_down: k(Dik::NUMPAD8),
-                    zoom_out: u8::from(k(Dik::MINUS)) + u8::from(k(Dik::SUBTRACT)),
-                    zoom_in: u8::from(k(Dik::EQUALS)) + u8::from(k(Dik::ADD)),
-                };
                 run.camera.gameplay_keys(&keys, delta);
             }
             // Mouse look and head look: their keys under the same gameplay key rule; the
@@ -3688,7 +3843,7 @@ impl WorldGame {
             self.start_tick_held.clear();
             self.live.st.borrow_mut().sys.thing.updates_done = true;
         }
-        if !items_done {
+        if !items_done && ctx.gate.is_none() {
             self.handle.update_items();
         }
         let advanced = self.advancement_shows();

@@ -1,0 +1,46 @@
+// Carrying things in the inventory, in all five shapes.
+mine
+shapes
+skip scene
+key I
+until panel Inventory 1000
+wait 300
+expect bag Arrow 16
+expect not text "save failed"
+shot open
+
+// The pointer names what lies under it.
+move Item(Arrow)
+wait 600
+expect hit Item(Arrow)
+
+// The dagger takes the place of the sword and the other way round.
+expect worn Sword
+drag Item(Dagger) -> Slot(Main)
+wait 300
+expect worn Dagger
+shot dagger
+drag Item(Sword) -> Slot(Main)
+wait 300
+expect worn Sword
+expect not worn Dagger
+wait 300
+
+// Dropped beside every box a thing stays where it was.
+drag Item(Arrow) -> at 5,300
+expect bag Arrow 16
+expect panel Inventory
+
+// A drag inside the bag only changes the order.
+drag Item(Arrow) -> Item(Torch)
+expect bag Arrow 16
+shot order
+
+// A picked up thing hangs on the pointer until the release.
+press Item(Torch)
+move Slot(Off)
+shot carried
+release
+expect bag Torch 1
+key ESC
+until panel World 1000

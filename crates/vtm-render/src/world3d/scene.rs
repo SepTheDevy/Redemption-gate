@@ -21,6 +21,7 @@ use thiserror::Error;
 
 use super::arena::{FrameArena, Polys, Uv0};
 use super::census::Class;
+use super::facing;
 use super::fog::{FogRecord, SceneFog, setup_records};
 use super::modes::{self as m, DeviceModes, Mode};
 use super::motion::PrevPolygons;
@@ -29,6 +30,7 @@ use crate::device::{
     self as dev, Argb, ClearFlags, DrawCall, FastDraw, FastPolys, FastVertex, Primitive,
     RenderDevice, RenderState, RtSurface, StageState, TextureId, VertexFormat, Viewport,
 };
+use crate::surface::Surface;
 
 /// Bytes of one device vertex: position (16), diffuse (4) and two texture coordinate sets (16).
 pub const DEVICE_VERTEX_BYTES: usize = 36;
@@ -81,6 +83,9 @@ pub struct SceneDraw {
     /// it (a reflective group at Ultra); `None`: from the class ([`SceneDraw::rt_surface`]). No effect without ray
     /// tracing.
     pub rt: Option<RtSurface>,
+    /// What the surface it shows is made of, kept for every pixel by the fast path; `None`: it is no surface of its
+    /// own (the sky, a shadow, a light picture, a particle).
+    pub surface: Option<Surface>,
     /// The ray-tracing step from which the device's tracing replaces this draw (`raytracing` §7: 1 a
     /// silhouette shadow's fans, 2 a light splat's fan): the scene pass does not issue it while the device draws with
     /// that step or a higher one on the fast path. 0: never replaced.
@@ -107,6 +112,7 @@ impl SceneDraw {
             clip: None,
             object: None,
             rt: None,
+            surface: None,
             replaced_at: 0,
         }
     }
@@ -141,6 +147,12 @@ impl SceneDraw {
         self
     }
 
+    /// The same draw marked as showing a surface made of `surface`.
+    pub fn with_surface(mut self, surface: Surface) -> SceneDraw {
+        self.surface = Some(surface);
+        self
+    }
+
     /// What the draw shows for ray tracing's G-buffer: the level's world groups
     /// (class World), a thing's model passes (class Model, with its thing), or nothing (every other class: the sky,
     /// transparent groups, tints, shadows, particles, marks and splats).
@@ -152,6 +164,17 @@ impl SceneDraw {
             (Class::World, _) => RtSurface::World,
             (Class::Model, Some(id)) => RtSurface::Thing((id & 0x00ff_ffff) as u32),
             _ => RtSurface::None,
+        }
+    }
+
+    /// The surface that the pixels of the draw keep.
+    fn kept_surface(&self) -> Option<Surface> {
+        match self.mode {
+            // Light and tint lie on a surface that an earlier pass has left.
+            "lightmapadd" | "lightmap_mod" | "lightblob" | "full_addconstant" => None,
+            // The glow picture of a material is black wherever the surface does not shine.
+            "solidglow" => self.surface.map(|s| Surface { glows: true, ..s }),
+            _ => self.surface,
         }
     }
 }
@@ -289,6 +312,7 @@ pub struct SceneScratch {
     /// The world view's draws take the fast path where they can: off, every
     /// draw is drawn exactly as before.
     fast: bool,
+    pub sight: crate::device::TacticalSight,
     /// A fast draw's polygon numbers when they are not one range.
     selection: Vec<u32>,
     /// The level geometry converted for the device (once per location).
@@ -314,6 +338,7 @@ impl Default for SceneScratch {
                 ..VertexFormat::default()
             },
             fast: false,
+            sight: Default::default(),
             selection: Vec::new(),
             upload: Vec::new(),
             frame_verts: Vec::new(),
@@ -468,6 +493,7 @@ fn render_view<D: RenderDevice + ?Sized>(
         modes: resolved,
         format,
         fast,
+        sight,
         selection,
         upload,
         frame_verts,
@@ -548,12 +574,15 @@ fn render_view<D: RenderDevice + ?Sized>(
                 set_draw_state(device, view, draw, mode, &mut modes, &mut tfactor)?;
                 device.rt_surface(draw.rt_surface());
                 let fd = FastDraw {
+                    sight: *sight,
+                    offset: lv.offset,
                     world: lv.id,
                     polygons,
                     transform: lv.transform,
                     previous: lv.previous,
                     uv0: [uv0.scale, uv0.offset[0], uv0.offset[1]],
                     scissor: draw.clip.map(|c| scissor_of(&c)),
+                    surface: draw.kept_surface(),
                 };
                 if device.draw_fast(&fd) {
                     crate::perf::count(crate::perf::Counter::Polygons, draw.polygons.len() as u64);
@@ -579,7 +608,15 @@ fn render_view<D: RenderDevice + ?Sized>(
             );
             set_draw_state(device, view, draw, mode, &mut modes, &mut tfactor)?;
             device.rt_surface(draw.rt_surface());
+            let mut layer = *sight;
+            match draw.class {
+                Class::World | Class::Transparent | Class::Fan | Class::Shadow => {}
+                Class::Model | Class::ModelTint | Class::Particle => layer.focus[3] = 0.,
+                _ => layer = Default::default(),
+            }
             let fd = FastDraw {
+                sight: layer,
+                offset: [0.; 3],
                 world: 0,
                 polygons: FastPolys::Frame {
                     vertices: frame_verts,
@@ -590,6 +627,7 @@ fn render_view<D: RenderDevice + ?Sized>(
                 previous,
                 uv0: [1.0, 0.0, 0.0],
                 scissor,
+                surface: draw.kept_surface(),
             };
             if device.draw_fast(&fd) {
                 crate::perf::count(crate::perf::Counter::Polygons, draw.polygons.len() as u64);
@@ -686,6 +724,7 @@ struct FastView {
 
 /// The level geometry part of a [`FastView`].
 struct FastLevel {
+    offset: [f32; 3],
     id: u64,
     static_polys: usize,
     transform: [[f64; 4]; 4],
@@ -735,6 +774,7 @@ impl FastView {
                     }
                 };
                 Some(FastLevel {
+                    offset: std::array::from_fn(|i| (origin[i] - view.camera.pos[i]) as f32),
                     id,
                     static_polys: mark.polygon_count(),
                     transform: clip_matrix(&view.rect, &view.lens, &view.camera, size, origin),
@@ -1052,7 +1092,7 @@ fn project_whole<'a>(
         corners.extend(poly.iter().map(|v| ClipVertex {
             c: view.clip_coords(v.pos),
             argb: argb_channels(v.diffuse),
-            uv: v.uv.map(|s| s.map(f64::from)),
+            uv: [v.uv[0], facing::light_map(v.uv[1])].map(|s| s.map(f64::from)),
             prev: [0.0; 3],
         }));
         if corners.len() < 3
@@ -1198,7 +1238,7 @@ fn clip_and_fan(
         ClipVertex {
             c: view.clip_coords(v.pos),
             argb: argb_channels(v.diffuse),
-            uv: v.uv.map(|s| s.map(f64::from)),
+            uv: [v.uv[0], facing::light_map(v.uv[1])].map(|s| s.map(f64::from)),
             prev: match &motion {
                 Some((m, _)) => m
                     .screen
@@ -1559,4 +1599,35 @@ fn arg_source(name: &str) -> Option<dev::ArgSource> {
         "TFACTOR" => dev::ArgSource::TFactor,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface::SurfaceKind;
+
+    #[test]
+    fn light_leaves_the_surface_it_falls_on() {
+        let stone = Surface::new(SurfaceKind::Stone);
+        let kept = |mode| {
+            assert!(m::mode(mode).is_some(), "{mode}");
+            SceneDraw::new(Class::World, mode, [None, None], Polys::EMPTY)
+                .with_surface(stone)
+                .kept_surface()
+        };
+        for mode in ["rgb", "lightmap", "fullmodulate", "full_modplusdest"] {
+            assert_eq!(kept(mode), Some(stone), "{mode}");
+        }
+        for mode in [
+            "lightmapadd",
+            "lightmap_mod",
+            "lightblob",
+            "full_addconstant",
+        ] {
+            assert_eq!(kept(mode), None, "{mode}");
+        }
+        assert!(kept("solidglow").is_some_and(|s| s.glows && s.kind == stone.kind));
+        let sky = SceneDraw::new(Class::Sky, "solidglow", [None, None], Polys::EMPTY);
+        assert_eq!(sky.kept_surface(), None);
+    }
 }

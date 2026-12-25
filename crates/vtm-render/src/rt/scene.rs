@@ -38,8 +38,9 @@ pub(super) struct Light {
     pos: [f32; 3],
     intensity: f32,
     colour: [f32; 3],
-    pad: f32,
+    mask: u32,
 }
+const _: () = assert!(size_of::<Light>() == 32);
 
 fn columns(m: [[f64; 4]; 4]) -> [[f32; 4]; 4] {
     std::array::from_fn(|c| std::array::from_fn(|r| m[r][c] as f32))
@@ -141,12 +142,13 @@ impl RtGpu {
                 height: 1.5 * s.height as f32,
             };
         }
+        let carrier = frame.light_carrier();
         for (out, l) in lights.iter_mut().zip(frame.lights.iter().take(nl)) {
             *out = Light {
                 pos: rel(l.pos),
                 intensity: l.intensity as f32,
                 colour: l.colour.map(|x| x as f32),
-                pad: 0.,
+                mask: light_mask(l, carrier),
             };
         }
         let params = Params {
@@ -166,7 +168,9 @@ impl RtGpu {
                 AO_LENGTH,
                 AO_STRENGTH,
                 SHADOW_CONE.tan(),
-                MIRROR_STRENGTH as f32,
+                // Mirror strength is a pipeline blend constant. The fourth
+                // lane is available for routing AO to the world resolve.
+                f32::from(frame.defer_occlusion),
             ],
             flags: [
                 debug.map_or(0, RtDebug::code),

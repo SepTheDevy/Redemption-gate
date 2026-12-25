@@ -69,6 +69,8 @@ pub struct StyleCurves {
     torch: [f32; 3],
     pulse: [Pulse; 3],
     fluorescent: [Fluorescent; 3],
+    /// What to show of the fluorescent styles instead of on and off.
+    softened: Option<[f32; 3]>,
 }
 
 impl Default for StyleCurves {
@@ -85,6 +87,7 @@ impl Default for StyleCurves {
                 clock: 0.0,
                 change: first,
             }),
+            softened: None,
         }
     }
 }
@@ -173,13 +176,22 @@ impl StyleCurves {
         self.fluorescent[style - 7] = Fluorescent { on, clock, change };
     }
 
+    /// These curves with their failing lamps as `by` shows them.
+    pub fn softened(mut self, by: &super::gentle::Gentle) -> Self {
+        self.softened = Some(by.shown());
+        self
+    }
+
     /// The current value V of a style (`None` beyond the style numbers).
     pub fn value(&self, style: usize) -> Option<f32> {
         Some(match style {
             0 | 16..=23 => 1.0,
             1..=3 => self.torch[style - 1],
             4..=6 => self.pulse[style - 4].value,
-            7..=9 => f32::from(u8::from(self.fluorescent[style - 7].on)),
+            7..=9 => match self.softened {
+                Some(shown) => shown[style - 7],
+                None => f32::from(u8::from(self.fluorescent[style - 7].on)),
+            },
             10..=15 | 24..=31 => 0.0,
             _ => return None,
         })

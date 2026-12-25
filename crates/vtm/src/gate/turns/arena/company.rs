@@ -1,0 +1,116 @@
+//! Who stands in the party and what they carry when they reach a fight.
+//!
+//! The story is played on paper from the first night on. Every recruit,
+//! reward, lesson and piece of kit comes from the game's own functions, so a
+//! party is exactly as strong as its journey allows.
+use super::*;
+use party::Person::{self, *};
+
+mod growth;
+mod kit;
+mod route;
+#[cfg(test)]
+mod tests;
+
+/// Christof, Wilhem and Serena at their haven, as the save check wants them.
+pub(in crate::gate) fn at_home() -> Campaign {
+    route::play(|c, _| c.party.has(Serena) && c.journey.room == prague::Room::Place(17))
+        .unwrap_or_default()
+}
+
+/// The party of an ordinary player at the door of this fight. Its room is
+/// untouched: nobody there is beaten and nothing has been earned yet.
+pub(super) fn campaign(e: &Encounter) -> Campaign {
+    // Some groups never stand together in the story. Take whoever is first.
+    let mut c = route::walk(e, |open| e.foes.iter().all(|k| open.contains(k)))
+        .or_else(|| route::walk(e, |open| e.foes.iter().any(|k| open.contains(k))))
+        .unwrap_or_else(|| panic!("{} is not on the way", e.id));
+    arrive(&mut c);
+    c
+}
+
+/// The campaign at the first beat of the story that a test asks for.
+pub(in crate::gate) fn story(suits: impl Fn(&Campaign) -> bool) -> Campaign {
+    route::play(|c, _| suits(c)).expect("a beat of the story")
+}
+/// The whole story. `visit` may have a hand in it before every beat.
+pub(in crate::gate) fn retell(mut visit: impl FnMut(&mut Campaign)) {
+    route::play(|c, _| {
+        visit(c);
+        false
+    });
+}
+
+/// Party slot of each member. The lead is always Christof.
+fn members(c: &Campaign) -> Vec<Person> {
+    let others = c.party.others.iter().map(|m| m.person);
+    std::iter::once(c.party.lead).chain(others).collect()
+}
+
+/// Do something with one member's own sheet, bag and blood.
+fn with<T>(c: &mut Campaign, who: Person, f: impl FnOnce(&mut Campaign) -> T) -> T {
+    let i = c
+        .party
+        .index(who)
+        .unwrap_or_else(|| panic!("{who:?} is away"));
+    c.swap_sheet(i);
+    let out = f(c);
+    c.swap_sheet(i);
+    out
+}
+
+/// How the party looks when the group sees it. The saved standard runs start
+/// their legs with one or two open wounds and a third to half of their blood,
+/// but with four to twenty flasks. Here the flasks are few and the blood is
+/// three quarters full.
+fn arrive(c: &mut Campaign) {
+    // The game itself sets the first night, and the morning heals all of it.
+    if c.journey.room == prague::Room::Night
+        || c.journey.room == prague::Room::Mines && c.floor == 1
+    {
+        return;
+    }
+    let (wounds, blood) = match c.journey.room {
+        // From the Teutons' cells the only way is up and out.
+        prague::Room::Place(49..=52) => (2, 3),
+        // Christof wakes with half his blood gone and nobody at his side.
+        prague::Room::Place(75..=77) => (1, 2),
+        _ => (1, 3),
+    };
+    for who in members(c) {
+        with(c, who, |c| {
+            c.wounds = wounds;
+            c.bashing = 0;
+            c.willpower = c.willpower.min(5);
+            c.bag.sheathed = false;
+            if let Some(v) = &mut c.journey.vitae {
+                v.pool = v.limits().0 * blood / 4;
+                v.spent = 0;
+                v.aggravated = 0;
+            }
+        });
+    }
+}
+
+/// Old finds and plain weapons for each member in party order. Nobody has to be
+/// there for the last sets.
+pub(super) fn gear(c: &mut Campaign, sets: &[Vec<Item>]) {
+    for (who, items) in members(c).into_iter().zip(sets) {
+        kit::gear(c, who, items);
+    }
+}
+
+/// The same party deep into a long stretch without a haven. Aggravated wounds
+/// do not close on the road. Nothing else changes, so a fight that goes worse
+/// goes worse for the wounds.
+pub(super) fn wear(c: &mut Campaign) {
+    for who in members(c) {
+        with(c, who, |c| {
+            c.wounds = 3;
+            c.bashing = 0;
+            if let Some(v) = &mut c.journey.vitae {
+                v.aggravated = 2;
+            }
+        });
+    }
+}

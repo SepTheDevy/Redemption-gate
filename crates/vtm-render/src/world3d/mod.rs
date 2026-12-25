@@ -10,7 +10,9 @@
 pub mod arena;
 pub mod census;
 pub mod effects;
+pub mod facing;
 pub mod fog;
+pub mod gentle;
 pub mod lightmap;
 pub mod lod;
 pub mod modes;

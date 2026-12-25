@@ -49,6 +49,7 @@ use render::r2d::image::texel_format;
 use render::world3d::arena::{ArenaMark, FrameArena, Polys};
 use render::world3d::census::Class;
 use render::world3d::fog::SceneFog;
+use render::world3d::gentle::Gentle;
 use render::world3d::lightmap;
 use render::world3d::projection::{CameraFrame, CameraRect, Lens, View, ui_scale};
 use render::world3d::scene::{
@@ -146,13 +147,19 @@ fn count_world_draw<'a>(
     }
 }
 
+pub(crate) mod atmosphere;
 pub mod explights;
+// The lights it finds are only surveyed so far. Nothing in the game is lit by them yet.
+#[cfg_attr(not(test), allow(dead_code, unused_imports))]
+pub(crate) mod glow;
+pub mod ground;
 pub mod holds;
 pub mod loads;
 pub mod location;
 pub mod materials;
 pub mod queued;
 pub(crate) mod reuse;
+mod surfaces;
 
 use reuse::{
     BuildScratch, GroupPool, MatName, ModelGroup, ModelScratch, PassScratch, Receiver, Receivers,
@@ -160,10 +167,10 @@ use reuse::{
 };
 
 /// The near distance of the world view.
-pub const NEAR: f32 = 10.0;
+pub const NEAR: f32 = vtm_game::camera::NEAR;
 /// Group flag: a sky window, never drawn as a world draw; the sky shows through it.
 const GROUP_SKY_WINDOW: u32 = 0x200;
-/// Group flag: reflective, drawn by the mirror pass.
+/// Group flag: mirrors the room, which ray tracing at Ultra shows.
 const GROUP_REFLECTIVE: u32 = 0x8000;
 /// Sector flag: things in the sector are lit by the level light.
 const SECTOR_LEVEL_LIGHT: u32 = 0x10000;
@@ -217,6 +224,8 @@ thread_local! {
     /// The curves of the animated light styles: process-wide, not reset by a location change, a new
     /// game or a load, and not saved. The engine runs its game and render passes on one thread.
     static CURVES: RefCell<StyleCurves> = RefCell::new(StyleCurves::default());
+    /// What eyes that do not bear flashes see of the failing lamps among them.
+    static GENTLE: RefCell<Gentle> = RefCell::new(Gentle::default());
 }
 
 /// Advances the light-style curves by one world frame: once per frame in which the world view is drawn, at
@@ -224,11 +233,22 @@ thread_local! {
 /// generator (3 draws per frame plus one per fluorescent switch).
 pub fn advance_styles(game_step_ms: u32, rand: &mut dyn CDraws) {
     CURVES.with(|c| c.borrow_mut().advance(game_step_ms, rand));
+    CURVES.with(|c| GENTLE.with(|g| g.borrow_mut().advance(game_step_ms, &c.borrow())));
 }
 
 /// The current state of the light-style curves.
 pub fn style_curves() -> StyleCurves {
     CURVES.with(|c| c.borrow().clone())
+}
+
+/// The curves as the picture shows them, with softer lamps if the player wants that.
+fn shown_curves(gentle: bool) -> StyleCurves {
+    let curves = style_curves();
+    if gentle {
+        GENTLE.with(|g| curves.softened(&g.borrow()))
+    } else {
+        curves
+    }
 }
 
 impl LightStyles {
@@ -318,6 +338,8 @@ pub struct DynamicLight {
     pub sector: Option<usize>,
     /// The thing that owns the light (world order).
     pub thing: usize,
+    /// A travelling fill light must see past its own carrier.
+    pub carried: bool,
     /// The polygons the light splats by (sector, surface index), with the query's s and
     /// foot point; `None`: the polygons of a group are tested one by one (frames built without a level).
     pub hits: Option<Rc<HashMap<(usize, usize), SphereHit>>>,
@@ -332,6 +354,9 @@ pub type SphereHit = render::world3d::sphere::Hit;
 pub struct ScriptLight {
     /// Drawn at the world origin in this frame.
     pub at_origin: bool,
+    /// Vertical clearance for an actor's travelling light when the renderer
+    /// tests actual geometry between receivers and the source.
+    pub traced_elevation: f64,
     pub colour: [f32; 3],
     pub intensity: f32,
     pub radius: f32,
@@ -343,6 +368,8 @@ pub struct ScriptLight {
 /// filled before each frame's scene is built): a script light, and render flags set or cleared by script.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ScriptThing {
+    /// Optional fill light on tactical actors in unlit rooms, in vertex colour units.
+    pub fill_light: u8,
     pub light: Option<ScriptLight>,
     /// The render-flag word once written by `SetRenderFlags` / `ClearRenderFlags`; it
     /// replaces the template's value (modifier id 8), whose bits it includes. `None`:
@@ -396,6 +423,7 @@ pub fn scene_hook(state: &crate::live::thing::ThingState, run: &mut Running) {
             .filter(|l| !l.template)
             .map(|l| ScriptLight {
                 at_origin: e.light_at_origin,
+                traced_elevation: 0.0,
                 colour: l.colour,
                 // The base intensity: the drawing applies the frame's style factor to it (`world` §9.3,
                 // §14.1 rev 13: the current intensity of a visible light is base × factor of this frame's drawing).
@@ -443,6 +471,7 @@ pub fn scene_hook(state: &crate::live::thing::ThingState, run: &mut Running) {
             out.insert(
                 ti,
                 ScriptThing {
+                    fill_light: 0,
                     light,
                     render_flags: e.render_flags,
                     shell,
@@ -474,6 +503,8 @@ pub struct ThingLook {
     /// The model's intensity factor of the viewer test: a factor of the passes'
     /// alpha only; the sorted test and the shadows read the thing's own `alpha`.
     pub factor: f32,
+    /// Whether the thing is a person or a beast. The build of a frame sets it.
+    pub figure: bool,
 }
 
 impl ThingLook {
@@ -550,6 +581,7 @@ impl Default for ThingLook {
             tint: None,
             sorted: false,
             factor: 1.0,
+            figure: false,
         }
     }
 }
@@ -561,11 +593,42 @@ struct SkyAnim {
     player: Player,
 }
 
+/// A fallen actor keeps its original identity for scripts and Mortis. Its
+/// former collision shape is restored only if it is called back to life.
+pub(crate) struct Remains {
+    pub shape: vtm_game::sim::walk::stub::ShapeKind,
+    pub headless: bool,
+    pub pool: Option<usize>,
+}
+
 /// Scene state kept across the frames of a location: the times the scene animations run on, the light-style switches,
 /// the script state of things (a hook for the script layers), the looks of things, the sky animation and the particle
 /// emitters.
 #[derive(Default)]
 pub struct SceneState {
+    /// Zero outside active tactical gameplay.
+    pub scouting_range: f32,
+    /// Door slabs which are still closed, in world coordinates.
+    pub shutters: Vec<([f32; 3], [f32; 3])>,
+    /// Cached observer and door-dependent radial visibility.
+    pub horizon: Option<([f32; 3], [f32; 256])>,
+    /// How calm the place is: one under the open sky where no enemy is left. The far places lose only their colour
+    /// then. `None` until the first frame of a level, which shows it at once.
+    pub(crate) calm: Option<f32>,
+    /// Cached geometry for regular play, including scenes outside Prague.
+    pub(crate) environment: Option<atmosphere::Environment>,
+    /// Actors in these scenes share light from the surfaces and point sources.
+    pub(crate) shared_light: bool,
+    /// Relative strength of secondary reflection from local fixtures.
+    pub(crate) reflected_light: f32,
+    /// Lamps that fail do so softly, and not more than three times a second.
+    pub(crate) gentle_flashes: bool,
+    /// Only armed by a Silver Mines attack. A new scene always starts clear.
+    pub(crate) sweep: crate::gate::blade::Sweep,
+    pub(crate) casting: crate::gate::spells::Stage,
+    /// Convent support actor. Only the Silver Mines opening sets this.
+    pub(crate) torch_bearer: Option<usize>,
+    pub(crate) torch_hit: Option<(u64, [f64; 3])>,
     /// Game time and real time since the location start, in milliseconds.
     pub game_ms: u64,
     /// The game clock of the current frame: the time T of the particle emitters.
@@ -637,6 +700,10 @@ pub struct SceneState {
     /// The wielded weapon model name of each (weapon template, skeleton number).
     /// By weapon template: each skeleton number met with its model name.
     pub wield_models: HashMap<String, Vec<(i32, Option<MatName>)>>,
+    /// The attack may draw a secondary weapon or use empty hands. A different
+    /// action or the end of the clip automatically restores the equipped item.
+    pub action_gear: HashMap<usize, (Vec<u8>, Option<&'static str>)>,
+    pub(crate) remains: HashMap<usize, Remains>,
     /// The inline meshes of scene things as models, by thing index; `None` for none or a region volume.
     pub meshes: HashMap<usize, Option<Rc<Nod>>>,
     /// The material animation requests of scripts not yet applied by the renderer, in
@@ -817,9 +884,69 @@ fn screen_rect(r: &CameraRect) -> ScreenRect {
     }
 }
 
+fn portal_blocked(
+    origin: [f32; 3],
+    corners: &[[f32; 3]; 4],
+    doors: &[([f32; 3], [f32; 3])],
+) -> bool {
+    if doors.is_empty() {
+        return false;
+    }
+    let center: [f32; 3] =
+        std::array::from_fn(|i| corners.iter().map(|p| p[i]).sum::<f32>() * 0.25);
+    let dir = vtm_game::camera::pose::sub(center, origin);
+    let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
+    doors.iter().any(|&(lo, hi)| {
+        vtm_game::sim::collide::query::ray_box(
+            [0.; 3],
+            &axes,
+            f64v(lo),
+            f64v(hi),
+            f64v(origin),
+            f64v(dir),
+            1.,
+        )
+        .is_some()
+    })
+}
+
+pub(crate) fn tactical_sight(run: &Running) -> render::device::TacticalSight {
+    if run.camera.mode() != vtm_game::camera::CameraMode::Follow {
+        return Default::default();
+    }
+    let Some(index) = run.camera.follow().target.map(|id| id.0 as usize) else {
+        return Default::default();
+    };
+    let Some(t) = run.world.things.get(index) else {
+        return Default::default();
+    };
+    let eye = run.camera.eye();
+    let relative = |p: [f32; 3], w: f32| [p[0] - eye[0], p[1] - eye[1], p[2] - eye[2], w];
+    let mut actor = t.position;
+    actor[2] += 52.;
+    // Without a range or a tactical view (menus, the lighting panel) nothing is hidden and nothing cut open.
+    // The finished picture still has to know where the hero stands, to darken what is in the way.
+    let range = run.scene.scouting_range;
+    let Some(focus) = run.camera.tactical_focus().filter(|_| range > 0.) else {
+        return render::device::TacticalSight {
+            actor: relative(actor, 0.),
+            ..Default::default()
+        };
+    };
+    let span = vtm_game::camera::pose::length(vtm_game::camera::pose::sub(focus, eye));
+    render::device::TacticalSight {
+        focus: relative(focus, (span * 0.46).clamp(122., 440.)),
+        actor: relative(actor, range),
+    }
+}
+
 /// The scene of one frame.
 #[derive(Clone, Debug)]
 pub struct SceneFrame {
+    pub sight: render::device::TacticalSight,
+    pub horizon: [f32; 256],
+    /// See [`SceneState::calm`].
+    pub calm: f32,
     pub camera: CameraFrame,
     /// The world view the frame is built for.
     pub view: View,
@@ -847,6 +974,8 @@ pub struct SceneFrame {
     pub walks: Vec<ViewWalk>,
     /// The dynamic lights of things in visible sectors whose current intensity makes splats.
     pub dynamic_lights: Vec<DynamicLight>,
+    /// Lights and veils of the magic in the scene.
+    pub magic: atmosphere::magic::Magic,
     pub draws: Vec<GroupDraw>,
     /// The head view: the heads' groups, drawn in the portrait panel while the HUD is open.
     pub heads: Vec<GroupDraw>,
@@ -890,6 +1019,7 @@ pub struct SceneFrame {
     /// The traced shadows of the frame (engine extension, `raytracing` §8.4): the silhouette shadows
     /// §13.1 chooses, given to the device instead of drawn, while ray tracing traces shadows; empty otherwise.
     pub rt_shadows: Vec<render::device::RtShadow>,
+    pub atmosphere: Option<render::atmosphere::Frame>,
 }
 
 /// `detailFlags` value 1: "vertex" lighting.
@@ -1337,7 +1467,20 @@ fn render_flags(run: &Running, ti: usize) -> i32 {
 }
 
 /// Render flag DONTRENDER: the model is not drawn.
-const RENDER_DONTRENDER: i32 = 2;
+pub(crate) const RENDER_DONTRENDER: i32 = 2;
+
+pub(crate) fn model_suppressed(run: &Running, ti: usize) -> bool {
+    render_flags(run, ti) & RENDER_DONTRENDER != 0
+}
+
+/// The turn-based wake replaces the original script's ClearRenderFlags(2).
+/// Preserve every other flag and leave the installed template untouched.
+pub(crate) fn show_emerged(run: &mut Running, ti: usize) {
+    if model_suppressed(run, ti) {
+        let flags = render_flags(run, ti) & !RENDER_DONTRENDER;
+        run.scene.script_things.entry(ti).or_default().render_flags = Some(flags);
+    }
+}
 
 /// No random draws are made for the sky clip (it starts without the `VARIABLE` option).
 struct NoRand;
@@ -1352,7 +1495,7 @@ impl RandomSource for NoRand {
 /// position, and the point and (unnormalised) normal it is lit with: the rest position and normal
 /// under its own bone's transform, whatever its weight (the blend towards the parent moves the vertex but does not
 /// change its lighting).
-fn place_vertex(
+pub(crate) fn place_vertex(
     model: &Nod,
     skins: Option<&[Affine]>,
     object: &Affine,
@@ -1420,6 +1563,26 @@ fn box_outside(
 }
 
 /// The meshes a shown hands-variant part hides on its model.
+// The stock head parts are separate material groups. Body and shadow
+// must use the same mask or the head will still be visible on the floor.
+pub(crate) fn head_mesh(name: &[u8]) -> bool {
+    let n = name.to_ascii_lowercase();
+    let n = String::from_utf8_lossy(&n);
+    [
+        "headshape",
+        "head2shape",
+        "skullshape",
+        "teeth",
+        "mouth",
+        "hairshape",
+        "hatshape",
+        "sunglasses",
+        "eyeshape",
+    ]
+    .iter()
+    .any(|w| n.contains(w))
+}
+
 const FIST_MESHES: [&[u8]; 2] = [b"fist_lshape", b"fist_rshape"];
 
 /// A vertex colour of a model drawing: vertex index, lit point and unit normal.
@@ -1542,7 +1705,7 @@ fn model_groups_into(
             WorldVertex {
                 pos: p,
                 diffuse: colour(base + i, lp, n),
-                uv: [v.uv, [0.0, 0.0]],
+                uv: [v.uv, render::world3d::facing::pack(n)],
             }
         }));
         let mark = arena.mark();
@@ -1804,6 +1967,7 @@ const GROUP_NO_BACKFACE: u32 = 0x800_0000;
 /// The flag word of a `Particle` group made by a particle emitter (`world` rev 19 §13.4: drawn in its
 /// material's alternate mode); the queued effects' particle-class groups have flags 0.
 const PARTICLE_EMITTER_DRAW: u32 = 1;
+const BLADE_DRAW: u32 = 2;
 
 /// The head view of the status bar: the camera at (0, 17, 1.35) looking along −y (orientation (0, 0, 180)).
 fn head_camera() -> CameraFrame {
@@ -1924,6 +2088,50 @@ fn head_draws(
     }
 }
 
+/// Render one of the installation's status-bar heads using the same
+/// camera, model pose, two lights and lens as character advancement.
+/// Gate companions aren't registered in the legacy party array.
+pub(crate) fn party_head(
+    model: &Nod,
+    pose: Option<&[vtm_game::anim::pose::BonePose]>,
+    real_ms: u64,
+) -> MenuView {
+    let object = Affine::IDENTITY;
+    let lights = head_lights();
+    let skins = pose.map(|p| skin_transforms(model, &bone_world(model, p), &object));
+    let colour = |_: usize, p: [f64; 3], n: [f64; 3]| {
+        colour_word(light_vertex(&lights, p, n, [0.; 3]), 255.)
+    };
+    let mut arena = FrameArena::new();
+    let mut groups = Vec::new();
+    model_groups_into(
+        model,
+        skins.as_deref(),
+        &object,
+        &colour,
+        &[],
+        1.,
+        &mut arena,
+        &mut ModelScratch::default(),
+        &mut groups,
+    );
+    let groups = groups
+        .into_iter()
+        .map(|(material, polygons)| GroupDraw::new(Class::PanelModel, material, polygons))
+        .collect();
+    let arena_built = arena.mark();
+    MenuView {
+        clear: render::device::Argb::new(255, 24, 27, 34),
+        groups,
+        arena,
+        arena_built,
+        camera: head_camera(),
+        lens: ADVANCEMENT_LENS,
+        rect: CHARACTER_VIEW_RECT,
+        real_ms,
+    }
+}
+
 /// The character view of the multiplayer character screens: the loaded character's
 /// model, posed, under its own camera and lights, drawn in the rectangle x 46 … 301, y 43 … 280 of the virtual
 /// screen over the character screen's art and under the layouts drawn after it (O `mp_screens_640x480`: a message
@@ -1931,6 +2139,7 @@ fn head_draws(
 /// views. Built by the menus each frame the view is shown
 /// ([`character_view`]), drawn by [`World3d::render_menu_view`].
 pub struct MenuView {
+    pub clear: render::device::Argb,
     /// The model's groups (class `PanelModel`), their polygons in [`MenuView::arena`].
     pub groups: Vec<GroupDraw>,
     pub arena: FrameArena,
@@ -2026,22 +2235,51 @@ pub fn character_view(
     turn: &[[f32; 3]; 3],
     real_ms: u64,
 ) -> MenuView {
+    equipped_view(model, pose, turn, real_ms, None, &[], false)
+}
+
+/// Draw the same armour, shield and weapon variants as a world actor on its
+/// existing skeleton. The stock character menu uses just the base meshes.
+pub(crate) fn equipped_view(
+    model: &Nod,
+    pose: Option<&[vtm_game::anim::pose::BonePose]>,
+    turn: &[[f32; 3]; 3],
+    real_ms: u64,
+    variant: Option<&Nod>,
+    parts: &[Rc<Nod>],
+    inspect: bool,
+) -> MenuView {
     let object = Affine {
         r: turn.map(|row| row.map(f64::from)),
         t: [0.0; 3],
     };
-    let lights = character_view_lights();
-    let colour = |_: usize, p: [f64; 3], n: [f64; 3]| {
-        colour_word(light_vertex(&lights, p, n, [0.0; 3]), 255.0)
+    let mut lights = character_view_lights();
+    // Keep the key and fill outside even a crouched war ghoul's head.
+    // Only the Mines inspection view needs this longer lighting rig.
+    let ambient = if inspect {
+        lights[0].pos = [-115., 215., 224.];
+        lights[0].intensity = 350.;
+        lights[1].pos = [126., 163., 50.];
+        lights[1].intensity = 175.;
+        [62., 64., 73.]
+    } else {
+        [0.; 3]
     };
-    let skins = pose.map(|pose| {
-        let world_b = bone_world(model, pose);
-        skin_transforms(model, &world_b, &object)
-    });
+    let colour = |_: usize, p: [f64; 3], n: [f64; 3]| {
+        colour_word(light_vertex(&lights, p, n, ambient), 255.0)
+    };
+    let bones = pose.map(|p| bone_world(model, p));
+    let (body, skins) = match (&bones, variant) {
+        (Some(bones), Some(v)) if v.bones.len() <= bones.len() => {
+            (v, part_skin_transforms(v, bones, &object))
+        }
+        (Some(bones), _) => (model, Some(skin_transforms(model, bones, &object))),
+        _ => (model, None),
+    };
     let mut arena = FrameArena::new();
     let mut groups = Vec::new();
     model_groups_into(
-        model,
+        body,
         skins.as_deref(),
         &object,
         &colour,
@@ -2051,12 +2289,30 @@ pub fn character_view(
         &mut ModelScratch::default(),
         &mut groups,
     );
+    if let Some(bones) = bones.as_deref() {
+        for part in parts {
+            if let Some(sk) = part_skin_transforms(part, bones, &object) {
+                model_groups_into(
+                    part,
+                    Some(&sk),
+                    &object,
+                    &colour,
+                    &[],
+                    1.,
+                    &mut arena,
+                    &mut ModelScratch::default(),
+                    &mut groups,
+                );
+            }
+        }
+    }
     let groups = groups
         .into_iter()
         .map(|(material, polygons)| GroupDraw::new(Class::PanelModel, material, polygons))
         .collect();
     let arena_built = arena.mark();
     MenuView {
+        clear: PANEL_CLEAR,
         groups,
         arena,
         arena_built,
@@ -2490,7 +2746,7 @@ fn inline_mesh(
 
 /// An inline mesh as a model of one bone at the origin: its materials, vertices (bone 0, weight 1),
 /// faces and groups.
-fn mesh_model(m: &vtm_formats::world::nsd::Mesh) -> Nod {
+pub(crate) fn mesh_model(m: &vtm_formats::world::nsd::Mesh) -> Nod {
     Nod {
         version: 0,
         materials: m.textures.clone(),
@@ -2531,6 +2787,19 @@ fn mesh_model(m: &vtm_formats::world::nsd::Mesh) -> Nod {
             })
             .collect(),
     }
+}
+
+pub(crate) fn action_weapon(run: &crate::game::Running, ti: usize) -> Option<Option<&'static str>> {
+    if let Some((clip, weapon)) = run.scene.action_gear.get(&ti)
+        && let Some(l) = run.anims[ti]
+            .as_ref()
+            .and_then(|a| a.player.layer(LayerId::Action))
+        && !l.finished
+        && l.clip.name == *clip
+    {
+        return Some(*weapon);
+    }
+    None
 }
 
 /// The wielded weapon model of thing `ti` wielding weapon template `weapon`: the weapon's id-51
@@ -2611,7 +2880,7 @@ pub struct Effects {
     /// the world camera draws is at full detail (d = 1, clamped, the reference depth kept).
     pub full_detail: bool,
     /// The ray-tracing step the frame is drawn with (engine extension, `raytracing` §7): from Shadows on
-    /// the silhouette shadows are traced instead of projected, at Ultra the reflective groups are drawn.
+    /// the silhouette shadows are traced instead of projected, at Ultra the reflective groups mirror the room.
     /// Off (the exact path, test mode) as before.
     pub ray_tracing: render::device::RayTracing,
 }
@@ -2796,7 +3065,8 @@ fn build_world_frame(
     // Performance phase 2b: the level's world groups and sky windows are built once per location into the front of
     // the arena ([`location`]); a frame of the same location keeps them.
     if !location_world.holds(location, &run.world.level) {
-        location_world.build(&run.world.level, location, &mut arena);
+        let open = atmosphere::Place::at(&run.world).open_air();
+        location_world.build(&run.world.level, location, open, &mut arena);
     }
     let cam_basis = run.camera.basis();
     let eye = run.camera.eye();
@@ -2842,6 +3112,14 @@ fn build_world_frame(
         .sector()
         .filter(|&s| s < run.world.sectors.len())
         .or_else(|| containing_sector(&run.world.sectors, eye, hint));
+    let sight = tactical_sight(run);
+    let scout = (sight.actor[3] > 0.).then(|| {
+        let at: [f32; 3] = std::array::from_fn(|k| eye[k] + sight.actor[k]);
+        (
+            at,
+            containing_sector(&run.world.sectors, at, hint).or(start),
+        )
+    });
     let portals = &mut sc.portals;
     portals.truncate(run.world.sectors.len());
     portals.resize_with(run.world.sectors.len(), Vec::new);
@@ -2851,7 +3129,8 @@ fn build_world_frame(
             target: l.target,
             corners: l.corners,
             normal: l.normal,
-            enabled: l.enabled,
+            enabled: l.enabled
+                && !scout.is_some_and(|(o, _)| portal_blocked(o, &l.corners, &run.scene.shutters)),
         }));
     }
     // §5.1 (rev 7): one walk, for the view the frame is drawn in (the status bar's when it is open, §3.1).
@@ -2868,9 +3147,19 @@ fn build_world_frame(
         });
     }
     walks[0].view = rect;
-    match start {
-        Some(cs) => sector_walk_in(portals, cs, &cam, &mut sc.walk, &mut walks[0].list),
-        None => walks[0].list.clear(),
+    if let Some((at, Some(cs))) = scout {
+        render::world3d::sectors::tactical_walk_in(
+            portals,
+            cs,
+            f64v(at),
+            rect,
+            &mut sc.walk,
+            &mut walks[0].list,
+        );
+    } else if let Some(cs) = start {
+        sector_walk_in(portals, cs, &cam, &mut sc.walk, &mut walks[0].list);
+    } else {
+        walks[0].list.clear();
     }
     let mut visible = std::mem::take(&mut sc.visible);
     visible.clear();
@@ -2886,7 +3175,7 @@ fn build_world_frame(
         log::debug!(target: "vtm::draws", "styles f={} pos={}", run.frame_no, crate::game::c_draws());
         advance_styles(step, &mut SimRand(run.sim.rand.as_mut()));
     }
-    let curves = style_curves();
+    let curves = shown_curves(run.scene.gentle_flashes);
     let levels = run.scene.styles.levels_with(&curves);
     let values = run.scene.styles.values_with(&curves);
 
@@ -2912,6 +3201,11 @@ fn build_world_frame(
             .get(&ti)
             .and_then(|s| s.light.clone());
         let at_origin = script_light.as_ref().is_some_and(|l| l.at_origin);
+        let elevation = if effects.ray_tracing.lights() {
+            script_light.as_ref().map_or(0.0, |l| l.traced_elevation)
+        } else {
+            0.0
+        };
         let light = match script_light {
             Some(l) => Some(TemplateLight {
                 base: l.intensity,
@@ -2932,6 +3226,7 @@ fn build_world_frame(
         };
         let Some(l) = light else { continue };
         let mut pos = f64v(t.position);
+        pos[2] += elevation;
         if l.bone.is_some() || l.offset != [0.0; 3] {
             // The offset turned by the bone's current orientation (the thing's without a pose).
             let mut r = object_of(t);
@@ -2982,6 +3277,7 @@ fn build_world_frame(
             material: l.material,
             sector: t.sector,
             thing: ti,
+            carried: elevation > 0.0,
             hits: None,
         });
     }
@@ -3001,17 +3297,12 @@ fn build_world_frame(
         &mut draws,
         &mut sky_windows,
     );
-    // Ray tracing at Ultra: the reflective groups facing the eye, after the world
-    // groups.
-    if effects.ray_tracing.reflections() {
-        mirror_groups(
-            &run.world.level,
-            &visible,
-            f64v(eye),
-            &mut arena,
-            &mut sc.groups_pool,
-            &mut draws,
-        );
+    // Where nobody means harm the paving goes on below the houses and past the end of the level.
+    if run.scene.calm.unwrap_or(0.) >= 1. {
+        for piece in location_world.ground.iter().filter(|p| p.seen(&cull_view)) {
+            let material = piece.material.clone();
+            draws.push(sc.groups_pool.group(Class::World, material, piece.polygons));
+        }
     }
     let mut rt_shadows: Vec<render::device::RtShadow> = Vec::new();
 
@@ -3046,9 +3337,10 @@ fn build_world_frame(
     // Performance phase 2a: the silhouettes kept from the last build are this location's.
     sc.shadow.cache.begin(location, effects.gpu_silhouettes);
     let mut shadow_cast = false;
+    let mut torch_tip = None;
     for &ti in &in_view {
         // `world` rev 22 §8: a thing the viewer cannot see is not drawn (model, shadows, attachments).
-        if render_flags(run, ti) & RENDER_DONTRENDER != 0
+        if model_suppressed(run, ti)
             || head_look_viewer == Some(ti)
             || run.scene.unseen.contains(&ti)
             || run.scene.unvisited.contains(&ti)
@@ -3093,6 +3385,7 @@ fn build_world_frame(
         let pos = f64v(t.position);
         let radius = run.sim.things[ti].path_radius();
         let thing_type = t.thing_type;
+        look.figure = matches!(thing_type, 0 | 7);
         let (posed, first_bone) = match run.anims[ti].as_mut() {
             Some(a) => {
                 sc.pose.clear();
@@ -3129,7 +3422,8 @@ fn build_world_frame(
         } else {
             &[]
         };
-        let sub_model = match (&main_pose, run.world.things[ti].wielded.as_deref()) {
+        let weapon = action_weapon(run, ti).unwrap_or(run.world.things[ti].wielded.as_deref());
+        let sub_model = match (&main_pose, weapon) {
             (Some(_), Some(w)) if !script.hide_weapon => wield_model_of(
                 install,
                 &run.world.things[ti].modifiers,
@@ -3182,7 +3476,12 @@ fn build_world_frame(
         let world = &run.world;
         // §9.2 "Start value": a scene thing's baked vertex colours; such a thing is lit by the
         // dynamic lights alone (no sector lights, no level light).
-        let baked = &run.world.things[ti].colours;
+        let shared = run.scene.shared_light && matches!(thing_type, 0 | 7);
+        let baked: &[u32] = if shared {
+            &[]
+        } else {
+            &run.world.things[ti].colours
+        };
         thing_lights_into(
             &world.level,
             Some(sector),
@@ -3209,13 +3508,55 @@ fn build_world_frame(
         // §8.1 rev 17: the model's highlight level after this frame's model update; while it is not 0 the
         // ambient is h × max(A, 150) for the model and the sub-models drawn with it.
         let highlight = run.scene.highlight.get(ti).copied().unwrap_or_default();
-        let ambient = highlight.ambient(ambient);
+        let fill = run.scene.script_things.get(&ti).map_or(0, |s| s.fill_light);
+        let bounce = if shared {
+            atmosphere::probe::bounce(world, &run.lightmaps, sector, t.position)
+        } else {
+            None
+        };
+        let spill = if shared && run.scene.reflected_light > 0. {
+            atmosphere::probe::reflected(sec, t.position, run.scene.reflected_light)
+        } else {
+            [0.; 3]
+        };
+        let ambient = if let Some(irradiance) = bounce {
+            // The same indirect source as the ground, sampled under the actor.
+            // Keep the sector contribution small at the edge of a light pool.
+            std::array::from_fn(|k| {
+                let v = f64::from(irradiance[k]) * 0.79 + ambient[k] * 0.21;
+                let v = v + f64::from(spill[k]) * (1. - v / 72.).clamp(0., 1.).powi(2);
+                1.94 * v / (1. + 0.0078 * v)
+            })
+        } else if shared {
+            std::array::from_fn(|k| {
+                let v = ambient[k].clamp(0., 168.);
+                (v + f64::from(spill[k]) * (1. - v / 72.).clamp(0., 1.).powi(2)) * 1.24
+            })
+        } else {
+            ambient
+        };
+        let ambient = highlight.ambient(ambient).map(|v| v.max(f64::from(fill)));
         // §9.2 rev 19: the ambient this drawing (the sector drawing reaching the thing directly) sets on its model.
         run.scene.model_ambient.insert(ti, ambient);
         let alpha = 255.0 * f64::from(look.pass_alpha().min(1.0));
         let colour = |p: [f64; 3], n: [f64; 3]| {
             let c = light_vertex(lights, p, n, [0.0; 3]);
-            colour_word(std::array::from_fn(|k| c[k] + ambient[k]), alpha)
+            colour_word(
+                std::array::from_fn(|k| {
+                    // Secondary illumination remains in the vertex colour. Direct
+                    // light and visibility are evaluated at the surface in the GPU pass.
+                    if shared {
+                        // Compress the sector's indirect irradiance into the
+                        // colour buffer, preserving the local tint and normals.
+                        // A dark sector with no lights contributes zero.
+                        let sky = 0.87 + 0.19 * n[2].clamp(-1., 1.);
+                        sky * ambient[k] + 0.31 * c[k].min(205.)
+                    } else {
+                        c[k] + ambient[k]
+                    }
+                }),
+                alpha,
+            )
         };
         // The thing's own model: start + lights + ambient, the start being the vertex's baked colour when the thing
         // has them; without lights its baked colours are used unchanged.
@@ -3242,7 +3583,16 @@ fn build_world_frame(
         // `Hand_LShape` and the right fist `FIST_RShape`, the body's right fist again (equal in its bone's frame);
         // the goldens draw both (O: `devstream/conv_choice_640x480`, every conversation frame).
         let hands_part = run.hands.get(&ti).cloned();
-        let hidden: &[&[u8]] = if hands_part.is_some() {
+        let severed;
+        let hidden: &[&[u8]] = if run.scene.remains.get(&ti).is_some_and(|d| d.headless) {
+            severed = model
+                .mesh_names
+                .iter()
+                .filter(|n| head_mesh(n))
+                .map(|n| &n[..])
+                .collect::<Vec<_>>();
+            &severed
+        } else if hands_part.is_some() {
             &FIST_MESHES
         } else {
             &[]
@@ -3358,6 +3708,7 @@ fn build_world_frame(
                 utility_groups,
             );
         }
+        let mut weapon_groups = 0;
         if main_pose.is_some() {
             for (sub, hide) in sub_parts(&sub_model, &shield_model, arrow_hidden) {
                 if !part_skins(sub, &mut sc.part_world, &mut sc.part_skins) {
@@ -3375,6 +3726,12 @@ fn build_world_frame(
                     &mut sc.model,
                     sub_groups,
                 );
+                if sub_model
+                    .as_deref()
+                    .is_some_and(|weapon| std::ptr::eq(weapon, sub))
+                {
+                    weapon_groups = sub_groups.len();
+                }
             }
         }
         // The drawn model is scaled about its origin (`SetScale`) before its shadows are made: in place, so its lists
@@ -3383,6 +3740,38 @@ fn build_world_frame(
             scale_groups(groups, &object, s, &mut arena);
             scale_groups(sub_groups, &object, s, &mut arena);
             scale_groups(utility_groups, &object, s, &mut arena);
+        }
+        let now = run.scene.game_ms;
+        if run.scene.casting.follows(ti)
+            && let Some(set) = run.anims[ti].as_ref().and_then(|a| a.set.as_ref())
+        {
+            run.scene.casting.sample(ti, now, |part| {
+                let id = vtm_formats::nms::attach_id(part)?;
+                vtm_game::anim::pose::attachment_point(set, id, main_world, &boxed)
+                    .map(|p| p.map(|x| x as f32))
+            });
+        }
+        if run.scene.torch_bearer == Some(ti)
+            && weapon_groups > 0
+            && let Some(set) = run.anims[ti].as_ref().and_then(|a| a.set.as_ref())
+            && let Some(id) = vtm_formats::nms::attach_id(b"User0")
+        {
+            torch_tip = vtm_game::anim::pose::attachment_point(set, id, main_world, &object);
+        }
+        if weapon_groups > 0
+            && run.scene.sweep.sampling(ti, now)
+            && let Some(set) = run.anims[ti].as_ref().and_then(|a| a.set.as_ref())
+            && let Some(id) = vtm_formats::nms::attach_id(b"Weapon")
+            && let Some(grip) = vtm_game::anim::pose::trail_frame(set, id, main_world, &object)
+        {
+            run.scene.sweep.sample(
+                now,
+                grip.t,
+                sub_groups[..weapon_groups]
+                    .iter()
+                    .flat_map(|(_, polys)| arena.vertices(*polys))
+                    .map(|v| v.pos),
+            );
         }
         // §13.1: the thing's shadows, after its model, when it is drawn with the other things.
         let flags = render_flags(run, ti);
@@ -3585,6 +3974,7 @@ fn build_world_frame(
         // §8.1 rev 18: then the worn utility item as a thing of its own (its own look: no tint pass, no shell).
         for (material, polygons) in utility_groups.drain(..) {
             let mut d = GroupDraw::new(Class::Model, material, polygons);
+            d.look.figure = look.figure;
             d.thing = Some(ti);
             d.depth = depth;
             draws.push(d);
@@ -3655,6 +4045,20 @@ fn build_world_frame(
         &|m| first_image_height(install, m),
         particle_draws,
     );
+    run.scene.casting.draw(
+        run.scene.game_ms,
+        &run.world.things,
+        &run.scene.unseen,
+        particle_view,
+        particle_draws,
+    );
+    let magic = run.scene.casting.shine(
+        run.scene.game_ms,
+        &run.world.things,
+        &run.scene.unseen,
+        particle_view.pos,
+        &run.scene.sweep,
+    );
     for (i, material) in particle_draws.materials.iter().enumerate() {
         let mark = arena.mark();
         for poly in particle_draws.draws.draw(i) {
@@ -3671,6 +4075,26 @@ fn build_world_frame(
         );
         d.flags = PARTICLE_EMITTER_DRAW;
         draws.push(d);
+    }
+    let effects_start = arena.mark();
+    if let Some(tip) = torch_tip {
+        crate::gate::blade::torch(
+            run.scene.game_ms,
+            &mut arena,
+            camera.right,
+            camera.up,
+            tip,
+            run.scene.torch_hit,
+        );
+    }
+    run.scene
+        .sweep
+        .draw(run.scene.game_ms, &mut arena, camera.right, camera.up);
+    let ribbon = arena.since(effects_start);
+    if !ribbon.is_empty() {
+        let mut g = GroupDraw::new(Class::Particle, Some(Rc::from(SPLAT_MATERIAL)), ribbon);
+        g.flags = BLADE_DRAW;
+        draws.push(g);
     }
     // §13.5: the queued effects after the particles (walk-target marker, twinkles, halos).
     // `world` rev 22 §8: neither the halo nor the twinkle of a thing the viewer cannot see is queued.
@@ -3750,6 +4174,9 @@ fn build_world_frame(
     holds::update(run);
 
     SceneFrame {
+        sight,
+        horizon: run.scene.horizon.map_or([4096.; 256], |(_, ring)| ring),
+        calm: run.scene.calm.unwrap_or(0.),
         camera,
         view,
         fov: lens.fov_deg,
@@ -3764,6 +4191,7 @@ fn build_world_frame(
         sky_windows,
         walks,
         dynamic_lights,
+        magic,
         draws,
         heads,
         heads_advancement: effects.advanced.is_some(),
@@ -3773,12 +4201,16 @@ fn build_world_frame(
         discarded: holds::take_discarded(),
         marks,
         // camera §9.3: one call per drawn frame (the filter scrolls), λ = the value of light style 1.
-        overlays: run.camera.draw_overlays(values.value(1)),
+        overlays: (run.scene.casting)
+            .spare(run.scene.game_ms, run.camera.draw_overlays(values.value(1))),
         world: true,
         detail_flags: run.scene.detail_flags,
         // Rev 26 §2 step 2: the render clear colour is the fog colour of the scene settings set at the last
         // scene begin (`run.world.settings`), rounded per channel.
         clear_colour: no_sky.then(|| {
+            if sight.actor[3] > 0. {
+                return [8, 7, 10];
+            }
             run.world
                 .settings
                 .fog_colour
@@ -3788,6 +4220,7 @@ fn build_world_frame(
         arena,
         location_world,
         rt_shadows,
+        atmosphere: None,
     }
 }
 
@@ -3854,91 +4287,6 @@ fn rt_thing_shadows(
         made += 1;
     }
     cast
-}
-
-/// The reflective groups (group flag 0x8000, `world` §7.6) of the visible sectors whose polygons face the
-/// eye, as world groups appended to `draws` (`raytracing` §8.7: drawn only at Ultra, so that the
-/// traced reflection has a surface; the location part of the arena keeps none of them). Their polygons are built as
-/// the location part builds a group's (each surface with at least three corners, its corners' positions, colours and
-/// coordinate sets).
-fn mirror_groups(
-    level: &nil::Level,
-    visible: &[usize],
-    eye: [f64; 3],
-    arena: &mut FrameArena,
-    pool: &mut GroupPool,
-    draws: &mut Vec<GroupDraw>,
-) {
-    for &s in visible {
-        let Some(sec) = level.sectors.get(s) else {
-            continue;
-        };
-        let mut surface = 0usize;
-        let mut sv = 0usize;
-        for g in &sec.groups {
-            let reflective = g.flags & GROUP_REFLECTIVE != 0;
-            let mark = arena.mark();
-            let mut surfaces = Vec::new();
-            for _ in 0..g.surface_count {
-                let Some(sf) = sec.surfaces.get(surface) else {
-                    break;
-                };
-                let this = surface;
-                surface += 1;
-                let n = usize::from(sf.vertex_count);
-                let verts = sec.surface_vertices.get(sv..sv + n);
-                sv += n;
-                let Some(verts) = verts else { continue };
-                if !reflective {
-                    continue;
-                }
-                // §5.2: a polygon whose plane does not face the eye is left out (unless the group has no back-face
-                // test).
-                let faces = g.flags & GROUP_NO_BACKFACE != 0
-                    || sec
-                        .planes
-                        .get(usize::from(sf.plane))
-                        .is_none_or(|pl| dot(f64v(pl.normal), eye) > f64::from(pl.d));
-                if !faces {
-                    continue;
-                }
-                for v in verts {
-                    if let Some(p) = sec.vertices.get(usize::from(v.vertex)) {
-                        arena.push(WorldVertex {
-                            pos: f64v(*p),
-                            diffuse: v.colour,
-                            uv: [v.uv, v.lightmap_uv],
-                        });
-                    }
-                }
-                if arena.open_len() >= 3 {
-                    arena.close();
-                    surfaces.push(this);
-                } else {
-                    arena.discard_open();
-                }
-            }
-            let polygons = arena.since(mark);
-            if !reflective || polygons.is_empty() {
-                continue;
-            }
-            let material = usize::try_from(g.material)
-                .ok()
-                .and_then(|m| level.materials.get(m))
-                .map(|m| mat_name(m));
-            let mut d = pool.group(Class::World, material, polygons);
-            d.lightmaps.extend(g.lightmaps.iter().filter_map(|r| {
-                Some(LightmapRef {
-                    index: u32::try_from(r.index).ok()?,
-                    style: r.reserved,
-                })
-            }));
-            d.flags = g.flags;
-            d.sector = Some(s);
-            d.surfaces = surfaces;
-            draws.push(d);
-        }
-    }
 }
 
 /// The world groups of the visible sectors `visible` (§2 step 3, §5.1 steps 5 and 6; in the order given, each
@@ -4057,7 +4405,10 @@ fn covered_frame(
         far: settings.fog_far,
         colour: settings.fog_colour.map(|c| c.clamp(0.0, 255.0) as u8),
     };
-    let levels = run.scene.styles.levels_with(&style_curves());
+    let levels = run
+        .scene
+        .styles
+        .levels_with(&shown_curves(run.scene.gentle_flashes));
     covered_part_loads(install, run);
     let mut heads = kept.heads;
     let flat_heads = if effects.heads_3d {
@@ -4067,6 +4418,9 @@ fn covered_frame(
         Some(flat_heads(install, run, effects.advanced))
     };
     SceneFrame {
+        sight: Default::default(),
+        horizon: [4096.; 256],
+        calm: 0.,
         camera,
         view,
         fov: view_fov(view, run.camera.fov()),
@@ -4081,6 +4435,7 @@ fn covered_frame(
         sky_windows: Vec::new(),
         walks: Vec::new(),
         dynamic_lights: Vec::new(),
+        magic: Default::default(),
         draws: Vec::new(),
         heads,
         heads_advancement: effects.advanced.is_some(),
@@ -4097,6 +4452,7 @@ fn covered_frame(
         arena,
         location_world: kept.location_world,
         rt_shadows: Vec::new(),
+        atmosphere: None,
     }
 }
 
@@ -4214,6 +4570,8 @@ fn walk_windows<'a>(
 #[derive(Clone, Debug)]
 struct MatTex {
     material: Material,
+    /// What its surfaces are made of, for the geometry buffer.
+    surface: render::surface::Surface,
     /// The base mode; `None` for a multi-layer material.
     mode: Option<&'static str>,
     base: Option<TextureId>,
@@ -4637,19 +4995,7 @@ pub struct World3d {
     /// scene's sequence of identifiers and the material cache, so that the identifiers and requests of the rendering
     /// without ray tracing are unchanged by it; released when ray tracing goes off.
     rt_splat: Option<TextureId>,
-    /// Loading for ray tracing only (the reflective groups at Ultra, §8.7): new textures take identifiers from
-    /// [`RT_FIRST_TEXTURE`] on and the materials, images and lightmaps first loaded then are noted, so that turning ray
-    /// tracing off forgets and releases them and the scene's own identifiers stay those of the rendering without it.
-    rt_scope: bool,
-    rt_next: u32,
-    rt_ids: Vec<TextureId>,
-    rt_materials: Vec<Vec<u8>>,
-    rt_images: Vec<Vec<u8>>,
-    rt_lightmaps: Vec<u32>,
 }
-
-/// The first texture identifier of what ray tracing alone loads (below [`RT_SPLAT_TEXTURE`]).
-const RT_FIRST_TEXTURE: TextureId = 0x3000_0000;
 
 /// The texture identifier of ray tracing's splat image: below the UI's identifiers (`present.rs`, from 0x4000_0000)
 /// and far above the scene's sequence (from [`FIRST_TEXTURE`]).
@@ -4707,12 +5053,6 @@ impl World3d {
             rt_location: None,
             rt_camera: None,
             rt_splat: None,
-            rt_scope: false,
-            rt_next: RT_FIRST_TEXTURE,
-            rt_ids: Vec::new(),
-            rt_materials: Vec::new(),
-            rt_images: Vec::new(),
-            rt_lightmaps: Vec::new(),
         }
     }
 
@@ -4756,6 +5096,9 @@ impl World3d {
                 out.extend(std::iter::repeat_n(kind, n));
             }
         }
+        // The ground below the houses throws no shadow.
+        let ground = frame.location_world.ground.iter();
+        out.extend(ground.flat_map(|p| std::iter::repeat_n(0, p.polygons.len())));
         (out, complete)
     }
 
@@ -4787,22 +5130,7 @@ impl World3d {
         if let Some(id) = self.rt_splat.take() {
             dev.release_texture(id);
         }
-        for key in std::mem::take(&mut self.rt_materials) {
-            self.textures.remove(&key);
-            self.anim.slides.remove(&key);
-            self.anim.scripted.remove(&key);
-        }
-        for key in std::mem::take(&mut self.rt_images) {
-            self.images.remove(&key);
-        }
-        for i in std::mem::take(&mut self.rt_lightmaps) {
-            self.lightmaps.remove(&i);
-        }
-        for id in std::mem::take(&mut self.rt_ids) {
-            dev.release_texture(id);
-        }
         self.rt_groups = Vec::new();
-        self.rt_next = RT_FIRST_TEXTURE;
         self.rt_kinds = None;
         self.rt_location = None;
         self.rt_camera = None;
@@ -4898,6 +5226,7 @@ impl World3d {
                 pos: l.pos,
                 intensity: f64::from(l.intensity),
                 colour: l.colour.map(f64::from),
+                carrier: l.carried.then_some(l.thing as u32),
             })
             .collect();
         lights.sort_by(|a, b| near(a.pos).total_cmp(&near(b.pos)));
@@ -4924,6 +5253,7 @@ impl World3d {
             lights: &lights,
             splat_texture: splat,
             fog_colour: frame.fog.colour.map(|c| f32::from(c) / 255.0),
+            defer_occlusion: frame.atmosphere.is_some(),
             reset: cut,
         });
     }
@@ -4938,6 +5268,10 @@ impl World3d {
 
     pub fn has_hd(&self) -> bool {
         self.hd.is_some()
+    }
+
+    pub(crate) fn hd_active(&self) -> bool {
+        self.has_hd() && !self.hd_disabled
     }
 
     fn release_paused_hd(&mut self, dev: &mut dyn RenderDevice) {
@@ -4983,12 +5317,6 @@ impl World3d {
     }
 
     fn new_id(&mut self) -> TextureId {
-        if self.rt_scope {
-            let id = self.rt_next;
-            self.rt_next += 1;
-            self.rt_ids.push(id);
-            return id;
-        }
         let id = self.next;
         self.next += 1;
         id
@@ -5018,9 +5346,6 @@ impl World3d {
         }
         let key = self.key.clone();
         let r = self.load_material(dev, name, real_ms).map(Rc::new);
-        if self.rt_scope {
-            self.rt_materials.push(key.clone());
-        }
         self.textures.insert(key, r.clone());
         r
     }
@@ -5065,6 +5390,7 @@ impl World3d {
             return None;
         }
         Some(MatTex {
+            surface: surfaces::of_material(name, &m),
             material: m,
             mode,
             base,
@@ -5113,14 +5439,9 @@ impl World3d {
             sky: None,
         };
         dev.set_layer(Layer::Ui);
-        if let Err(e) = render_panel_view(
-            dev,
-            &view,
-            Some(PANEL_CLEAR),
-            &arena,
-            &draws,
-            &mut self.scratch,
-        ) {
+        if let Err(e) =
+            render_panel_view(dev, &view, Some(v.clear), &arena, &draws, &mut self.scratch)
+        {
             log::error!("character view: {e}");
         }
         v.arena = arena;
@@ -5203,9 +5524,6 @@ impl World3d {
             return *t;
         }
         let t = self.upload_image(dev, image);
-        if self.rt_scope {
-            self.rt_images.push(key.clone());
-        }
         self.images.insert(key, t);
         t
     }
@@ -5302,13 +5620,6 @@ impl World3d {
             dev.dlss_reset();
             dev.rt_reset();
         }
-        // A later F9 must neither release the old IDs twice nor remove a
-        // new lightmap that occupies the same index as a former RT upload.
-        for i in self.rt_lightmaps.drain(..) {
-            if let Some(id) = self.lightmaps.get(&i) {
-                self.rt_ids.retain(|other| other != id);
-            }
-        }
         for (_, id) in self.lightmaps.drain() {
             dev.release_texture(id);
         }
@@ -5354,9 +5665,6 @@ impl World3d {
             &lm.cells,
         )
         .ok()?;
-        if self.rt_scope {
-            self.rt_lightmaps.push(i);
-        }
         self.lightmaps.insert(i, id);
         Some(id)
     }
@@ -5872,7 +6180,10 @@ impl World3d {
             };
             if let Some(mode) = mode {
                 let shell_polys = shelled(arena, polys, sm.offset(&self.anim, 0), alpha);
-                out.push(SceneDraw::new(g.class, mode, [texture, None], shell_polys));
+                out.push(
+                    SceneDraw::new(g.class, mode, [texture, None], shell_polys)
+                        .with_surface(sm.surface),
+                );
                 polys = shell_polys;
             }
         }
@@ -5883,10 +6194,15 @@ impl World3d {
                     .with_tfactor(k),
             );
         }
-        // DLSS's motion vectors find the previous frame's draws of the same thing.
+        // DLSS's motion vectors find the previous frame's draws of the same thing. The sky is no surface.
         let object = g.thing.map(|t| t as u64);
+        let surface = (g.class != Class::Sky).then_some(mat.surface);
         for d in &mut out[first..] {
             d.object = object;
+            d.surface = d.surface.or(surface).map(|s| render::surface::Surface {
+                figure: s.figure || g.look.figure,
+                ..s
+            });
         }
     }
 
@@ -5959,15 +6275,15 @@ impl World3d {
             self.anim.request(r, &self.textures, frame.real_ms);
         }
         self.splats_left = render::world3d::splat::MAX_SPLATS;
-        if !dev.rt_mode().is_on()
-            && (self.rt_splat.is_some() || self.rt_location.is_some() || !self.rt_ids.is_empty())
-        {
+        if !dev.rt_mode().is_on() && (self.rt_splat.is_some() || self.rt_location.is_some()) {
             self.rt_release(dev);
         }
         let (w, h) = dev.size();
+        self.scratch.sight = frame.sight;
         let output_rect = world_rect(w, h, frame.view);
         if frame.world {
             dev.begin_world_image();
+            dev.expect_atmosphere(frame.atmosphere.is_some());
         }
         let (rw, rh) = dev.size();
         let mut view = WorldView {
@@ -6047,30 +6363,46 @@ impl World3d {
         transparent_draws.clear();
         let mut passes = std::mem::take(&mut ps.passes);
         let mut shadows_used = 0usize;
+        // Ray tracing at Ultra: a reflective group's passes show the mirror class in the G-buffer. On the lower steps
+        // the group takes shadows and light as the other walls and floors do.
+        let mirrors = dev.rt_mode().reflections();
         for g in order.iter().map(|&i| &frame.draws[i]) {
+            // The original picture ends with the level.
+            if frame.atmosphere.is_none() && g.class == Class::World && g.sector.is_none() {
+                continue;
+            }
+            // The authored daylight shafts are fixed translucent wedges.
+            if frame.atmosphere.is_some()
+                && g.material
+                    .as_ref()
+                    .is_some_and(|m| m.eq_ignore_ascii_case(b"general\\lightvolume"))
+            {
+                continue;
+            }
             if g.class == Class::Shadow {
                 if let Some(d) = self.shadow_draw(dev, frame, g, &mut shadows_used) {
                     things.push(d);
                 }
                 continue;
             }
-            // Ray tracing at Ultra: what a reflective group loads is ray tracing's alone (see `rt_scope`).
-            self.rt_scope = g.class == Class::World && g.flags & GROUP_REFLECTIVE != 0;
             let Some(mat) = g
                 .material
                 .as_ref()
                 .and_then(|m| self.material(dev, m, frame))
             else {
-                self.rt_scope = false;
                 continue;
             };
             match g.class {
                 Class::World => {
                     self.world_passes(dev, frame, g, &mat, arena, &mut ps.wp, &mut passes);
-                    self.rt_scope = false;
-                    // Ray tracing at Ultra: a reflective group's passes show the
-                    // mirror class in the G-buffer.
-                    if g.flags & GROUP_REFLECTIVE != 0 {
+                    // Every pass of the group shows the same surface; the fans of moving lights only light it.
+                    let surface = surfaces::of_group(mat.surface, &mat.material, g.flags);
+                    for d in passes.world.iter_mut().chain(passes.transparent.iter_mut()) {
+                        if d.class != Class::Fan {
+                            d.surface = Some(surface);
+                        }
+                    }
+                    if mirrors && g.flags & GROUP_REFLECTIVE != 0 {
                         for d in passes.world.iter_mut().chain(passes.transparent.iter_mut()) {
                             *d = d.with_rt(render::device::RtSurface::Mirror);
                         }
@@ -6163,7 +6495,15 @@ impl World3d {
                     // ([`particle_passes`]), a queued effect's in its base mode.
                     let object = g.thing.map(|t| t as u64);
                     let emitter_draw = g.flags & PARTICLE_EMITTER_DRAW != 0;
-                    if emitter_draw {
+                    if g.flags == BLADE_DRAW {
+                        // Additive, depth-tested, no depth write or backface culling.
+                        particles.push(SceneDraw::new(
+                            Class::Particle,
+                            "addparticle",
+                            [mat.texture(&self.anim), None],
+                            g.polygons,
+                        ));
+                    } else if emitter_draw {
                         // Appended after the draws so far; each carries the emitter's thing (DLSS's motion vectors).
                         let made_before = particles.len();
                         particle_passes(&mat, &self.anim, g.polygons, arena, particles);
@@ -6250,9 +6590,14 @@ impl World3d {
                         .iter()
                         .any(|d| d.rt_surface() == render::device::RtSurface::Mirror);
                 self.rt_begin(dev, frame, arena, &view, mirrors);
+            } else if self.fast && frame.atmosphere.is_some() {
+                // Without ray tracing the light and air passes get the surfaces of the picture from a buffer of
+                // their own. The original picture has no use for it and does not pay for it.
+                dev.surfaces_begin();
             }
             let clear = frame
                 .clear_colour
+                .or_else(|| frame.atmosphere.is_some().then_some([12, 11, 15]))
                 .map(|[r, g, b]| render::device::Argb { a: 0, r, g, b });
             let mut draw_world = |dev: &mut dyn RenderDevice, draws: &[SceneDraw], retry: bool| {
                 if retry {
@@ -6282,14 +6627,12 @@ impl World3d {
                 if !dev.rt_mode().is_on() {
                     // Only replay the prepared world. The UI, scene animation, simulation and
                     // material requests run once. Off restores all skipped silhouettes and splats.
-                    let raster: Vec<_> = draws
-                        .iter()
-                        .copied()
-                        .filter(|d| d.rt_surface() != render::device::RtSurface::Mirror)
-                        .collect();
-                    draw_world(dev, &raster, true);
+                    draw_world(dev, draws, true);
                     self.rt_release(dev);
                 }
+            }
+            if let Some(light) = &frame.atmosphere {
+                dev.illuminate_room(light, &view);
             }
             let vp = output_rect.device_viewport();
             dev.finish_world_image([vp.x, vp.y, vp.w, vp.h]);

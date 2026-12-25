@@ -1,0 +1,225 @@
+//! Builds the campaign a script begins with. It never touches a real save.
+use super::super::*;
+use super::parse::{Command, Start};
+use std::path::Path;
+
+/// Everything the load loop needs to begin again.
+pub(super) struct First {
+    pub campaign: Campaign,
+    pub resume: Option<resume::Quick>,
+    pub title: bool,
+    pub seed: u64,
+    pub open: Option<Panel>,
+}
+/// The wishes written so far. Later lines replace earlier ones.
+pub(super) struct Setup {
+    pub start: Start,
+    pub company: Vec<Person>,
+    pub seed: u64,
+    pub new_screen: bool,
+    pub settings: Option<String>,
+}
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            start: Start::Mine,
+            company: vec![],
+            seed: 1234,
+            new_screen: false,
+            settings: None,
+        }
+    }
+}
+impl Setup {
+    pub fn take(&mut self, c: &Command) {
+        match c {
+            Command::Start(s) => self.start = s.clone(),
+            Command::Company(p) => self.company.clone_from(p),
+            Command::Seed(n) => self.seed = *n,
+            Command::NewScreen => self.new_screen = true,
+            Command::Settings(from) => self.settings = Some(from.clone()),
+            _ => {}
+        }
+    }
+    pub fn first(&self, saves: Option<&Path>) -> Result<First, String> {
+        if let Some(from) = &self.settings {
+            wishes(Path::new(from), saves)?;
+        }
+        let mut resume = None;
+        let fresh = || Campaign::default().with_finds(self.seed);
+        let mut campaign = match &self.start {
+            Start::Chapter(n) => chapter(*n)?.with_finds(self.seed),
+            Start::Save(file) => {
+                let (c, quick) = copied(Path::new(file), saves)?;
+                resume = quick;
+                c
+            }
+            _ => fresh(),
+        };
+        for &p in &self.company {
+            if resume.is_some() {
+                return Err("a save in the middle of a turn keeps its own company".into());
+            }
+            join(&mut campaign, p)?;
+        }
+        Ok(First {
+            campaign,
+            resume,
+            title: self.start == Start::Title,
+            seed: self.seed,
+            open: match self.start {
+                Start::Training => Some(Panel::Training),
+                Start::Camp => Some(Panel::Camp),
+                _ => None,
+            },
+        })
+    }
+}
+fn vampire() -> vitae::Vitae {
+    let mut v = vitae::Vitae::christof(true);
+    v.instructed = true;
+    v
+}
+/// The same numbers as in the campaign. The road there is not played, so
+/// some people and doors of a chapter can differ from a real journey.
+fn chapter(n: u8) -> Result<Campaign, String> {
+    if crate::gate::chronicle::location(n).1.is_empty() {
+        let all: Vec<_> = (0..=u8::MAX)
+            .filter(|&i| !crate::gate::chronicle::location(i).1.is_empty())
+            .map(|i| i.to_string())
+            .collect();
+        return Err(format!("there is no chapter {n}, only {}", all.join(" ")));
+    }
+    let mut c = Campaign::default();
+    c.journey.vitae = Some(vampire());
+    Ok(c.enter(prague::Room::Place(n), 0))
+}
+/// Reads the player's file once and leaves a copy in the private profile.
+fn copied(file: &Path, saves: Option<&Path>) -> Result<(Campaign, Option<resume::Quick>), String> {
+    let bad = |e: &dyn std::fmt::Display| format!("cannot use the save {}. {e}", file.display());
+    let dir = saves.ok_or("no private profile")?;
+    let bytes = std::fs::read(file).map_err(|e| bad(&e))?;
+    let copy = dir.join("ui-script-save.json");
+    std::fs::write(&copy, bytes).map_err(|e| bad(&e))?;
+    resume::read_slot(&copy).map_err(|e| bad(&e))
+}
+/// The player's settings and keys, as copies in the private profile.
+fn wishes(from: &Path, saves: Option<&Path>) -> Result<(), String> {
+    let dir = saves.ok_or("no private profile")?;
+    let mut found = false;
+    for name in ["interface.json", "controls.json"] {
+        let file = from.join(name);
+        if file.is_file() {
+            std::fs::copy(&file, dir.join(name))
+                .map_err(|e| format!("cannot copy {}. {e}", file.display()))?;
+            found = true;
+        }
+    }
+    if found {
+        Ok(())
+    } else {
+        Err(format!("no settings in {}", from.display()))
+    }
+}
+/// Lets somebody join by the story's own door, with the flags it asks for.
+pub(super) fn join(c: &mut Campaign, p: Person) -> Result<(), String> {
+    if c.party.has(p) {
+        return Ok(());
+    }
+    if c.journey.vitae.is_none() {
+        c.journey.vitae = Some(vampire());
+    }
+    let story = &mut c.journey.story;
+    match p {
+        Person::Christof => {}
+        Person::Wilhem => c.recruit_wilhem(),
+        Person::Serena => {
+            story.north.shem = crate::gate::chronicle::Shem::Garinol;
+            c.recruit_serena();
+        }
+        Person::Erik => {
+            story.chantry.erik = true;
+            c.recruit_erik();
+        }
+        Person::Pink => c.recruit_pink(),
+        Person::Lily => c.recruit_lily(),
+        Person::Samuel => {
+            story.ny.ambush = true;
+            story.floors.entry(93).or_default().defeated = vec![0, 1, 2];
+            c.recruit_samuel();
+        }
+    }
+    if c.party.has(p) {
+        Ok(())
+    } else if p == Person::Lily && !c.party.has(Person::Pink) {
+        Err("Lily comes only with Pink, so name Pink first".into())
+    } else {
+        Err(format!("{} cannot join, the company is full", p.name()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn a_company_joins_with_its_own_people() {
+        let s = Setup {
+            company: vec![Person::Wilhem, Person::Serena, Person::Erik],
+            ..Default::default()
+        };
+        let first = s.first(None).unwrap();
+        assert_eq!(first.campaign.party.size(), 4);
+        assert!(first.campaign.party.valid(&first.campaign));
+        let modern = Setup {
+            company: vec![Person::Pink, Person::Lily, Person::Samuel],
+            ..Default::default()
+        };
+        let c = modern.first(None).unwrap().campaign;
+        assert!(c.party.valid(&c));
+        let alone = Setup {
+            company: vec![Person::Lily],
+            ..Default::default()
+        };
+        assert!(alone.first(None).err().unwrap().contains("Pink first"));
+    }
+    #[test]
+    fn a_save_is_copied_and_the_original_stays_as_it_was() {
+        let dir = std::env::temp_dir().join(format!("vtm-ui-script-{}", std::process::id()));
+        let profile = dir.join("profile");
+        std::fs::create_dir_all(&profile).unwrap();
+        let file = dir.join("mine.json");
+        Campaign::default().with_finds(77).save(&file).unwrap();
+        let before = std::fs::read(&file).unwrap();
+        let s = Setup {
+            start: Start::Save(file.display().to_string()),
+            ..Default::default()
+        };
+        assert_eq!(s.first(Some(&profile)).unwrap().campaign.loot_seed, 77);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        assert!(profile.join("ui-script-save.json").exists());
+        assert!(s.first(None).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn settings_go_along_as_copies() {
+        let dir = std::env::temp_dir().join(format!("vtm-ui-wishes-{}", std::process::id()));
+        let (mine, profile) = (dir.join("mine"), dir.join("profile"));
+        std::fs::create_dir_all(&mine).unwrap();
+        std::fs::create_dir_all(&profile).unwrap();
+        let s = Setup {
+            settings: Some(mine.display().to_string()),
+            ..Default::default()
+        };
+        assert!(
+            s.first(Some(&profile))
+                .err()
+                .unwrap()
+                .contains("no settings")
+        );
+        std::fs::write(mine.join("interface.json"), r#"{"rows":4}"#).unwrap();
+        s.first(Some(&profile)).unwrap();
+        assert_eq!(Settings::load(Some(&profile)).rows, 4);
+        assert!(s.first(None).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

@@ -124,9 +124,26 @@ pub fn ground_face_under_cursor(
             return None;
         }
         let (eye, dir) = cursor_ray(r, cursor, size, view)?;
-        let hit = r
-            .geo
-            .line_test_from(cast_start(r, eye)?, eye, dir, GROUND_PICK_LENGTH)?;
+        let sight = crate::scene3d::tactical_sight(r);
+        // A high lens can be outside every hull. Pick only against the
+        // sectors actually drawn, even for an adjoining landing.
+        let hit = if sight.actor[3] > 0. && !r.scene.visible_sectors.is_empty() {
+            r.geo.line_test_in(
+                r.scene.visible_sectors.iter().map(|&s| s as u32),
+                eye,
+                dir,
+                GROUND_PICK_LENGTH,
+                |t, n| {
+                    !sight.cut(
+                        std::array::from_fn(|k| (t * dir[k]) as f32),
+                        n.map(|v| v as f32),
+                    )
+                },
+            )
+        } else {
+            r.geo
+                .line_test_from(cast_start(r, eye)?, eye, dir, GROUND_PICK_LENGTH)
+        }?;
         let HitKind::Surface {
             sector, surface, ..
         } = hit.kind

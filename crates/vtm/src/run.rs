@@ -24,6 +24,7 @@ use vtm_trace::scenario::{Scenario, Selector};
 use vtm_trace::writer::{sha256_hex, write_run};
 
 use render::device::{DeviceOptions, RenderDevice};
+use render::surface::SurfaceView;
 use render::wgpu_device::WgpuDevice;
 
 use crate::clock::FrameClock;
@@ -381,6 +382,10 @@ pub fn test_engine(sc: &Scenario, options: RunOptions, hooks: Hooks) -> Result<E
 struct WindowHost(Rc<RefCell<vtm_platform::window::Window>>);
 
 impl Host for WindowHost {
+    fn window(&mut self) -> Option<std::cell::RefMut<'_, vtm_platform::window::Window>> {
+        Some(self.0.borrow_mut())
+    }
+
     fn pump(&mut self, input: &mut Input, time_ms: u32) -> HostState {
         let mut w = self.0.borrow_mut();
         w.pump(input, time_ms);
@@ -392,14 +397,21 @@ impl Host for WindowHost {
 }
 
 /// The device options of a run: presenting on the vertical blank with `vsync` (the window's present mode,
-/// `perf hud` rev 4 §6), DLSS as `dlss` asks, ray tracing as `rt` asks.
-fn device_options(vsync: bool, dlss: DlssSetup, rt: RtSetup) -> DeviceOptions {
+/// `perf hud` rev 4 §6), DLSS as `dlss` asks, ray tracing as `rt` asks, with `show_surfaces` that test picture
+/// instead of the world.
+fn device_options(
+    vsync: bool,
+    dlss: DlssSetup,
+    rt: RtSetup,
+    show_surfaces: Option<SurfaceView>,
+) -> DeviceOptions {
     DeviceOptions {
         no_vsync: !vsync,
         dlss: dlss.try_ngx,
         dlss_log: dlss.step.is_some(),
         ray_tracing: rt.try_rt,
         rt_debug: rt.debug,
+        show_surfaces,
         ..DeviceOptions::default()
     }
 }
@@ -419,8 +431,9 @@ fn render_device(
     vsync: bool,
     dlss: DlssSetup,
     rt: RtSetup,
+    show_surfaces: Option<SurfaceView>,
 ) -> Result<WgpuDevice, String> {
-    let options = device_options(vsync, dlss, rt);
+    let options = device_options(vsync, dlss, rt, show_surfaces);
     match window {
         Some(w) => {
             let w = w.borrow();
@@ -474,6 +487,14 @@ pub fn parse_rt_debug(v: &str) -> Result<render::device::RtDebug, String> {
             .map(|d| d.name())
             .collect();
         format!("bad --rt-debug {v:?} ({})", names.join(", "))
+    })
+}
+
+/// `--show-surfaces <view>`.
+pub fn parse_surface_view(v: &str) -> Result<SurfaceView, String> {
+    SurfaceView::from_name(v).ok_or_else(|| {
+        let names = SurfaceView::ALL.map(SurfaceView::name);
+        format!("bad --show-surfaces {v:?} ({})", names.join(", "))
     })
 }
 
@@ -550,6 +571,9 @@ pub struct HookSetup {
     pub dlss: DlssSetup,
     /// Hardware ray tracing: never in test mode or scenario runs.
     pub rt: RtSetup,
+    /// `--show-surfaces <view>`: the kinds or the directions of the surfaces as colours instead of the world, for
+    /// test captures.
+    pub show_surfaces: Option<SurfaceView>,
     pub lightmaps: crate::display::LightmapSetting,
     /// The performance overlay of F12: `Some(on at start)` in `vtm play` (`--perf-hud`),
     /// `None` in test mode and scenario runs, which never show it.
@@ -583,6 +607,7 @@ impl HookSetup {
             config_dir: None,
             dlss: DlssSetup::default(),
             rt: RtSetup::default(),
+            show_surfaces: None,
             lightmaps: Default::default(),
             perf_hud: None,
             fast_path: false,
@@ -644,6 +669,7 @@ pub fn build_hooks(
                 DisplayMode::Fullscreen
             },
             keep_active: setup.keep_active,
+            hidden: false,
         };
         let w = Window::open(&wc).map_err(|e| e.to_string())?;
         // The game draws its own cursor.
@@ -693,7 +719,14 @@ pub fn build_hooks(
     let scene = shared_scene();
     let menu_view = crate::scene3d::shared_menu_view();
     let mut device_name = b"Display".to_vec();
-    match render_device(window.as_ref(), res, setup.vsync, setup.dlss, setup.rt) {
+    match render_device(
+        window.as_ref(),
+        res,
+        setup.vsync,
+        setup.dlss,
+        setup.rt,
+        setup.show_surfaces,
+    ) {
         Ok(dev) => {
             let info = dev.adapter_info();
             // Which graphics API the device runs on (Vulkan, Direct3D 12, Metal): a support aid only.

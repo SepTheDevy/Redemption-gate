@@ -15,6 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use render::device::{Argb, ClearFlags, Rect, RenderDevice, TexelFormat};
 use render::r2d::cursor::{CursorPos, HotSpot, cursor_quad, hot_spot_of};
@@ -64,11 +65,14 @@ const FIRST_TEXTURE: u32 = 0x4000_0000;
 
 /// Images, fonts and the cursor from the game data, decoded once.
 pub struct UiImages {
-    data: Option<GameData>,
+    /// Shared with the thread that reads the icons of the Gate ahead.
+    data: Option<Arc<GameData>>,
     textures: HashMap<Vec<u8>, Option<UiImage>>,
     /// By lower-case name followed by the format's key byte ([`format_key`]).
     widgets: HashMap<Vec<u8>, Option<UiImage>>,
     fonts: HashMap<Vec<u8>, Option<Rc<Font>>>,
+    /// What the Gate interface is drawn with.
+    kit: Option<Box<crate::gate::Kit>>,
 }
 
 /// Calls `f` with `name` in lower case followed by `extra` (when given), made on the stack when it is short
@@ -107,11 +111,26 @@ fn format_key(f: PixelFormat) -> u8 {
 impl UiImages {
     pub fn new(data: Option<GameData>) -> UiImages {
         UiImages {
-            data,
+            data: data.map(Arc::new),
             textures: HashMap::new(),
             widgets: HashMap::new(),
             fonts: HashMap::new(),
+            kit: None,
         }
+    }
+
+    /// A hand-made font for checks that run without the game files.
+    #[cfg(test)]
+    pub(crate) fn lend(&mut self, name: &[u8], font: Font) {
+        self.fonts
+            .insert(name.to_ascii_lowercase(), Some(Rc::new(font)));
+        self.kit = None;
+    }
+    /// The Gate's drawing kit and the files it reads its pictures from.
+    pub(crate) fn kit(&mut self) -> (&mut crate::gate::Kit, crate::gate::Files<'_>) {
+        let kit = (self.kit.take())
+            .unwrap_or_else(|| Box::new(crate::gate::Kit::new(|name| self.font(name))));
+        (self.kit.insert(kit), crate::gate::Files(self.data.as_ref()))
     }
 
     fn bytes(&self, kind: AssetKind, name: &[u8]) -> Option<Vec<u8>> {
@@ -1387,6 +1406,10 @@ impl Presenter2d {
 }
 
 impl Presenter for Presenter2d {
+    fn await_picture(&mut self) {
+        self.dev.await_picture();
+    }
+
     fn captures(&self) -> bool {
         true
     }
@@ -1428,7 +1451,27 @@ impl Presenter for Presenter2d {
                         .is_some_and(|l| l.panes.iter().any(|p| is_hud_pane(&p.stem)));
                     {
                         let _render = render::perf::scope(render::perf::Step::SceneRender);
-                        w3d.render(self.dev.as_mut(), frame, hud);
+                        if let Some(gate) = ctx.gate.as_deref_mut() {
+                            gate.portraits(w3d, self.dev.as_mut(), frame, self.assets.kit().0);
+                            gate.prepare_light(frame);
+                        }
+                        w3d.render(self.dev.as_mut(), frame, hud && ctx.gate.is_none());
+                        if let Some(gate) = ctx.gate.as_deref_mut() {
+                            let available = self.dev.rt_available();
+                            if let Some(d) = &self.display {
+                                d.set_rt_available(available);
+                            }
+                            gate.report_ray_tracing(available, self.dev.rt_mode().step());
+                            gate.report_image_quality(
+                                self.dev.dlss_available(),
+                                self.dev.dlss_mode().step,
+                                self.dev.dlss_input_size(),
+                                w3d.has_hd(),
+                                w3d.hd_active(),
+                            );
+                            gate.follow_sync(self.dev.as_mut());
+                            gate.preview(w3d, self.dev.as_mut(), self.assets.kit().0);
+                        }
                     }
                     tint = frame.overlays.iter().find_map(|q| match q {
                         vtm_game::camera::OverlayQuad::Fade { grey } => Some(*grey),
@@ -1442,7 +1485,16 @@ impl Presenter for Presenter2d {
                 // `mp screens` §4.3: the character view over the character screen's art, under the panes and
                 // dialogs opened after it (O `mp_screens_640x480`: a message box covers the model).
                 self.view_in_menus = ctx.mode == Mode::Menu;
-                if let Some(list) = list.as_ref() {
+                if let Some(gate) = ctx.gate.as_deref_mut()
+                    && matches!(ctx.mode, Mode::Game | Mode::Covered)
+                {
+                    let _ui = render::perf::scope(render::perf::Step::Ui);
+                    let _cost = crate::gate::interface_cost();
+                    if gate.draw(&mut self.assets, ctx.input.cursor_share()) {
+                        let (frame, textures) = self.assets.kit().0.hand_over();
+                        self.dev.draw_ui(frame, textures);
+                    }
+                } else if let Some(list) = list.as_ref() {
                     let _ui = render::perf::scope(render::perf::Step::Ui);
                     self.draw_ui_overlays(list, ctx.clock.real_ms() as f64, flash, tint);
                 }

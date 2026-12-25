@@ -213,12 +213,17 @@ impl RtGpu {
             ));
             slot += 1;
         }
+        let carrier = frame.light_carrier();
         for &instance in &instances {
             tlas[slot] = Some(wgpu::TlasInstance::new(
                 self.things.mesh(instance).blas.as_ref().unwrap(),
                 instance.transform,
                 instance.id & 0x00ff_ffff,
-                MASK_THINGS,
+                if carrier == Some(instance.id) {
+                    MASK_CARRIER
+                } else {
+                    MASK_THINGS
+                },
                 0,
                 wgpu::AccelerationStructureInstanceFlags::empty(),
             ));

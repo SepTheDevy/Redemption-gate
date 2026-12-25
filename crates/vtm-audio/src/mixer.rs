@@ -14,6 +14,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+use crate::cave::{self, Emitter, Room};
 use crate::info::{self, FileKind, StreamInfo};
 use crate::law::{self, Listener, Vec3};
 use crate::voice::{Out, Pcm, Play, Source};
@@ -60,8 +61,56 @@ struct Placement {
     effects: f32,
 }
 
+/// Playback groups sit above the authored gain, distance and ducking.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Bus {
+    #[default]
+    Effects,
+    Music,
+    Ambience,
+    Dialogue,
+}
+
+/// Percentage levels for the live output, independent of sample position
+/// and game clocks. At unity the original integer mix is bit-exact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Levels {
+    pub master: u8,
+    pub effects: u8,
+    pub music: u8,
+    pub ambience: u8,
+    pub dialogue: u8,
+}
+impl Default for Levels {
+    fn default() -> Self {
+        Self {
+            master: 100,
+            effects: 100,
+            music: 100,
+            ambience: 100,
+            dialogue: 100,
+        }
+    }
+}
+impl Levels {
+    fn gains(self, bus: Bus, pair: [i64; 2]) -> [i64; 2] {
+        let factor = match bus {
+            Bus::Effects => self.effects,
+            Bus::Music => self.music,
+            Bus::Ambience => self.ambience,
+            Bus::Dialogue => self.dialogue,
+        };
+        if factor >= 100 {
+            pair
+        } else {
+            pair.map(|v| v * i64::from(factor) / 100)
+        }
+    }
+}
+
 /// The state shared by every kind of voice.
 struct Voice {
+    bus: Bus,
     source: Option<Source>,
     rate: u32,
     volume: i32,
@@ -79,6 +128,7 @@ struct Voice {
     /// 3D voice out of range: silent, play position paused. Decided by calls, not continuously.
     out_of_range: bool,
     placement: Option<Placement>,
+    emitter: Option<Emitter>,
     /// Total ms of the file (mixer §4.3: the same value as the stream's total ms).
     total_ms: u64,
 }
@@ -86,6 +136,7 @@ struct Voice {
 impl Voice {
     fn new(volume: i32, rate: u32) -> Voice {
         Voice {
+            bus: Bus::Effects,
             source: None,
             rate,
             volume,
@@ -98,6 +149,7 @@ impl Voice {
             paused: false,
             out_of_range: false,
             placement: None,
+            emitter: None,
             total_ms: 0,
         }
     }
@@ -176,11 +228,13 @@ pub struct Mixer {
     /// Cap on the queue in virtual mode when nobody drains it (frames).
     queue_cap: usize,
     master: i32,
+    levels: Levels,
     prefs: [i32; info::PREFERENCE_COUNT],
     samples: Vec<Option<Voice>>,
     provider: Option<Provider>,
     streams: Vec<Option<Stream>>,
     feeds: Vec<Option<Voice>>,
+    room: Option<Room>,
 }
 
 impl Default for Mixer {
@@ -233,11 +287,13 @@ impl Mixer {
             queue: VecDeque::new(),
             queue_cap: rate as usize * 4,
             master: 127,
+            levels: Levels::default(),
             prefs,
             samples: Vec::new(),
             provider: None,
             streams: Vec::new(),
             feeds: Vec::new(),
+            room: None,
         }
     }
 
@@ -328,6 +384,26 @@ impl Mixer {
                 1
             }
             None => 0,
+        }
+    }
+
+    pub fn set_levels(&mut self, levels: Levels) {
+        self.levels = levels;
+    }
+
+    pub fn levels(&self) -> Levels {
+        self.levels
+    }
+
+    pub fn set_sample_bus(&mut self, id: SampleId, bus: Bus) {
+        if let Some(v) = self.sample(id) {
+            v.bus = bus;
+        }
+    }
+
+    pub fn set_stream_bus(&mut self, id: StreamId, bus: Bus) {
+        if let Some(s) = self.stream(id) {
+            s.voice.bus = bus;
         }
     }
 
@@ -938,13 +1014,73 @@ impl Mixer {
         out
     }
 
+    /// Enter a new cave. Forget the previous space and any unconsumed frames.
+    /// The normal engine never calls this and retains its exact integer mix.
+    pub fn begin_cave(&mut self) {
+        self.queue.clear();
+        self.room = Some(Room::new(self.rate));
+        for v in self.samples.iter_mut().flatten() {
+            if v.emitter.take().is_some() {
+                v.stop();
+            }
+        }
+    }
+
+    /// Flush outstanding cave reflections and resume the standard room mix.
+    pub fn chamber_decay(&mut self, millis: f32) {
+        if let Some(room) = &mut self.room {
+            room.set_decay(millis);
+        }
+    }
+
+    pub fn leave_cave(&mut self) {
+        self.room = None;
+        self.queue.clear();
+        for v in self.samples.iter_mut().flatten() {
+            if v.emitter.take().is_some() {
+                v.stop();
+            }
+        }
+    }
+
+    pub(crate) fn cave_active(&self) -> bool {
+        self.room.is_some()
+    }
+
+    /// Reuse the voice's filter and delay history between position updates.
+    pub fn place_sample(&mut self, id: SampleId, p: cave::Source) {
+        let rate = self.rate;
+        if let Some(v) = self.sample(id) {
+            match &mut v.emitter {
+                Some(e) => e.aim(p, rate),
+                None => v.emitter = Some(Emitter::new(p, rate)),
+            }
+        }
+    }
+
     /// Mix one fragment of [`FRAGMENT`] frames into the output queue.
     fn mix_fragment(&mut self) {
+        let mut field = [[0f32; 3]; FRAGMENT as usize];
         let mut acc = [[0i64; 2]; FRAGMENT as usize];
         let (rate, base, master) = (self.rate, self.bus_frame, self.master);
         for v in self.samples.iter_mut().flatten() {
-            let g = law::side_gains(v.volume, v.pan, master);
-            mix_voice(v, g, &mut acc, rate, base);
+            let g = self
+                .levels
+                .gains(v.bus, law::side_gains(v.volume, v.pan, master));
+            if v.emitter.is_some() && self.room.is_some() {
+                if !v.playing() {
+                    continue;
+                }
+                let mut local = [[0i64; 2]; FRAGMENT as usize];
+                mix_voice(v, g, &mut local, rate, base);
+                if let Some(e) = &mut v.emitter {
+                    for (sample, out) in local.into_iter().zip(&mut field) {
+                        e.place(sample, out);
+                    }
+                }
+            } else {
+                mix_voice(v, g, &mut acc, rate, base);
+            }
         }
         if let Some(p) = self.provider.as_mut() {
             for v in p.samples.iter_mut().flatten() {
@@ -953,7 +1089,9 @@ impl Mixer {
                     continue;
                 }
                 let pos = law::positional(&p.listener, pl.position, v.volume, pl.min, pl.max);
-                let g = law::side_gains(pos.volume, pos.pan, master);
+                let g = self
+                    .levels
+                    .gains(v.bus, law::side_gains(pos.volume, pos.pan, master));
                 mix_voice(v, g, &mut acc, rate, base);
             }
         }
@@ -961,16 +1099,33 @@ impl Mixer {
             if s.voice.paused {
                 continue;
             }
-            let g = law::side_gains(s.voice.volume, s.voice.pan, master);
+            let g = self.levels.gains(
+                s.voice.bus,
+                law::side_gains(s.voice.volume, s.voice.pan, master),
+            );
             mix_voice(&mut s.voice, g, &mut acc, rate, base);
         }
         for v in self.feeds.iter_mut().flatten() {
-            let g = law::side_gains(v.volume, v.pan, master);
+            let g = self
+                .levels
+                .gains(v.bus, law::side_gains(v.volume, v.pan, master));
             mix_voice(v, g, &mut acc, rate, base);
         }
+        if let Some(room) = &mut self.room {
+            for (direct, sound) in acc.iter_mut().zip(field) {
+                room.add(direct, sound);
+            }
+        }
+        // Master is last, so mute also silences existing cave reflections.
+        let output = i64::from(self.levels.master.min(100));
         for a in acc {
-            self.queue.push_back(law::bus_sample(a[0]));
-            self.queue.push_back(law::bus_sample(a[1]));
+            for side in a {
+                self.queue.push_back(law::bus_sample(if output == 100 {
+                    side
+                } else {
+                    side * output / 100
+                }));
+            }
         }
         self.bus_frame += FRAGMENT;
     }

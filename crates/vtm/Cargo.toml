@@ -28,8 +28,11 @@ vtm-platform.workspace = true
 render = { package = "vtm-render", path = "../vtm-render", default-features = false }
 vtm-audio.workspace = true
 vtm-formats.workspace = true
+vtm-video.workspace = true
+flate2.workspace = true
 vtm-trace.workspace = true
 serde_json.workspace = true
+serde.workspace = true
 vtm-tools = { path = "../vtm-tools" }
 libloading.workspace = true
 log.workspace = true

@@ -1,0 +1,36 @@
+// Prague again: the burning city lights its own smoke, and one cold gap shows the moon.
+
+look p2_oldt from siege                 // Old Town under siege
+  // Air: rust-red smoke stands over the fires.
+  zone 1150 1290 23 1590 1730 518 #6a3018 0.06 3m
+  zone 835 811 20 1165 1141 460 #6a3018 0.06 2.5m
+  zone 19 83 20 349 413 460 #6a3018 0.06 2.5m
+look p2_vysm from vysehrad              // Vysehrad climbs out of the smoke
+look p2_vyc1 from vysehrad              // courtyard and keep
+  // Air: the moon stands in the tall windows of the hall, and the smoke of the fires hangs below the ceilings.
+  shaft -216 512 661 0.68 -0.39 -0.62 18.05m 2.2m 3.4m #7f9cff 1.6 bars 2 3 facing 90
+  shaft -216 704 661 0.68 -0.39 -0.62 18.05m 2.2m 3.4m #7f9cff 1.6 bars 2 3 facing 90
+  shaft -216 896 661 0.68 -0.39 -0.62 15.17m 2.2m 3.4m #7f9cff 1.6 bars 2 3 facing 90
+  shaft -216 1088 661 0.68 -0.39 -0.62 10.12m 2.2m 3.4m #7f9cff 1.6 bars 2 3 facing 90
+  shaft 3152 864 220 -0.78 -0.28 -0.56 8.73m 3.4m 1.6m #7f9cff 1.5 bars 4 0 facing 270
+  shaft 3152 1504 220 -0.78 -0.28 -0.56 8.73m 3.4m 1.6m #7f9cff 1.5 bars 4 0 facing 270
+  zone 1959 2174 -591 2729 2834 -349 #7a4a30 0.09 2m
+  zone -985 970 151 -215 1630 349 #7a4a30 0.09 2m
+look p2_vyc2 from vysehrad-vault        // the vaults
+  shadow #1c1214 0.62
+  // Air: red vapour round the one red lamp, moonlight from a hole in the vault.
+  zone 81 1301 -887 367 1499 -733 #7a3028 0.18 1.2m
+  shaft 3701 585 -596 -0.24 -0.44 -0.87 10.22m 1.6m 1.6m #9fb4d8 1.4 bars 2 0
+  shaft 1303 398 -932 -0.24 -0.44 -0.87 10.22m 1.6m 1.6m #9fb4d8 1.4 bars 2 0
+  shaft -892 989 -534 -0.24 -0.44 -0.87 8.18m 1.6m 1.6m #9fb4d8 1.4 bars 2 0
+look p2_vyc3 from vysehrad-vault
+  // Air: red vapour round the red lamps, moonlight from a hole in the vault.
+  zone 92 -163 -443 356 35 -278 #7a3028 0.18 1.2m
+  zone 103 240 -97 345 416 57 #7a3028 0.16 1.2m
+  shaft 497 378 -36 -0.24 -0.44 -0.87 10.22m 1.6m 1.6m #9fb4d8 1.4 bars 2 0
+  shaft -37 -430 -36 -0.24 -0.44 -0.87 10.22m 1.6m 1.6m #9fb4d8 1.4 bars 2 0
+look p2_vyc4 from vysehrad-vault        // the sepulchre
+  // Air: one red glow in the vapour before the throne.
+  zone 92 2688 -278 356 2864 -102 #7a3028 0.20 1.2m
+  shaft 396 1893 47 -0.23 -0.41 -0.88 12.03m 1.8m 1.8m #9fb4d8 1.4 bars 2 0
+  shaft 763 1092 47 -0.23 -0.41 -0.88 12.03m 1.8m 1.8m #9fb4d8 1.4 bars 2 0

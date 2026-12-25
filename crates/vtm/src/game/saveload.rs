@@ -863,7 +863,7 @@ impl WorldGame {
         // The items of the location and the party (as at a location start), then the saved state the item,
         // discipline and party systems hold: inventories, disciplines, stats, names, experience and the shops.
         self.handle.register_items();
-        self.handle.party_location_start();
+        self.handle.party_location_start(true);
         self.handle.restore_saved_state(&main, &world);
         self.load_standard_motions(&world);
         self.handle.create_brains();

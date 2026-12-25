@@ -189,6 +189,7 @@ impl WgpuDevice {
             return;
         }
         let mut enc = self.device.create_command_encoder(&Default::default());
+        crate::marks::mark(&mut enc, "idle");
         if let Some(copy) = &image.copy {
             enc.copy_texture_to_texture(
                 self.target.as_image_copy(),
@@ -230,6 +231,7 @@ impl WgpuDevice {
             pass.set_scissor_rect(x, y, w, h);
             pass.draw(0..3, 0..1);
         }
+        crate::marks::mark(&mut enc, "final image");
         self.submit(enc);
         self.msaa_stale = self.msaa.is_some();
     }

@@ -6,6 +6,8 @@
 
 use std::fmt;
 
+use crate::surface::{Surface, SurfaceView};
+
 /// Texture identifier, chosen by the caller (the stream's `tex` ids: 1, 2, ... never reused).
 pub type TextureId = u32;
 
@@ -504,6 +506,9 @@ pub struct DeviceOptions {
     pub ray_tracing: bool,
     /// The ray-tracing debug view (`--rt-debug`, §9); `None`: the scene colour.
     pub rt_debug: Option<RtDebug>,
+    /// A test picture of what the device keeps of each pixel's surface in place of the world (`--show-surfaces`);
+    /// `None`: the scene colour.
+    pub show_surfaces: Option<SurfaceView>,
 }
 
 /// The anti-aliasing setting of the advanced display page (engine extension, `anti alias` rev 1 §3–§4; the
@@ -806,6 +811,8 @@ pub struct RtLight {
     pub pos: [f64; 3],
     pub intensity: f64,
     pub colour: [f64; 3],
+    /// The player carrying the personal fill light, if any.
+    pub carrier: Option<u32>,
 }
 
 /// Surface lookup for masked geometry and off-screen ray hits. Texture IDs
@@ -831,6 +838,8 @@ pub struct RtFrame<'a> {
     pub lights: &'a [RtLight],
     pub splat_texture: Option<TextureId>,
     pub fog_colour: [f32; 3],
+    /// The world lighting pass will resolve the denoised ambient visibility.
+    pub defer_occlusion: bool,
     pub reset: bool,
 }
 
@@ -925,10 +934,60 @@ pub enum FastPolys<'a> {
     },
 }
 
+/// Tactical view only. Coordinates are relative to the eye. A zero range
+/// leaves the original renderer and all portrait and menu passes untouched.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TacticalSight {
+    /// Camera focus and width of the soft opening.
+    pub focus: [f32; 4],
+    /// Lead character and colour range.
+    pub actor: [f32; 4],
+}
+
+impl TacticalSight {
+    /// Stable midpoint of the dithered opening in fast.wgsl. Picking uses
+    /// it instead of the grain so a stationary cursor never oscillates.
+    pub fn cut(&self, p: [f32; 3], n: [f32; 3]) -> bool {
+        if self.actor[3] <= 0. || self.focus[3] <= 0. {
+            return false;
+        }
+        let opens = |q: [f32; 4], radius: f32| {
+            // Only a plane between the lens and subject can hide them.
+            // Walls flanking the ray must remain solid at wide zoom.
+            let eye = n.iter().zip(p).map(|(a, b)| a * b).sum::<f32>();
+            let end = n.iter().zip(q).map(|(a, b)| a * b).sum::<f32>() - eye;
+            if eye * end <= 0. || end.abs() < 3. {
+                return false;
+            }
+            let span = (q[0] * q[0] + q[1] * q[1] + q[2] * q[2]).max(1.);
+            let t = (p[0] * q[0] + p[1] * q[1] + p[2] * q[2]) / span;
+            if p[2] <= q[2] - 30. || (t - 1.) * span.sqrt() >= -16. {
+                return false;
+            }
+            if -q[2] > 0.825 * span.sqrt()
+                && span.sqrt() > 612.5
+                && n[2].abs() > 0.71
+                && p[2] - q[2] > 157.
+            {
+                return true;
+            }
+            let width = radius * (0.35 + t * 0.65).clamp(0.35, 1.) * 0.92;
+            let d2 = (0..3)
+                .map(|i| (p[i] - q[i] * t.clamp(0., 1.)).powi(2))
+                .sum::<f32>();
+            d2 < width * width
+        };
+        opens(self.focus, self.focus[3]) || opens(self.actor, 110.)
+    }
+}
+
 /// A draw of the fast path: polygons of the level geometry the device holds, transformed by
 /// the GPU, drawn with the device's current states (as [`RenderDevice::draw`] would draw them) and its textures.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FastDraw<'a> {
+    pub sight: TacticalSight,
+    /// The geometry's origin relative to the eye, used while ray tracing is off (with it on, the frame's own is).
+    pub offset: [f32; 3],
     /// The level geometry's id ([`RenderDevice::fast_world`]).
     pub world: u64,
     pub polygons: FastPolys<'a>,
@@ -942,6 +1001,8 @@ pub struct FastDraw<'a> {
     pub uv0: [f32; 3],
     /// The narrowed rectangle `[x, y, w, h]` in back-buffer pixels (cut with the viewport); `None`: the viewport.
     pub scissor: Option<[u32; 4]>,
+    /// What the surface is made of, `None` for a draw that shows no surface of its own.
+    pub surface: Option<Surface>,
 }
 
 /// Errors of device creation and read-back.
@@ -957,6 +1018,24 @@ pub enum DeviceError {
     Readback(String),
     #[error("invalid request: {0}")]
     Invalid(String),
+}
+
+/// How finished pictures reach the display.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VSync {
+    /// Wait for the vertical blank.
+    #[default]
+    On,
+    /// Show a picture at once. It can tear.
+    Off,
+    /// Wait for the vertical blank, but show a late picture at once.
+    Adaptive,
+    /// Never wait: the newest picture is shown at the vertical blank and older ones are dropped.
+    Newest,
+}
+
+impl VSync {
+    pub const ALL: [Self; 4] = [Self::On, Self::Off, Self::Adaptive, Self::Newest];
 }
 
 /// The engine's interface to the renderer. Requests are executed in order; states persist
@@ -1008,6 +1087,16 @@ pub trait RenderDevice {
     /// The world pass may use a larger target. Finish it before any UI draws.
     fn set_image_quality(&mut self, _settings: vtm_formats::config::ImageQuality) {}
     fn begin_world_image(&mut self) {}
+    /// Called right after [`RenderDevice::begin_world_image`]: whether [`RenderDevice::illuminate_room`] will light
+    /// this frame's world. With DLSS on the lights are then worked out before the scene is enlarged.
+    fn expect_atmosphere(&mut self, _on: bool) {}
+    /// Light and scatter the scene colour before sharpening or drawing the interface.
+    fn illuminate_room(
+        &mut self,
+        _light: &crate::atmosphere::Frame,
+        _view: &crate::world3d::scene::WorldView,
+    ) {
+    }
     fn finish_world_image(&mut self, _output_rect: [u32; 4]) {}
     /// The anti-aliasing setting ([`AntiAlias`], `anti alias` §4): takes effect at once (the scene's targets and pipelines are made
     /// anew, as at a resize, after the pending requests are carried out). Returns the samples per pixel in effect,
@@ -1029,6 +1118,10 @@ pub trait RenderDevice {
     /// asked: a mode NGX could not make, DLSS unavailable). `dlss` rev 2 §7 names this state.
     fn dlss_mode(&self) -> Dlss {
         Dlss::OFF
+    }
+    /// Actual size of the 3D input before DLSS reconstructs the output.
+    fn dlss_input_size(&self) -> Option<(u32, u32)> {
+        None
     }
     /// Whether the device draws the scene with DLSS now, so that scene draws should carry previous positions
     /// ([`RenderDevice::set_motion`]).
@@ -1064,6 +1157,10 @@ pub trait RenderDevice {
     fn rt_mode(&self) -> RayTracing {
         RayTracing::OFF
     }
+    /// The world view of a frame starts that has passes after it (an atmosphere) but no ray tracing, which keeps a
+    /// G-buffer of its own: the device keeps the normal and the kind of the surface at every pixel its fast draws show
+    /// until [`RenderDevice::finish_world_image`].
+    fn surfaces_begin(&mut self) {}
     /// The kind of each polygon of the fast path's level geometry `id` ([`RenderDevice::set_fast_world`]) for the scene
     /// of rays: 0 left out, 1 opaque, 2 alpha-tested. Kept until the geometry is replaced.
     fn rt_world_kinds(&mut self, _id: u64, _kinds: &[u8]) {}
@@ -1125,10 +1222,48 @@ pub trait RenderDevice {
     /// The image the window's output pass draws last over every following present ([`OutputOverlay`]), or none.
     /// Devices without a window ignore it.
     fn set_output_overlay(&mut self, _overlay: Option<&OutputOverlay>) {}
+    /// Draws an interface list over everything drawn so far, after DLSS and the world's resolve, at the size of the
+    /// output and in the colours of [`Layer::Ui`] (see [`crate::ui2d`]). Captures contain it. Whether the device can.
+    fn draw_ui(
+        &mut self,
+        _frame: &crate::ui2d::UiFrame,
+        _textures: &crate::ui2d::UiTextures,
+    ) -> bool {
+        false
+    }
+    /// Makes a texture of [`crate::ui2d::UiTextures::target`] the output, cleared to a straight `0xAARRGGBB` colour,
+    /// until [`RenderDevice::end_ui_target`]. `false`: nothing happened (unknown texture, or one is open already).
+    fn begin_ui_target(
+        &mut self,
+        _texture: crate::ui2d::UiTexture,
+        _textures: &crate::ui2d::UiTextures,
+        _clear_argb: u32,
+    ) -> bool {
+        false
+    }
+    /// The screen is the output again. A present and a new size do this by themselves.
+    fn end_ui_target(&mut self) {}
+    /// Whether this device holds pixels for the texture (a target: that it was drawn once).
+    fn ui_target_ready(&self, _texture: crate::ui2d::UiTexture) -> bool {
+        false
+    }
     /// The window's present mode from the next present on: on the display's vertical blank
     /// with `vsync`, else without waiting for it; the window's surface is configured anew when the mode changes. The
     /// same call on every backend. Devices without a window ignore it.
     fn set_vsync(&mut self, _vsync: bool) {}
+    /// Like [`RenderDevice::set_vsync`] with the finer choices of [`VSync`]. One the display cannot do presents on
+    /// the vertical blank.
+    fn set_sync(&mut self, sync: VSync) {
+        self.set_vsync(sync != VSync::Off);
+    }
+    /// Whether the window's display can present this way.
+    fn offers_sync(&self, sync: VSync) -> bool {
+        matches!(sync, VSync::On | VSync::Off)
+    }
+    /// Waits for the window's next picture now instead of in [`RenderDevice::present`], with one frame at most
+    /// waiting for the display from then on. The caller reads the input after it, so a frame shows the newest input.
+    /// Devices without a window ignore it.
+    fn await_picture(&mut self) {}
     /// Ends a frame (shows it, through the gamma ramp, when the device has a window).
     fn present(&mut self) -> Result<(), DeviceError>;
     /// The time the last [`RenderDevice::present`] was blocked on the display: getting the window's next surface

@@ -17,6 +17,7 @@
 //!   `m4/cam_headlook`);
 //! * not implemented yet: the developer free-camera flight and path editing.
 
+pub mod collision;
 pub mod follow;
 pub mod overlay;
 pub mod path;
@@ -37,8 +38,29 @@ use pose::{add, length, lerp, scale, sub};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ThingId(pub u32);
 
+/// The near plane used for the rendered world and its collision volume.
+pub const NEAR: f32 = 10.;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Framing {
+    Follow,
+    Pan,
+    Preview,
+}
+
 /// What the camera asks of the world.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum SpeakerPose {
+    Standing,
+    Seated,
+    Reclining,
+    Moving,
+}
+
 pub trait CameraWorld {
+    fn tactical_space(&self) -> Option<collision::Space<'_>> {
+        None
+    }
     /// A thing's position; `None` when it does not exist.
     fn thing_position(&self, id: ThingId) -> Option<Vec3>;
     /// A thing's orientation axes; `None` when it does not exist.
@@ -235,6 +257,17 @@ pub struct Camera {
     fov: f32,
     fov_goal: f32,
     follow: Follow,
+    follow_height: f32,
+    melee_offset: Vec3,
+    opponent: Option<Vec3>,
+    melee_width: f32,
+    melee_tilt: f32,
+    aspect: f32,
+    pan_from: Option<Vec3>,
+    safe_pivot: Option<Vec3>,
+    framing: Framing,
+    cutaway: bool,
+    previous_orbit: Option<(f32, f32)>,
     path: Option<Playback>,
     shot: ShotState,
     overlays: Overlays,
@@ -266,6 +299,17 @@ impl Camera {
             fov: DEFAULT_FOV,
             fov_goal: DEFAULT_FOV,
             follow: Follow::default(),
+            follow_height: follow::TARGET_HEIGHT,
+            melee_offset: [0.; 3],
+            opponent: None,
+            melee_width: 1.,
+            melee_tilt: 0.,
+            aspect: 16. / 9.,
+            pan_from: None,
+            safe_pivot: None,
+            framing: Framing::Follow,
+            cutaway: false,
+            previous_orbit: None,
             path: None,
             shot: ShotState::default(),
             overlays: Overlays::default(),
@@ -287,7 +331,11 @@ impl Camera {
     /// contains the eye; otherwise the first sector whose hull contains it becomes the camera's; when none does
     /// (a blended shot passing through solid ground, an eye outside the level) the kept sector stays.
     fn retest_sector(&mut self, world: &dyn CameraWorld) {
-        if let Some(s) = world.sector_containing(self.eye, self.sector) {
+        // A tactical lens may be above the roof or behind a wall. Starting
+        // the portal walk from that room would reveal its occupants and
+        // clip the party. Use the actual aim point's sector instead.
+        let sample = self.tactical_focus().unwrap_or(self.eye);
+        if let Some(s) = world.sector_containing(sample, self.sector) {
             self.sector = Some(s);
         }
     }
@@ -325,7 +373,33 @@ impl Camera {
 
     /// The horizontal field of view in degrees.
     pub fn fov(&self) -> f32 {
-        self.fov
+        if self.melee_width == 1. {
+            return self.fov;
+        }
+        // The lens is horizontal. Preserve the vertical view on wide
+        // displays in the renderer, the mouse ray and the HUD projection.
+        2. * ((self.fov * 0.5).to_radians().tan() * self.melee_width)
+            .atan()
+            .to_degrees()
+    }
+
+    /// Reserve part of the view for the extra action rows. Both the renderer
+    /// and the mouse ray use the adjusted basis and horizontal field of view.
+    pub fn set_mines_viewport(&mut self, (width, height): (u32, u32), covered: f32) {
+        let aspect = width.max(1) as f32 / height.max(1) as f32;
+        self.aspect = aspect;
+        let extra = covered.clamp(0., 0.22);
+        self.melee_width = (aspect * 9. / 16.).clamp(1., 2.) * (1. + extra);
+        let tangent = (self.fov() * 0.5).to_radians().tan() / aspect;
+        self.melee_tilt = (extra * tangent).atan().to_degrees().min(8.);
+    }
+
+    /// Conversation shots use the original 4:3 vertical framing. Add room on
+    /// the sides of wider screens without cropping the speaker's head.
+    pub fn set_dialogue_viewport(&mut self, (width, height): (u32, u32)) {
+        let aspect = width.max(1) as f32 / height.max(1) as f32;
+        self.melee_width = (aspect * 3. / 4.).clamp(1., 2.5);
+        self.melee_tilt = 0.;
     }
 
     pub fn follow(&self) -> &Follow {
@@ -496,6 +570,11 @@ impl Camera {
         }
     }
 
+    /// A nearby visible opponent, for the next tactical camera update.
+    pub fn frame_opponent(&mut self, chest: Option<Vec3>) {
+        self.opponent = chest;
+    }
+
     /// The option `AutoSlew`.
     pub fn set_autoslew(&mut self, on: bool) {
         self.follow.autoslew.enabled = on;
@@ -662,6 +741,115 @@ impl Camera {
     }
 
     /// `CodexCamera.SetupOneShot(A)`.
+    /// Frame a speaking actor from the listener's side. In narrow streets,
+    /// choose a clear angle before shortening the lens-to-actor distance.
+    pub fn frame_dialogue(
+        &mut self,
+        world: &dyn CameraWorld,
+        actor: ThingId,
+        listener: ThingId,
+        crowd: &[ThingId],
+        pose: SpeakerPose,
+    ) {
+        let Some(origin) = world.thing_position(actor) else {
+            return;
+        };
+        let mut focus = world.head_point(actor).unwrap_or(origin);
+        let height = focus[2] - origin[2];
+        if !(63.0..=185.0).contains(&height) || length(sub(focus, origin)) > 208. {
+            focus = add(origin, [0., 0., 112.]);
+        }
+        let seated = pose == SpeakerPose::Seated;
+        let reclining = pose == SpeakerPose::Reclining;
+        let moving = pose == SpeakerPose::Moving;
+        let reach = if moving { 187. } else { 118. };
+        if moving {
+            focus = add(origin, [0., 0., 74.]);
+        } else if reclining {
+            focus = add(origin, [0., 0., 12.]);
+        } else {
+            focus[2] -= if seated { 38. } else { 13. };
+        }
+        let mut axis = world
+            .thing_position(listener)
+            .map_or([0.; 3], |p| sub(p, origin));
+        axis[2] = 0.;
+        if length(axis) < 8. {
+            axis = world.thing_basis(actor).unwrap_or_default().forward;
+            axis[2] = 0.;
+        }
+        if length(axis) < 0.1 {
+            axis = [0., 1., 0.];
+        }
+        let axis = pose::normalise(axis);
+        let mut best = (f32::NEG_INFINITY, axis, 90.);
+        for turn in [
+            28., -28., 45., -45., 0., 64., -64., 85., -85., 120., -120., 180.,
+        ] {
+            let mut dir = shot::rot_z(axis, if seated { turn * 0.1 } else { turn });
+            dir[2] = if reclining {
+                1.15
+            } else if moving {
+                0.42
+            } else {
+                0.045
+            };
+            let dir = pose::normalise(dir);
+            let d = world
+                .shot_line_test(Some(actor), focus, dir, reach + 10.)
+                .map_or(reach, |n| (n - 12.).clamp(0., reach));
+            if d < 25. {
+                continue;
+            }
+            let mut score =
+                d - (turn.abs() - if reclining || moving { 80. } else { 24. }).abs() * 0.58;
+            for &id in crowd {
+                if id == actor {
+                    continue;
+                }
+                let Some(p) = world.thing_position(id) else {
+                    continue;
+                };
+                if p[2] > focus[2] + 30. || p[2] + 164. < focus[2] {
+                    continue;
+                }
+                let v = sub(p, origin);
+                let along = v[0] * dir[0] + v[1] * dir[1];
+                if along > 0. && along < d + 24. {
+                    let across = (v[0] * dir[1] - v[1] * dir[0]).abs();
+                    score -= (64. - across).max(0.) * 5.;
+                }
+            }
+            if score > best.0 {
+                best = (score, dir, d);
+            }
+        }
+        let (_, dir, d) = best;
+        self.enter_shot();
+        self.shot.a = Some(actor);
+        self.shot.b = None;
+        self.shot.cache = Default::default();
+        self.shot.blend_ms = 0.;
+        self.fov = if reclining || moving { 73. } else { 52. };
+        self.fov_goal = self.fov;
+        self.shot.active = Some(ActiveShot {
+            kind: 6,
+            rise: 2,
+            step: 0,
+            mirror: false,
+            geometry: Some(shot::Geometry {
+                fov: self.fov,
+                aim: focus,
+                centre: focus,
+                dir: [dir[0], dir[1], dir[2] - 0.1],
+                near: d,
+                far: d,
+                ramp: [d; 5],
+            }),
+        });
+        self.shot_pose(world, 0.);
+    }
+
     pub fn setup_one_shot(&mut self, world: &dyn CameraWorld, a: ThingId) {
         self.setup_cutscene(world, a, None);
     }
@@ -858,6 +1046,309 @@ impl Camera {
         self.basis = Basis::from_euler(angles);
     }
 
+    /// Frame a ground-level melee while retaining orbit, zoom and collision.
+    pub fn frame_melee(&mut self) {
+        self.set_autoslew(false);
+        self.follow_height = 48.;
+        self.melee_offset = [0.; 3];
+        self.pan_from = None;
+        self.safe_pivot = None;
+        self.framing = Framing::Follow;
+        self.follow.pitch = 303.;
+        self.fov = 91.;
+        self.fov_goal = self.fov;
+        self.follow.yaw += 33.;
+        self.follow.update_goal();
+        self.follow.dist = self.follow.goal;
+    }
+
+    /// Stand behind the party leader as after an arrival, but at a given heading. The distance in game units and the
+    /// angle below the horizon in degrees are those of play unless they are given.
+    pub fn frame_spot(&mut self, yaw: f32, distance: Option<f32>, down: Option<f32>) {
+        self.mode = CameraMode::Follow;
+        self.follow.blend = None;
+        self.follow.scale = 1.;
+        self.frame_melee();
+        self.follow.yaw = yaw.rem_euclid(360.);
+        if let Some(down) = down {
+            self.follow.pitch = (360. - down).clamp(follow::PITCH_MIN, 358.);
+        }
+        if let Some(distance) = distance {
+            self.follow.scale = distance / follow::goal(self.follow.pitch, 1.);
+        }
+        self.cutaway = true;
+        self.update_orbit_goal();
+        self.follow.dist = self.follow.goal;
+    }
+
+    /// Hold the lens at a free place of the level. The next [`Camera::frame_spot`] returns to the party.
+    pub fn frame_free(&mut self, eye: Vec3, yaw: f32, down: f32) {
+        self.mode = CameraMode::Free;
+        self.cutaway = false;
+        self.fov = 91.;
+        self.fov_goal = self.fov;
+        self.set_pose(eye, Angles::new((360. - down).rem_euclid(360.), 0., yaw));
+        self.look = add(eye, self.basis.forward);
+    }
+
+    /// Seed an orbit from a repeatable lighting review angle, then use the
+    /// usual follow sweep so the view still respects world geometry.
+    pub fn frame_review(&mut self, offset: Vec3, yaw: f32, pitch: f32, scale: f32) {
+        self.set_autoslew(false);
+        self.melee_offset = offset;
+        self.pan_from = None;
+        self.safe_pivot = None;
+        self.framing = Framing::Preview;
+        self.cutaway = false;
+        self.follow_height = 48.;
+        self.follow.yaw = yaw.rem_euclid(360.);
+        self.follow.pitch = pitch.clamp(follow::PITCH_MIN, 358.);
+        self.follow.scale = scale.clamp(0.39, 1.);
+        self.follow.update_goal();
+        self.follow.dist = self.follow.goal;
+        self.fov = 91. + ((offset[0].hypot(offset[1]) - 85.) * 0.095).clamp(0., 13.);
+        self.fov_goal = self.fov;
+    }
+
+    pub fn set_mines_overhead(&mut self, overhead: bool) {
+        if overhead {
+            self.previous_orbit
+                .get_or_insert((self.follow.pitch, self.follow.scale));
+            self.follow.pitch = follow::PITCH_MIN;
+            self.follow.scale = 1.94;
+        } else {
+            (self.follow.pitch, self.follow.scale) =
+                self.previous_orbit.take().unwrap_or((303., 1.));
+        }
+        self.update_orbit_goal();
+    }
+
+    /// A tactical view is anchored to a real floor. The eye is a virtual
+    /// projection point and can safely pass through foreground scenery.
+    pub fn tactical_focus(&self) -> Option<Vec3> {
+        (self.cutaway && self.mode == CameraMode::Follow).then_some(self.look)
+    }
+
+    fn orbit_pitch(&self) -> f32 {
+        if !self.cutaway {
+            return self.follow.pitch;
+        }
+        // Pulling back lifts the view. Keep the requested pitch so zooming
+        // back in restores the user's angle instead of forcing another orbit.
+        let t = ((self.follow.scale - 1.) / 1.2).clamp(0., 1.);
+        self.follow.pitch + (275. - self.follow.pitch) * t * t * (3. - 2. * t)
+    }
+    fn update_orbit_goal(&mut self) {
+        self.follow.goal =
+            follow::goal(self.orbit_pitch().max(follow::PITCH_MIN), self.follow.scale);
+    }
+
+    /// Keep a user's orbit and zoom when a closer wall enters the view.
+    pub fn tactical_view(
+        &mut self,
+        offset: Vec3,
+        orbit: [f32; 2],
+        scroll: f32,
+        dt: u32,
+        outdoors: bool,
+        framing: Framing,
+    ) {
+        self.framing = framing;
+        self.cutaway = framing != Framing::Preview;
+        let weight = 1. - (-0.011 * dt as f32).exp();
+        let spread = offset[0].hypot(offset[1]);
+        let goal = 91. + ((spread - 85.) * 0.095).clamp(0., 13.);
+        self.fov += (goal - self.fov) * weight;
+        self.fov_goal = self.fov;
+        let mut aim = offset;
+        // A shallow close orbit should keep the face inside the top edge.
+        if framing == Framing::Follow {
+            aim[2] += 18.
+                * ((self.follow.pitch - 309.) / 25.).clamp(0., 1.)
+                * ((0.8 - self.follow.scale) / 0.28).clamp(0., 1.);
+        }
+        for (p, to) in self.melee_offset.iter_mut().zip(aim) {
+            *p += (to - *p) * weight;
+        }
+        self.follow.yaw = (self.follow.yaw + orbit[0]).rem_euclid(360.);
+        // A near-horizontal orbit still allows the outdoor skyline.
+        let limit = if outdoors { 358. } else { follow::PITCH_MAX };
+        self.follow.pitch = (self.follow.pitch + orbit[1]).clamp(follow::PITCH_MIN, limit);
+        self.follow.scale = (self.follow.scale * (-scroll * 0.105).exp()).clamp(0.39, 2.2);
+        self.update_orbit_goal();
+    }
+
+    /// Constrain a manual pan at the same height as the visible pivot.
+    /// Returning the constrained anchor avoids accumulating hidden movement
+    /// on the other side of a wall while a direction key is held.
+    pub fn pan_anchor(&self, world: &dyn CameraWorld, from: Vec3, to: Vec3) -> Vec3 {
+        let Some(space) = world.tactical_space() else {
+            return to;
+        };
+        let lift = [0., 0., self.follow_height];
+        // The pivot slides along architecture. A canopy, hanging light or
+        // wooden bench is not a wall. Gate doors are tested by the caller.
+        let geometry = collision::Space {
+            obstacles: &Default::default(),
+            ..space
+        };
+        sub(geometry.slide(add(from, lift), add(to, lift), 4.), lift)
+    }
+
+    /// Enclose all four near corners, including the expanded-bar framing
+    /// and the wider horizontal FOV on ultrawide displays.
+    pub fn lens_radius(&self) -> f32 {
+        let w = NEAR * (self.fov() * 0.5).to_radians().tan();
+        let h = w / self.aspect.max(0.1);
+        NEAR.hypot(w.hypot(h)) + 1.5
+    }
+
+    fn constrained_pose(
+        &mut self,
+        space: collision::Space<'_>,
+        pos: Vec3,
+        desired: Vec3,
+        back: Vec3,
+    ) -> f32 {
+        let root = add(pos, [0., 0., self.follow_height]);
+        if self.cutaway {
+            let geometry = collision::Space {
+                obstacles: &Default::default(),
+                ..space
+            };
+            let focus = if self.framing == Framing::Pan {
+                geometry.slide(self.pan_from.unwrap_or(root), desired, 4.)
+            } else {
+                geometry.limit(root, desired, 3.)
+            };
+            self.pan_from = Some(focus);
+            self.safe_pivot = Some(focus);
+            self.eye = add(focus, scale(pose::normalise(back), self.follow.dist));
+            self.look = focus;
+            return self.orbit_pitch();
+        }
+        let r = self.lens_radius();
+        let focus = match self.framing {
+            Framing::Preview => desired,
+            Framing::Pan => space.slide(self.pan_from.unwrap_or(root), desired, r),
+            Framing::Follow => space.limit(root, desired, r),
+        };
+        // Smoothing two legal pan points can cut across a corner. Start the
+        // next frame from the last reachable point, including on a recenter.
+        self.pan_from = Some(focus);
+        self.melee_offset = sub(focus, root);
+        let (mut focus, mut eye) = space.frame(focus, self.safe_pivot, back, self.follow.dist, r);
+        // When terrain forces the lens inside the party, try the nearest
+        // clear azimuth. Respect close zoom, panning and aimed previews.
+        let reach = length(sub(eye, focus));
+        if reach < 110. && self.framing == Framing::Follow && self.follow.goal > 128. {
+            let distance = self.follow.goal.min(250.);
+            let yaw = self.follow.yaw;
+            let mut best = reach;
+            for turn in [40., -40., 80., -80., 120., -120., 180.] {
+                let dir = scale(
+                    Basis::from_euler(Angles::new(self.follow.pitch, 0., yaw + turn)).forward,
+                    -1.,
+                );
+                let (_, candidate) = space.frame(focus, Some(focus), dir, distance, r);
+                let span = length(sub(candidate, focus));
+                if span > best + 16. {
+                    eye = candidate;
+                    self.follow.yaw = (yaw + turn).rem_euclid(360.);
+                    best = span;
+                    if best >= 170. {
+                        break;
+                    }
+                }
+            }
+            if best > reach {
+                self.follow.dist = best;
+            }
+        }
+        // A collision-free orbit can still leave the second fighter behind
+        // a door jamb. Test the final eye, including the switch blend.
+        let opponent = self
+            .opponent
+            .take()
+            .filter(|_| self.framing == Framing::Follow);
+        // During a party switch the old fighter can be on the other side
+        // of a pillar, or the new one can be below the action bar.
+        let chest = add(pos, [0., 0., 78.]);
+        let clear = |p, q| length(sub(space.limit(p, q, 0.05), q)) < 1.;
+        let tangent = (self.fov() * 0.5).to_radians().tan();
+        let in_view = |p, pivot, yaw, subject| {
+            let pitch = collision::pitch(sub(p, pivot), self.follow.pitch) - self.melee_tilt;
+            let basis = Basis::from_euler(Angles::new(pitch, 0., yaw));
+            let ray = sub(subject, p);
+            let half = pose::dot(ray, basis.forward) * tangent;
+            let height = pose::dot(ray, basis.up) * self.aspect;
+            half > NEAR
+                && pose::dot(ray, basis.right).abs() < half * 0.86
+                && height > -half * 0.49
+                && height < half * 0.8
+                && clear(p, subject)
+        };
+        if self.framing == Framing::Follow
+            && (opponent.is_some_and(|target| !in_view(eye, focus, self.follow.yaw, target))
+                || length(self.melee_offset) > 12. && !in_view(eye, focus, self.follow.yaw, chest))
+        {
+            // Prefer a steeper pitch on the same azimuth. Turn only if
+            // there is no overhead clearance, e.g. under a low lintel.
+            // Start the new view between the fighters to keep
+            // both clear of the initiative strip at the far end of the room.
+            let centre = opponent.map_or(root, |target| {
+                space.limit(root, scale(add(chest, target), 0.5), r)
+            });
+            let distance = self.follow.dist;
+            for (pitch, turn) in [
+                (self.follow.pitch, 0.),
+                (292., 0.),
+                (282., 0.),
+                (303., 35.),
+                (303., -35.),
+                (303., 75.),
+                (303., -75.),
+                (303., 180.),
+            ] {
+                let yaw = self.follow.yaw + turn;
+                let dir = scale(Basis::from_euler(Angles::new(pitch, 0., yaw)).forward, -1.);
+                let (pivot, candidate) = space.frame(centre, Some(focus), dir, distance, r);
+                if length(sub(candidate, pivot)) > 110.
+                    && in_view(candidate, pivot, yaw, chest)
+                    && opponent.is_none_or(|target| in_view(candidate, pivot, yaw, target))
+                {
+                    focus = pivot;
+                    self.pan_from = Some(pivot);
+                    self.melee_offset = sub(pivot, root);
+                    self.follow.blend = None;
+                    eye = candidate;
+                    self.follow.yaw = yaw.rem_euclid(360.);
+                    break;
+                }
+            }
+        }
+        self.safe_pivot = Some(focus);
+        self.follow.dist = self.follow.dist.min(length(sub(eye, focus)).max(85.));
+        self.eye = eye;
+        self.look = focus;
+        let pitch = collision::pitch(sub(eye, focus), self.follow.pitch);
+        // Keep the far face below the initiative strip without moving the
+        // lens or changing the player's preferred orbit. The swept sphere
+        // already encloses every orientation of the near plane.
+        let Some(target) = opponent else {
+            return pitch;
+        };
+        let basis = Basis::from_euler(Angles::new(pitch - self.melee_tilt, 0., self.follow.yaw));
+        let to_head = sub(add(target, [0., 0., 42.]), eye);
+        let forward = pose::dot(to_head, basis.forward);
+        if forward <= NEAR {
+            return pitch;
+        }
+        let elevation = pose::dot(to_head, basis.up).atan2(forward);
+        let limit = (0.56 * (self.fov() * 0.5).to_radians().tan() / self.aspect).atan();
+        (pitch + (elevation - limit).to_degrees().clamp(0., 12.)).min(358.)
+    }
+
     /// The follow pose rule.
     fn follow_pose(&mut self, world: &dyn CameraWorld, dt_s: f32, dt_ms: f32) {
         let rotating = self.follow.rotate(dt_s);
@@ -872,26 +1363,39 @@ impl Camera {
         {
             self.follow.yaw = yaw;
         }
-        let angles = Angles::new(self.follow.pitch, 0.0, self.follow.yaw);
+        let initial_yaw = self.follow.yaw;
+        let mut angles = Angles::new(self.orbit_pitch(), 0.0, initial_yaw);
         let basis = Basis::from_euler(angles);
         if let Some(pos) = thing {
-            let t = add(pos, [0.0, 0.0, follow::TARGET_HEIGHT]);
+            let t = add(add(pos, self.melee_offset), [0.0, 0.0, self.follow_height]);
             let t = self.follow.blended_target(t, dt_ms);
             let back = scale(basis.forward, -1.0);
-            if let Some(hit) =
-                world.follow_sweep(target, t, back, self.follow.dist, follow::SPHERE_RADIUS)
-            {
-                self.follow.dist = hit;
-                self.follow.goal = hit;
+            if let Some(space) = world.tactical_space() {
+                angles.pitch = self.constrained_pose(space, pos, t, back);
+                angles.yaw = self.follow.yaw;
+            } else {
+                if let Some(hit) =
+                    world.follow_sweep(target, t, back, self.follow.dist, follow::SPHERE_RADIUS)
+                {
+                    self.follow.dist = hit;
+                    self.follow.goal = hit;
+                }
+                let d = self.follow.dist;
+                let f = basis.forward;
+                self.eye = [t[0] - d * f[0], t[1] - d * f[1], t[2] - d * f[2]];
+                self.look = t;
             }
-            let d = self.follow.dist;
-            let f = basis.forward;
-            self.eye = [t[0] - d * f[0], t[1] - d * f[1], t[2] - d * f[2]];
-            self.look = t;
         }
-        self.angles = angles;
-        self.basis = basis;
-        self.follow.update_goal();
+        // Sweep from the true focus as usual, then look a little farther
+        // down. Enlarging the HUD cannot move the eye through a ceiling.
+        if self.melee_tilt > 0. || angles.pitch != self.follow.pitch || angles.yaw != initial_yaw {
+            self.angles = Angles::new((angles.pitch - self.melee_tilt).max(272.), 0., angles.yaw);
+            self.basis = Basis::from_euler(self.angles);
+        } else {
+            self.angles = angles;
+            self.basis = basis;
+        }
+        self.update_orbit_goal();
     }
 
     /// The head-look pose rule: the eye at the viewer's `Helmet` point (without one, its position raised by

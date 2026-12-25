@@ -1,0 +1,89 @@
+// Opens and closes every main window with its key and writes what each costs.
+mine
+skip scene
+expect panel World
+cost on
+wait 1000
+cost report world
+
+key I
+until panel Inventory 1000
+cost on
+wait 600
+cost report inventory
+shot inventory
+key ESC
+until panel World 1000
+
+key N
+until panel Sheet 1000
+cost on
+wait 600
+cost report sheet
+shot sheet
+key ESC
+until panel World 1000
+
+key M
+until panel Map 1000
+cost on
+wait 600
+cost report map
+shot map
+key ESC
+until panel World 1000
+
+key J
+until panel Journal 1000
+cost on
+wait 600
+cost report journal
+shot journal
+key ESC
+until panel World 1000
+
+key shift+L
+until panel Log 1000
+cost on
+wait 600
+cost report log
+shot log
+key ESC
+until panel World 1000
+
+key K
+until panel Maneuvers 1000
+cost on
+wait 600
+cost report maneuvers
+shot maneuvers
+key ESC
+until panel World 1000
+
+key shift+I
+until panel Camp 1000
+cost on
+wait 600
+cost report camp
+shot camp
+key ESC
+until panel World 1000
+
+key F11
+until panel Keys 1000
+cost on
+wait 600
+cost report keys
+shot keys
+key ESC
+until panel World 1000
+
+key ESC
+until panel Menu 1000
+cost on
+wait 600
+cost report menu
+shot menu
+key ESC
+until panel World 1000
+

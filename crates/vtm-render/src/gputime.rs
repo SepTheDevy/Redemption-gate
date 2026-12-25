@@ -51,6 +51,17 @@ pub struct RtTimer<'a>(Option<(&'a wgpu::QuerySet, u32)>);
 #[cfg(feature = "raytracing")]
 impl RtTimer<'_> {
     pub fn stamp(&self, enc: &mut wgpu::CommandEncoder, mark: RtMark) {
+        crate::marks::mark(
+            enc,
+            [
+                "idle",
+                "rt scene build",
+                "rt trace",
+                "rt temporal",
+                "rt spatial",
+                "rt composite",
+            ][mark as usize],
+        );
         if let Some((set, first)) = self.0 {
             stamp(enc, set, first + mark as u32, true);
         }

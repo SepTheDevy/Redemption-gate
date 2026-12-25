@@ -332,19 +332,36 @@ impl BusOutput {
         }
     }
 
+    /// Discard audio queued before a location change or a save reload.
+    pub fn discard_queued(&mut self) {
+        self.current();
+        // SAFETY: the source belongs to the current context. Stopping marks
+        // all queued buffers processed, so reclaim can take them back.
+        unsafe {
+            (self.al.fns.source_stop)(self.source);
+        }
+        self.reclaim();
+    }
+
     /// Real-time output: keep the source's queue filled from the mixer. Call it regularly (every game frame).
     pub fn pump(&mut self, mixer: &mut Mixer) {
         self.current();
         self.reclaim();
-        let mut buf = vec![0i16; BUFFER_FRAMES * 2];
+        // Keep enough audio for a slow game frame. Reduce the response time
+        // of the positional mix from 261 ms to 98 ms of queued sound at most.
+        let frames = if mixer.cave_active() {
+            3 * crate::mixer::FRAGMENT as usize
+        } else {
+            BUFFER_FRAMES
+        };
+        let mut buf = vec![0i16; frames * 2];
         while !self.free.is_empty() {
             let n = mixer.read(&mut buf);
             if n == 0 {
                 break;
             }
-            let chunk = buf[..n * 2].to_vec();
-            self.queue(&chunk);
-            if n < BUFFER_FRAMES {
+            self.queue(&buf[..n * 2]);
+            if n < frames {
                 break;
             }
         }

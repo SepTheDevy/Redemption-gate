@@ -19,11 +19,14 @@ struct FastRec {
     uv0: vec4<f32>,
     // Back-buffer width and height; DLSS render size over output size, x and y.
     size: vec4<f32>,
-    // The jitter in clip units per unit of w (x, y); z, w unused.
+    // The jitter in clip units per unit of w (x, y); z the byte of the surface's kind (surface.rs) as the alpha of
+    // the G-buffer's albedo stores it; w unused.
     jit: vec4<f32>,
-    // Ray tracing: xyz the geometry's origin relative to the eye, w the bits of the
-    // G-buffer word (class << 24 | thing id). Zero while ray tracing is off.
+    // xyz the geometry's origin relative to the eye, for the normals of the G-buffer; w the bits of ray tracing's
+    // G-buffer word (class << 24 | thing id). Zero while nothing needs them.
     rt: vec4<f32>,
+    focus: vec4<f32>,
+    actor: vec4<f32>,
 }
 
 @group(0) @binding(0) var<storage, read> frec: array<FastRec>;
@@ -57,6 +60,9 @@ override FOG_MODE: u32 = 0u;
 override ALPHA_TEST: bool = false;
 override ALPHA_FUNC: u32 = 7u;
 override ALPHA_REF: u32 = 0u;
+// Where a blended surface shows (RtWrite::Blended of fast.rs): 0 everywhere, 1 by its opacity, 2 by its light, 3 by
+// both. 0 for every other draw.
+override SHOWS: u32 = 0u;
 
 struct FVOut {
     @builtin(position) @invariant pos: vec4<f32>,
@@ -70,9 +76,27 @@ struct FVOut {
     @location(6) @interpolate(flat) fogc: vec4<f32>,
     @location(7) @interpolate(flat) fog: vec4<f32>,
     @location(8) @interpolate(flat) motion_scale: vec2<f32>,
-    // Ray tracing: the position relative to the eye and the G-buffer word.
+    // The G-buffer: the position relative to the eye and ray tracing's word.
     @location(9) wpos: vec3<f32>,
     @location(10) @interpolate(flat) rtid: u32,
+    @location(11) @interpolate(flat) focus: vec4<f32>,
+    @location(12) @interpolate(flat) actor: vec4<f32>,
+    @location(13) @interpolate(flat) surface: f32,
+    // Which way the rounded surface of a model faces, none for the flat walls of a level.
+    @location(14) facing: vec3<f32>,
+}
+
+// Models hold the direction of each corner in their idle light map coordinates (`world3d::facing`).
+const APART: f32 = 64.0;
+
+fn rounded(t: vec2<f32>) -> vec3<f32> {
+    if (t.x <= APART - 2.0) {
+        return vec3<f32>(0.0);
+    }
+    let f = t - APART;
+    let z = 1.0 - abs(f.x) - abs(f.y);
+    let back = max(-z, 0.0);
+    return normalize(vec3<f32>(f - select(vec2<f32>(-back), vec2<f32>(back), f >= vec2<f32>(0.0)), z));
 }
 
 // The vertex stage of a fast draw: position `p` and, for the motion vectors, its position `pp` in the previous frame
@@ -85,7 +109,8 @@ fn fast_vertex(p: vec3<f32>, pp: vec3<f32>, colour: vec4<f32>, t0: vec2<f32>, t1
     // The diffuse word's bytes are B, G, R, A in memory.
     out.diffuse = colour.zyxw;
     out.uv0 = t0 * frec[d].uv0.x + frec[d].uv0.yz;
-    out.uv1 = t1;
+    out.facing = rounded(t1);
+    out.uv1 = select(vec2<f32>(0.0), t1, t1.x <= APART - 2.0);
     out.cur = c.xyw;
     out.prev = vec3<f32>(0.0);
     if (frec[d].fogc.w > 0.0) {
@@ -98,6 +123,9 @@ fn fast_vertex(p: vec3<f32>, pp: vec3<f32>, colour: vec4<f32>, t0: vec2<f32>, t1
     out.motion_scale = vec2<f32>(0.5 * frec[d].size.x * frec[d].size.z, -0.5 * frec[d].size.y * frec[d].size.w);
     out.wpos = p + frec[d].rt.xyz;
     out.rtid = bitcast<u32>(frec[d].rt.w);
+    out.focus = frec[d].focus;
+    out.actor = frec[d].actor;
+    out.surface = frec[d].jit.z;
     return out;
 }
 
@@ -162,7 +190,32 @@ fn fast_fog_amount(in: FVOut) -> f32 {
 
 // The stage chain, specular add, fog, clamp and alpha test of the exact shader (draw.wgsl fs_draw) with the
 // pipeline's constants.
+// The camera ray ends at chest height. Open only the intervening
+// geometry, preserving the floor at the pivot and everything behind it.
+fn aperture(pos: vec3<f32>, focus: vec3<f32>, size: f32, plane: vec3<f32>) -> f32 {
+    // Preserve walls on either side of the sight line. A surface can
+    // occlude the subject only if the segment crosses its plane.
+    let side = dot(pos,plane);
+    let farSide = dot(focus-pos,plane);
+    if (side*farSide <= 0.0) {return 0.0;}
+    let across = smoothstep(0.5,5.5,abs(farSide));
+    let span = max(dot(focus,focus),1.0);
+    let at = dot(pos,focus)/span;
+    let delta = pos-focus*clamp(at,0.0,1.0);
+    let width = size*clamp(0.35+0.65*at,0.35,1.0);
+    let edge = 1.0-smoothstep(0.845,0.995,length(delta)/width);
+    // At a steep, high orbit lift the ceiling as a single piece, leaving
+    // the upright walls for context. Keep the low view's local opening.
+    let top = smoothstep(0.77,0.88,-focus.z/sqrt(span))*smoothstep(530.,695.,sqrt(span));
+    let roof = top*smoothstep(0.58,0.84,abs(plane.z))*smoothstep(138.,176.,pos.z-focus.z);
+    let above = smoothstep(-39.0,-21.0,pos.z-focus.z);
+    let front = 1.0-smoothstep(-29.0,-3.0,(at-1.0)*sqrt(span));
+    return max(edge,roof)*front*above*across;
+}
+
 fn fast_shade(in: FVOut, t0: vec4<f32>, t1: vec4<f32>) -> vec4<f32> {
+    let dn = cross(dpdx(in.wpos),dpdy(in.wpos));
+    let plane = dn/max(length(dn),0.0000001);
     // The level's vertices carry no specular colour: RGB 0, alpha 1 (ffp §6.1).
     let specular = vec4<f32>(0.0, 0.0, 0.0, 1.0);
     var si: StageIn;
@@ -198,6 +251,25 @@ fn fast_shade(in: FVOut, t0: vec4<f32>, t1: vec4<f32>) -> vec4<f32> {
         if (!ff_cmp(ALPHA_FUNC, a8, ALPHA_REF)) {
             discard;
         }
+    }
+    if (in.actor.w > 0.0) {
+        if (in.focus.w > 0.0) {
+            let focus = aperture(in.wpos,in.focus.xyz,in.focus.w,plane);
+            let player = aperture(in.wpos,in.actor.xyz,110.0,plane);
+            let cut = max(focus,player);
+            if (cut > 0.0) {
+                // Screen-stable grain resolves the edge in depth-writing
+                // passes, including the DLSS and ray tracing variants.
+                let noise = fract(52.982 * fract(dot(floor(in.pos.xy),vec2<f32>(0.06711056,0.00583715))));
+                if (cut > noise) {discard;}
+                rgb *= 1.0-0.42*cut;
+            }
+        }
+        let d = length(in.wpos.xy - in.actor.xy) / in.actor.w;
+        let fog = smoothstep(0.68,1.0,d);
+        let grey = dot(rgb,vec3<f32>(0.2126,0.7152,0.0722));
+        rgb = mix(rgb,vec3<f32>(grey*0.57),fog);
+        rgb *= 1.0-0.85*smoothstep(1.0,1.85,d);
     }
     return vec4<f32>(rgb, clamp(a, 0.0, 1.0));
 }
@@ -237,9 +309,12 @@ fn fs_fast_dlss(in: FVOut) -> FastDlssOut {
     return out;
 }
 
-// Ray tracing's G-buffer: the plane normal of the drawn triangle from the screen
-// derivatives of the position relative to the eye, turned towards the eye, with the fog amount; the linear eye depth
-// (clip w); the albedo (stage 0's texel when it reads the material's coordinate set 0, else white); the G-buffer word.
+// The G-buffer: the plane normal of the drawn triangle from the screen
+// derivatives of the position relative to the eye, turned towards the eye, for models the rounded direction between
+// their corners instead, with the fog amount; the linear eye depth
+// (clip w); the albedo (stage 0's texel when it reads the material's coordinate set 0, else white) with the kind of
+// surface in its alpha (rt_kind); ray tracing's word. Without ray tracing the pass has no targets for the depth, the
+// word and the motion.
 fn rt_normal(in: FVOut) -> vec4<f32> {
     var n = cross(dpdx(in.wpos), dpdy(in.wpos));
     let l = length(n);
@@ -251,14 +326,42 @@ fn rt_normal(in: FVOut) -> vec4<f32> {
     if (dot(n, in.wpos) > 0.0) {
         n = -n;
     }
+    let sure = length(in.facing);
+    if (sure > 0.2) {
+        // Cloth shows both its sides. Where corners and triangle disagree, a box keeps its flat faces.
+        let side = dot(in.facing, n) / sure;
+        let round = select(-in.facing, in.facing, side >= 0.0) / sure;
+        n = normalize(mix(n, round, smoothstep(0.2, 0.5, abs(side))));
+        // Nothing that is seen faces away.
+        let dir = normalize(in.wpos);
+        n = normalize(n - dir * max(dot(n, dir) + 0.02, 0.0));
+    }
     return vec4<f32>(n, fast_fog_amount(in));
 }
 
-fn rt_albedo(t0: vec4<f32>) -> vec4<f32> {
-    if (S0_TEX && NSTAGES > 0u && S0_TCI == 0u) {
-        return vec4<f32>(t0.rgb, 1.0);
+// The kind of surface a draw leaves behind. Paint, glass and light that lie on something else (`drawn`: their colour and
+// opacity) leave none where one hardly sees them: from a quarter on they count.
+fn rt_kind(in: FVOut, drawn: vec4<f32>) -> f32 {
+    var strength = 1.0;
+    if (SHOWS == 1u || SHOWS == 3u) {
+        strength = drawn.a;
     }
-    return vec4<f32>(1.0);
+    if (SHOWS >= 2u) {
+        strength = strength * max(drawn.r, max(drawn.g, drawn.b));
+    }
+    return select(0.0, in.surface, strength >= 0.25);
+}
+
+// Pure white stands for a surface without a picture, so the white in a picture stays a step below it.
+fn rt_paint(texel: vec3<f32>) -> vec3<f32> {
+    return min(texel, vec3<f32>(254.0 / 255.0));
+}
+
+fn rt_albedo(in: FVOut, t0: vec4<f32>, drawn: vec4<f32>) -> vec4<f32> {
+    if (S0_TEX && NSTAGES > 0u && S0_TCI == 0u) {
+        return vec4<f32>(rt_paint(t0.rgb), rt_kind(in, drawn));
+    }
+    return vec4<f32>(1.0, 1.0, 1.0, rt_kind(in, drawn));
 }
 
 struct FastRtOut {
@@ -270,7 +373,7 @@ struct FastRtOut {
     @location(5) id: u32,
 }
 
-// An opaque draw (depth write on, no blending) with ray tracing on: the colour and the whole G-buffer.
+// A surface that owns its pixels in the G-buffer: the colour and the whole G-buffer.
 @fragment
 fn fs_fast_rt(in: FVOut) -> FastRtOut {
     let t0 = fast_tex0(in, 0.0);
@@ -280,7 +383,7 @@ fn fs_fast_rt(in: FVOut) -> FastRtOut {
     out.motion = surface_motion(in);
     out.normal = rt_normal(in);
     out.depth = vec4<f32>(in.cur.z, 0.0, 0.0, 0.0);
-    out.albedo = rt_albedo(t0);
+    out.albedo = rt_albedo(in, t0, out.color);
     out.id = in.rtid;
     return out;
 }
@@ -298,7 +401,7 @@ fn fs_fast_rt_albedo(in: FVOut) -> FastRtAlbedoOut {
     let t1 = fast_tex1(in, 0.0);
     var out: FastRtAlbedoOut;
     out.color = fast_shade(in, t0, t1);
-    out.albedo = vec4<f32>(t0.rgb, 1.0);
+    out.albedo = vec4<f32>(rt_paint(t0.rgb), in.surface);
     return out;
 }
 
@@ -312,7 +415,7 @@ struct FastDlssRtOut {
     @location(6) id: u32,
 }
 
-// DLSS and ray tracing together: the DLSS outputs, then the G-buffer.
+// DLSS and the G-buffer together: the DLSS outputs, then the G-buffer.
 @fragment
 fn fs_fast_dlss_rt(in: FVOut) -> FastDlssRtOut {
     let t0 = fast_tex0(in, in.fog.w);
@@ -323,7 +426,7 @@ fn fs_fast_dlss_rt(in: FVOut) -> FastDlssRtOut {
     out.zcopy = vec4<f32>(in.pos.z, 0.0, 0.0, 0.0);
     out.normal = rt_normal(in);
     out.depth = vec4<f32>(in.cur.z, 0.0, 0.0, 0.0);
-    out.albedo = rt_albedo(t0);
+    out.albedo = rt_albedo(in, t0, out.color);
     out.id = in.rtid;
     return out;
 }
@@ -339,7 +442,7 @@ fn fs_fast_dlss_rt_albedo(in: FVOut) -> FastDlssRtAlbedoOut {
     let t1 = fast_tex1(in, in.fog.w);
     var out: FastDlssRtAlbedoOut;
     out.color = fast_shade(in, t0, t1);
-    out.albedo = vec4<f32>(t0.rgb, 1.0);
+    out.albedo = vec4<f32>(rt_paint(t0.rgb), in.surface);
     return out;
 }
 

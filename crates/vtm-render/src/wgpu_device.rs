@@ -19,9 +19,27 @@
 //! copy and motion-vector target by a variant of the draw shader (positions scaled and jittered, motion records of
 //! the draws' previous positions, [`crate::raster::setup_draw_motion`]); when the scene layer ends, NGX evaluates
 //! colour, depth, motion and jitter into an output-size image whose part under the scene's viewport is copied into the
-//! back buffer before the UI layer draws. Off never makes any of it: no target, no pipeline, no pass, no NGX call.
+//! back buffer before the UI layer draws. A frame that announces the added lights ([`RenderDevice::expect_atmosphere`])
+//! gets them at the render size, before the evaluation. Off never makes any of it: no target, no pipeline, no pass, no
+//! NGX call.
 
+mod air;
+#[cfg(test)]
+mod ask;
+mod atmosphere;
+mod bounce;
+mod glow;
+mod lamps;
+mod picture;
 mod quality;
+mod relight;
+mod shadows;
+mod surfaces;
+mod ui2d;
+mod weather;
+mod windows;
+
+pub use surfaces::SurfaceViews;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -39,12 +57,12 @@ use crate::device::{
     Dlss, DrawCall, FastDraw, FastPolys, FastVertex, Filter, FogMode, GammaRamp, Layer,
     MAX_ACTIVE_STAGES, MAX_STAGE_STATES, MipFilter, OutputOverlay, Primitive, RayTracing, Rect,
     RenderDevice, RenderState, RgbImage, RtFrame, RtSurface, StageState, TextureDesc, TextureId,
-    Viewport, ZEnable, dlss_jitter, dlss_mip_bias, dlss_phase_count,
+    VSync, Viewport, ZEnable, dlss_jitter, dlss_mip_bias, dlss_phase_count,
 };
 use crate::fast::{
-    DlssRec, FastGpu, FastKey, FastSizes, FastSrc, FastTexKey, FastWorld, REC_WORDS, RtWrite,
-    SIL_COLUMNS, SamplerKey, SilGpu, SilJob, TargetFormats, fan_indices, push_record,
-    push_silhouette, push_vertex_words, vertex_words,
+    DlssRec, FastGpu, FastKey, FastSizes, FastSrc, FastTexKey, FastWorld, GBuffer, REC_WORDS,
+    RtWrite, SIL_COLUMNS, SamplerKey, Shown, SilGpu, SilJob, TargetFormats, fan_indices,
+    push_record, push_silhouette, push_vertex_words, vertex_words,
 };
 use crate::fixed_function::{FfState, depth16, expand_texels_into};
 use crate::gputime::GpuTimer;
@@ -80,6 +98,20 @@ pub fn vsync_present_mode(vsync: bool) -> wgpu::PresentMode {
     }
 }
 
+/// The present mode of a choice, with what the display offers (`modes`).
+fn sync_present_mode(sync: VSync, modes: &[wgpu::PresentMode]) -> wgpu::PresentMode {
+    let wanted = match sync {
+        VSync::On | VSync::Off => return vsync_present_mode(sync == VSync::On),
+        VSync::Adaptive => wgpu::PresentMode::FifoRelaxed,
+        VSync::Newest => wgpu::PresentMode::Mailbox,
+    };
+    if modes.contains(&wanted) {
+        wanted
+    } else {
+        wgpu::PresentMode::Fifo
+    }
+}
+
 /// Runs a future that wgpu resolves without an event loop (native backends).
 pub(crate) fn block_on<F: Future>(f: F) -> F::Output {
     let mut f = pin!(f);
@@ -109,9 +141,8 @@ struct PipeKey {
     anisotropic: bool,
     /// The DLSS variant drawing into the render-size scene target (DLSS on, scene layer); Off never uses it.
     dlss: bool,
-    /// The pass holds ray tracing's G-buffer: the draw has its targets, masked; Off
-    /// never uses it.
-    rt: bool,
+    /// The G-buffer the pass holds: the draw has its targets, masked.
+    gbuffer: GBuffer,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -202,9 +233,11 @@ fn layer_code(layer: Layer) -> u8 {
 /// The stream checksum's encoding of a pipeline key: kind, blend (0, or 1 and both factors), depth compare, depth
 /// write, colour write, anisotropic, DLSS (one little-endian `u32` each).
 fn encode_key(out: &mut Vec<u8>, k: &PipeKey) {
-    // Ray tracing's flag only when set: the stream of a frame without it is as before.
-    if k.rt {
-        out.push(b'g');
+    // The G-buffer only when there is one: the stream of a frame without it is as before.
+    match k.gbuffer {
+        GBuffer::None => {}
+        GBuffer::Traced => out.push(b'g'),
+        GBuffer::Surfaces => out.push(b's'),
     }
     let (has_blend, src, dst) = match k.blend {
         Some((s, d)) => (1, s as u32, d as u32),
@@ -326,6 +359,9 @@ fn encode_cmds(cmds: &[Cmd], out: &mut Vec<u8>) {
                         u32::from(key.dlss),
                     ],
                 );
+                if key.gbuffer == GBuffer::Surfaces {
+                    out.push(b's');
+                }
                 if key.rt != RtWrite::None {
                     words(out, &[key.rt as u32 + 1]);
                 }
@@ -387,6 +423,33 @@ pub(crate) struct Tex {
 struct SurfaceState {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
+    /// The present modes the display offers.
+    modes: Vec<wgpu::PresentMode>,
+    /// The next picture, waited for at the start of the frame ([`RenderDevice::await_picture`]).
+    held: Option<wgpu::SurfaceTexture>,
+    /// That wait took this long; the present adds it to its own.
+    waited: std::time::Duration,
+}
+
+impl SurfaceState {
+    /// Applies the configuration. A picture taken from the old one cannot be shown any more.
+    fn configure(&mut self, device: &wgpu::Device) {
+        self.held = None;
+        self.surface.configure(device, &self.config);
+    }
+
+    /// Waits for the next picture. `None`: this frame has none, and the surface is made anew for the next.
+    fn acquire(&mut self, device: &wgpu::Device) -> Option<wgpu::SurfaceTexture> {
+        match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(f)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(f) => Some(f),
+            other => {
+                self.configure(device);
+                log::debug!("vtm-render: frame skipped ({other:?})");
+                None
+            }
+        }
+    }
 }
 
 /// The usage of the back buffer (and of the spare one of anti-aliasing, [`Msaa`]).
@@ -502,7 +565,12 @@ impl Msaa {
                     sample_count: samples,
                     dimension: wgpu::TextureDimension::D2,
                     format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    usage: if format == DEPTH_FORMAT {
+                        wgpu::TextureUsages::RENDER_ATTACHMENT
+                            | wgpu::TextureUsages::TEXTURE_BINDING
+                    } else {
+                        wgpu::TextureUsages::RENDER_ATTACHMENT
+                    },
                     view_formats: &[],
                     texture_binding_view_dimension: None,
                 })
@@ -571,6 +639,10 @@ pub(crate) struct DlssTargets {
     pub(crate) motion_view: wgpu::TextureView,
     pub(crate) out: wgpu::Texture,
     pub(crate) out_view: wgpu::TextureView,
+    /// The motion vectors as the scene drew them, while `motion` holds the completed ones of a lit frame.
+    drawn: (wgpu::Texture, wgpu::TextureView),
+    /// The depth copy of the frame before.
+    before: (wgpu::Texture, wgpu::TextureView),
 }
 
 impl DlssTargets {
@@ -601,19 +673,18 @@ impl DlssTargets {
             TARGET_FORMAT,
             rt | wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST,
         );
-        let (_, depth_view) = mk(
-            "dlss scene depth",
-            render,
-            DEPTH_FORMAT,
-            wgpu::TextureUsages::RENDER_ATTACHMENT,
-        );
+        let (_, depth_view) = mk("dlss scene depth", render, DEPTH_FORMAT, rt);
         let (zcopy, zcopy_view) = mk("dlss scene depth copy", render, ZCOPY_FORMAT, rt);
-        let (motion, motion_view) = mk(
-            "dlss motion vectors",
-            render,
-            MOTION_FORMAT,
-            rt | wgpu::TextureUsages::COPY_SRC,
-        );
+        let before = mk("dlss former depth", render, ZCOPY_FORMAT, rt);
+        let [(motion, motion_view), drawn] = ["dlss motion vectors", "dlss drawn motion vectors"]
+            .map(|label| {
+                mk(
+                    label,
+                    render,
+                    MOTION_FORMAT,
+                    rt | wgpu::TextureUsages::COPY_SRC,
+                )
+            });
         let (out, out_view) = mk(
             "dlss output",
             output,
@@ -635,7 +706,59 @@ impl DlssTargets {
             motion_view,
             out,
             out_view,
+            drawn,
+            before,
         }
+    }
+
+    /// Sets the motion the scene drew aside and leaves `motion` free for the completed one.
+    fn free_motion(&mut self) {
+        std::mem::swap(&mut self.motion, &mut self.drawn.0);
+        std::mem::swap(&mut self.motion_view, &mut self.drawn.1);
+    }
+
+    /// Repeats the outermost pixels of the part `[x, y, w, h]` of the scene beside it. DLSS also looks a little beyond
+    /// the edge of a view that leaves some of the screen free, and it must not take in the black there. The output,
+    /// which DLSS writes anew, holds them on the way.
+    #[cfg(vtm_dlss)]
+    fn widen(&self, enc: &mut wgpu::CommandEncoder, [x, y, w, h]: [u32; 4]) {
+        const REACH: u32 = 4;
+        if w == 0 || h == 0 {
+            return;
+        }
+        let at = |texture, [x, y]: [u32; 2]| wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d { x, y, z: 0 },
+            aspect: wgpu::TextureAspect::All,
+        };
+        let (right, bottom) = (x + w, y + h);
+        for (line, [width, height], room, outwards) in [
+            ([x, y], [1, h], x, [-1, 0]),
+            ([right - 1, y], [1, h], self.render.0 - right, [1, 0]),
+            ([x, y], [w, 1], y, [0, -1]),
+            ([x, bottom - 1], [w, 1], self.render.1 - bottom, [0, 1]),
+        ] {
+            if room == 0 {
+                continue;
+            }
+            let size = wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            };
+            enc.copy_texture_to_texture(at(&self.color, line), at(&self.out, line), size);
+            for n in 1..=room.min(REACH) as i32 {
+                let to = [0, 1].map(|k| line[k].saturating_add_signed(n * outwards[k]));
+                enc.copy_texture_to_texture(at(&self.out, line), at(&self.color, to), size);
+            }
+        }
+    }
+
+    /// Sets the depth of the last frame aside before a new one is drawn.
+    fn keep_depth(&mut self) {
+        std::mem::swap(&mut self.zcopy, &mut self.before.0);
+        std::mem::swap(&mut self.zcopy_view, &mut self.before.1);
     }
 }
 
@@ -672,6 +795,12 @@ struct DlssState {
     rect: Option<[u32; 4]>,
     /// The last [`Cmd::SceneRect`] recorded in this frame's scene layer (recorded again only when it changes).
     recorded: Option<[u32; 4]>,
+    /// The frame announced lights ([`RenderDevice::expect_atmosphere`]): the evaluation waits until they are drawn.
+    held: bool,
+    /// The history was gathered from lit pictures.
+    lit: bool,
+    /// The number of the last lit frame and its view, to find its pixels again.
+    seen: Option<picture::Seen>,
     #[cfg(vtm_dlss)]
     feature: Option<crate::ngx::Feature>,
 }
@@ -794,6 +923,9 @@ pub struct WgpuDevice {
     aa: AntiAlias,
     quality: vtm_formats::config::ImageQuality,
     world_image: Option<quality::WorldImage>,
+    atmosphere: Option<atmosphere::AirGpu>,
+    /// The interface lists, from the first one on.
+    ui: Option<Box<ui2d::UiGpu>>,
     aa_counts: Vec<u32>,
     samples: u32,
     /// The multisampled scene targets while `samples` > 1.
@@ -874,6 +1006,8 @@ pub struct WgpuDevice {
     rt_clear_gbuffer: bool,
     /// The denoiser's history is reset at the next encode.
     rt_reset_next: bool,
+    /// The surfaces of the world view for the passes after it.
+    surfaces: surfaces::Surfaces,
 }
 
 impl Drop for WgpuDevice {
@@ -1116,7 +1250,13 @@ impl WgpuDevice {
             ngx_instance,
             adapter,
             software,
-            Some(SurfaceState { surface, config }),
+            Some(SurfaceState {
+                surface,
+                config,
+                modes: caps.present_modes,
+                held: None,
+                waited: std::time::Duration::ZERO,
+            }),
             w,
             h,
             options,
@@ -1153,7 +1293,7 @@ impl WgpuDevice {
         let aa_counts = allowed_sample_counts(&adapter, specific, options.motion_vectors);
         // The F12 overlay's GPU time: a window's device is opened with timestamp
         // queries when the adapter has them; no query is made until the overlay is turned on.
-        let timestamps = surface.is_some() && adapter.features().contains(GpuTimer::FEATURES);
+        let timestamps = adapter.features().contains(GpuTimer::FEATURES);
         let mut required_features = if specific {
             wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES
         } else {
@@ -1404,6 +1544,7 @@ impl WgpuDevice {
 
         let want_dlss = options.dlss;
         let want_rt = options.ray_tracing;
+        crate::marks::open(&device, &queue);
         let mut dev = WgpuDevice {
             _instance: instance,
             adapter_info,
@@ -1443,6 +1584,8 @@ impl WgpuDevice {
             aa: AntiAlias::OFF,
             quality: Default::default(),
             world_image: None,
+            atmosphere: None,
+            ui: None,
             aa_counts,
             samples: 1,
             msaa: None,
@@ -1490,6 +1633,7 @@ impl WgpuDevice {
             rt_in_world: false,
             rt_clear_gbuffer: false,
             rt_reset_next: true,
+            surfaces: Default::default(),
         };
         dev.write_globals();
         dev.write_ramp();
@@ -1632,6 +1776,9 @@ impl WgpuDevice {
             globals_due: false,
             rect: None,
             recorded: None,
+            held: false,
+            lit: false,
+            seen: None,
             #[cfg(vtm_dlss)]
             feature,
         };
@@ -1755,6 +1902,9 @@ impl WgpuDevice {
         #[cfg(vtm_dlss)]
         if let (Some(n), Some(f)) = (&self.ngx, &st.feature) {
             let t = &st.targets;
+            if let Some(view) = st.rect {
+                t.widen(&mut enc, st.scale_rect(view));
+            }
             enc.transition_resources(
                 std::iter::empty(),
                 [
@@ -1817,7 +1967,9 @@ impl WgpuDevice {
                 }
             }
         }
+        crate::marks::mark(&mut enc, "dlss");
         st.pending = false;
+        st.held = false;
         st.reset = false;
         st.clear_motion = true;
         st.rect = None;
@@ -2115,6 +2267,7 @@ impl WgpuDevice {
         if w == 0 || h == 0 {
             return Err(DeviceError::Invalid("zero-sized back buffer".into()));
         }
+        self.close_ui_target();
         if (w, h) == (self.width, self.height) {
             return Ok(());
         }
@@ -2169,7 +2322,7 @@ impl WgpuDevice {
         if let Some(s) = &mut self.surface {
             s.config.width = w.max(1);
             s.config.height = h.max(1);
-            s.surface.configure(&self.device, &s.config);
+            s.configure(&self.device);
         }
     }
 
@@ -2278,17 +2431,17 @@ impl WgpuDevice {
                 blend: None,
                 write_mask: writes(wgpu::ColorWrites::RED),
             }));
-        } else if key.rt || self.motion.is_some() {
+        } else if key.gbuffer == GBuffer::Traced || self.motion.is_some() {
             targets.push(Some(wgpu::ColorTargetState {
                 format: wgpu::TextureFormat::Rg16Float,
                 blend: None,
                 write_mask: wgpu::ColorWrites::empty(),
             }));
+        } else if key.gbuffer == GBuffer::Surfaces {
+            targets.push(None);
         }
-        // Ray tracing's G-buffer in the pass: the exact path writes none of it.
-        if key.rt {
-            targets.extend(RtWrite::Masked.targets());
-        }
+        // The G-buffer in the pass: the exact path writes none of it.
+        targets.extend(RtWrite::Masked.targets(key.gbuffer));
         let (vs, fs) = match key.kind {
             Kind::Draw => ("vs_draw", "fs_draw"),
             Kind::Clear => ("vs_clear", "fs_clear"),
@@ -2565,7 +2718,7 @@ impl WgpuDevice {
             color_write: true,
             anisotropic: kind == Kind::Draw && self.anisotropy() > 1 && self.layer == Layer::Scene,
             dlss: self.dlss.is_some() && self.layer == Layer::Scene,
-            rt: self.rt_open && self.layer == Layer::Scene,
+            gbuffer: self.recorded_gbuffer(),
         }
     }
 
@@ -2759,6 +2912,7 @@ impl WgpuDevice {
         }
 
         let mut enc = self.device.create_command_encoder(&Default::default());
+        crate::marks::mark(&mut enc, "idle");
         // The silhouettes first (phase G4): the segment's draws sample them.
         if !sil_jobs.is_empty() {
             self.encode_silhouettes(&mut enc, &sil_jobs);
@@ -2789,6 +2943,7 @@ impl WgpuDevice {
                         let mut rt_enc = self.device.create_command_encoder(&Default::default());
                         self.rt_encode(&mut rt_enc);
                         self.submit(rt_enc);
+                        crate::marks::mark(&mut enc, "idle");
                     }
                     continue;
                 }
@@ -2817,8 +2972,17 @@ impl WgpuDevice {
             };
             // DLSS: the scene layer's passes draw into the render-size scene target.
             let dlss_pass = layer == Layer::Scene && self.dlss.is_some();
+            let scene_pass = layer == Layer::Scene;
+            // Its first pass clears the depth copy, and the next lit picture still compares itself with the last one.
+            if let Some(st) = self.dlss.as_mut()
+                && dlss_pass
+                && st.clear_motion
+            {
+                st.targets.keep_depth();
+            }
             // Ray tracing: the pass holds the G-buffer (the world view's passes, §8.2).
             let rt_pass = layer == Layer::Scene && self.rt_in_world;
+            let gbuffer = self.pass_gbuffer(layer);
             let mut drew = false;
             let mut pass_rect: Option<[u32; 4]> = None;
             {
@@ -2891,26 +3055,11 @@ impl WgpuDevice {
                             store: wgpu::StoreOp::Store,
                         },
                     }));
+                } else if gbuffer == GBuffer::Surfaces {
+                    colors.push(None);
                 }
-                // Ray tracing's G-buffer while the world view draws: after the other targets, cleared by the
-                // frame's first such pass.
-                if rt_pass {
-                    for v in self.rt_gbuffer_views().into_iter().flatten() {
-                        colors.push(Some(wgpu::RenderPassColorAttachment {
-                            view: v,
-                            depth_slice: None,
-                            resolve_target: None,
-                            ops: wgpu::Operations {
-                                load: if self.rt_clear_gbuffer {
-                                    wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
-                                } else {
-                                    wgpu::LoadOp::Load
-                                },
-                                store: wgpu::StoreOp::Store,
-                            },
-                        }));
-                    }
-                }
+                // The G-buffer while the world view draws: after the other targets.
+                colors.extend(self.gbuffer_attachments(gbuffer));
                 perf::count(perf::Counter::RenderPasses, 1);
                 let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("ffp"),
@@ -3056,13 +3205,21 @@ impl WgpuDevice {
                     }
                 }
             }
+            crate::marks::mark(
+                &mut enc,
+                if gbuffer != GBuffer::None {
+                    "world"
+                } else if scene_pass {
+                    "after tracing"
+                } else {
+                    "interface"
+                },
+            );
             // A single-sampled pass changed the back buffer under the multisampled scene colour.
             if msaa && !ms {
                 self.msaa_stale = true;
             }
-            if rt_pass {
-                self.rt_clear_gbuffer = false;
-            }
+            self.gbuffer_drawn(gbuffer);
             // A seeded pass resolved into the spare back buffer: it is the back buffer now.
             if seed && let Some(m) = self.msaa.as_mut() {
                 std::mem::swap(&mut self.target, &mut m.spare);
@@ -3117,7 +3274,6 @@ impl WgpuDevice {
     }
 
     /// The size of the scene colour the world view draws into: DLSS's render size, else the back buffer's.
-    #[cfg_attr(not(feature = "raytracing"), allow(dead_code))]
     fn scene_size(&self) -> (u32, u32) {
         self.dlss
             .as_ref()
@@ -3269,10 +3425,7 @@ impl WgpuDevice {
         self.rt_open = false;
         self.rt_in_world = false;
         self.rt_surface = RtSurface::None;
-        self.pipelines.retain(|(k, _), _| !k.rt);
-        if let Some(f) = self.fast.as_mut() {
-            f.pipelines.retain(|(k, _), _| k.rt == RtWrite::None);
-        }
+        self.drop_traced_surfaces();
         let samples = if self.dlss.is_some() || self.quality.supersampling > 0 {
             1
         } else {
@@ -4043,7 +4196,7 @@ impl RenderDevice for WgpuDevice {
             color_write: flags.target,
             anisotropic: false,
             dlss: self.dlss.is_some() && self.layer == Layer::Scene,
-            rt: self.rt_open && self.layer == Layer::Scene,
+            gbuffer: self.recorded_gbuffer(),
         };
         let (vx0, vy0, vx1, vy1) = (
             i64::from(vp[0]),
@@ -4171,6 +4324,10 @@ impl RenderDevice for WgpuDevice {
     }
 
     fn set_layer(&mut self, layer: Layer) {
+        // A frame that announced lights and never drew them is enlarged without them.
+        if layer != Layer::Scene && self.dlss.as_ref().is_some_and(|st| st.held) {
+            self.flush_all();
+        }
         // With anti-aliasing or DLSS on the scene and the UI layers draw into different targets.
         if (self.options.split_layers || self.msaa.is_some() || self.dlss.is_some())
             && layer != self.layer
@@ -4194,8 +4351,38 @@ impl RenderDevice for WgpuDevice {
         self.begin_image();
     }
 
+    fn expect_atmosphere(&mut self, on: bool) {
+        if on && self.dlss.is_some() {
+            // What was asked for before this frame is carried out first, a scene among it enlarged as it is.
+            self.flush_all();
+        }
+        let Some(st) = self.dlss.as_mut() else {
+            return;
+        };
+        st.held = on;
+        // The lit and the plain picture must not blend into each other over several frames.
+        if st.lit != on {
+            st.lit = on;
+            st.reset = true;
+        }
+    }
+
+    fn illuminate_room(
+        &mut self,
+        air: &crate::atmosphere::Frame,
+        view: &crate::world3d::scene::WorldView,
+    ) {
+        self.draw_air(air, view);
+    }
+
+    fn surfaces_begin(&mut self) {
+        self.open_surfaces();
+    }
+
     fn finish_world_image(&mut self, rect: [u32; 4]) {
+        self.close_surfaces();
         self.finish_image(rect);
+        self.finish_surfaces(rect);
     }
 
     fn set_anti_alias(&mut self, aa: AntiAlias) -> u32 {
@@ -4281,6 +4468,10 @@ impl RenderDevice for WgpuDevice {
         self.dlss.as_ref().map_or(Dlss::OFF, |st| st.mode)
     }
 
+    fn dlss_input_size(&self) -> Option<(u32, u32)> {
+        self.dlss_render_size()
+    }
+
     fn motion_wanted(&self) -> bool {
         self.dlss.is_some() || self.rt_step.is_on()
     }
@@ -4346,10 +4537,7 @@ impl RenderDevice for WgpuDevice {
         }
         self.rt_reset_next = true;
         if !rt.is_on() {
-            self.pipelines.retain(|(k, _), _| !k.rt);
-            if let Some(f) = self.fast.as_mut() {
-                f.pipelines.retain(|(k, _), _| k.rt == RtWrite::None);
-            }
+            self.drop_traced_surfaces();
         }
         // §8.10: the scene is not multisampled while ray tracing is on (the anti-aliasing step is kept).
         let samples = if self.dlss.is_some() || rt.is_on() || self.quality.supersampling > 0 {
@@ -4415,6 +4603,7 @@ impl RenderDevice for WgpuDevice {
                 .extend_from_slice(&frame.lights[..frame.lights.len().min(crate::rt::MAX_LIGHTS)]);
             f.splat = frame.splat_texture;
             f.fog = frame.fog_colour;
+            f.defer_occlusion = frame.defer_occlusion && self.options.rt_debug.is_none();
             f.reset = frame.reset || self.rt_reset_next;
             self.rt_reset_next = false;
             self.rt_open = true;
@@ -4460,8 +4649,10 @@ impl RenderDevice for WgpuDevice {
             self.rt_fail(&why);
             return;
         }
-        // The layer break may have no queued commands left to trigger the evaluation.
-        self.flush_all();
+        // The layer break may have no queued commands left to trigger the evaluation. Announced lights come first.
+        if self.dlss.as_ref().is_none_or(|st| !st.held) {
+            self.flush_all();
+        }
     }
 
     fn rt_reset(&mut self) {
@@ -4592,13 +4783,12 @@ impl RenderDevice for WgpuDevice {
         let bound: [bool; MAX_ACTIVE_STAGES] = std::array::from_fn(|s| {
             s < active && self.bound[s].is_some_and(|id| self.textures.contains_key(&id))
         });
-        let traced = self.rt_surface != RtSurface::None;
-        let Some(key) = FastKey::of(
-            &self.state,
-            bound,
-            self.dlss.is_some(),
-            (self.rt_open, traced),
-        ) else {
+        let shown = Shown {
+            gbuffer: self.recorded_gbuffer(),
+            traced: self.rt_surface != RtSurface::None,
+            surface: d.surface.is_some(),
+        };
+        let Some(key) = FastKey::of(&self.state, bound, self.dlss.is_some(), shown) else {
             return false;
         };
         perf::count(perf::Counter::Draws, 1);
@@ -4708,7 +4898,16 @@ impl RenderDevice for WgpuDevice {
             self.scene_rect(vp);
         }
         let rec = (self.seg.fast_recs.len() / REC_WORDS) as u32;
-        let rt = self.rt_record(src != FastSrc::Frame);
+        let mut rt = self.rt_record(src != FastSrc::Frame);
+        if (d.sight.actor[3] > 0. || key.gbuffer == GBuffer::Surfaces) && !self.rt_open {
+            rt.0 = d.offset;
+        }
+        let surface = d.surface.map_or(0, |s| match key.rt {
+            // Soot, chalk and stains without a kind of their own leave that of the wall under them.
+            RtWrite::Blended if s == crate::surface::Surface::default() => 0,
+            RtWrite::Kind | RtWrite::Blended => s.covering_code(),
+            _ => s.code(),
+        });
         push_record(
             &mut self.seg.fast_recs,
             &d.transform,
@@ -4719,6 +4918,8 @@ impl RenderDevice for WgpuDevice {
             dlss.as_ref(),
             self.options.jitter,
             rt,
+            surface,
+            d.sight,
         );
         let aniso = self.anisotropy();
         let mut tex = ([0; MAX_ACTIVE_STAGES], [0u16; MAX_ACTIVE_STAGES]);
@@ -4784,13 +4985,62 @@ impl RenderDevice for WgpuDevice {
     /// `vsync` §3: the surface is configured anew with the mode; the next present uses it. The same on
     /// Vulkan, Metal and the fallback backend (wgpu picks what `AutoNoVsync` means on each).
     fn set_vsync(&mut self, vsync: bool) {
-        let mode = vsync_present_mode(vsync);
+        self.set_sync(if vsync { VSync::On } else { VSync::Off });
+    }
+
+    fn set_sync(&mut self, sync: VSync) {
         let Some(s) = &mut self.surface else { return };
+        let mode = sync_present_mode(sync, &s.modes);
         if s.config.present_mode == mode {
             return;
         }
         s.config.present_mode = mode;
-        s.surface.configure(&self.device, &s.config);
+        s.configure(&self.device);
+    }
+
+    fn offers_sync(&self, sync: VSync) -> bool {
+        self.surface.as_ref().is_some_and(|s| {
+            matches!(sync, VSync::On | VSync::Off)
+                || sync_present_mode(sync, &s.modes) != wgpu::PresentMode::Fifo
+        })
+    }
+
+    fn await_picture(&mut self) {
+        let Some(s) = &mut self.surface else { return };
+        if s.config.desired_maximum_frame_latency != 1 {
+            s.config.desired_maximum_frame_latency = 1;
+            s.configure(&self.device);
+        }
+        if s.held.is_none() {
+            let start = std::time::Instant::now();
+            s.held = s.acquire(&self.device);
+            s.waited = start.elapsed();
+        }
+    }
+
+    fn draw_ui(
+        &mut self,
+        frame: &crate::ui2d::UiFrame,
+        textures: &crate::ui2d::UiTextures,
+    ) -> bool {
+        self.paint_ui(frame, textures)
+    }
+
+    fn begin_ui_target(
+        &mut self,
+        texture: crate::ui2d::UiTexture,
+        textures: &crate::ui2d::UiTextures,
+        clear_argb: u32,
+    ) -> bool {
+        self.open_ui_target(texture, textures, clear_argb)
+    }
+
+    fn end_ui_target(&mut self) {
+        self.close_ui_target();
+    }
+
+    fn ui_target_ready(&self, texture: crate::ui2d::UiTexture) -> bool {
+        self.ui_texture_ready(texture)
     }
 
     fn set_output_overlay(&mut self, overlay: Option<&OutputOverlay>) {
@@ -4805,6 +5055,7 @@ impl RenderDevice for WgpuDevice {
 
     fn present(&mut self) -> Result<(), DeviceError> {
         let _submit = perf::scope(perf::Step::Submit);
+        self.close_ui_target();
         if self.surface.is_none() {
             // Bench mode: every frame's requests are carried out and waited for at its end (the GPU time of the
             // frame, `bench`).
@@ -4819,24 +5070,18 @@ impl RenderDevice for WgpuDevice {
         }
         self.flush_all();
         let (frame, format, rect) = {
-            let s = self.surface.as_ref().expect("surface");
+            let s = self.surface.as_mut().expect("surface");
             // The display wait: getting the next surface texture ... (outside the CPU split's
             // steps: it is the second line's wait, rev 4 §3 "Split", Q1782)
             let acquire = std::time::Instant::now();
             let got = {
                 let _wait = perf::scope(perf::Step::Other);
-                s.surface.get_current_texture()
+                s.held.take().or_else(|| s.acquire(&self.device))
             };
-            self.display_wait = acquire.elapsed();
-            let frame = match got {
-                wgpu::CurrentSurfaceTexture::Success(f)
-                | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
-                other => {
-                    s.surface.configure(&self.device, &s.config);
-                    log::debug!("vtm-render: frame skipped ({other:?})");
-                    self.end_gpu_frame();
-                    return Ok(());
-                }
+            self.display_wait = std::mem::take(&mut s.waited) + acquire.elapsed();
+            let Some(frame) = got else {
+                self.end_gpu_frame();
+                return Ok(());
             };
             let whole = [0, 0, s.config.width, s.config.height];
             (frame, s.config.format, self.output_rect.unwrap_or(whole))

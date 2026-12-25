@@ -1,0 +1,45 @@
+// The times of a fight: End Turn, looking while a foe acts, a save in the middle.
+mine
+skip scene
+stand 3 foe 1
+click foe 1
+until fight on 8000
+until note contains "End your turn" 12000
+// From an ambush the first turn is a free one, and the own one can follow it.
+click End
+wait 1000
+until turn of player 30000
+until action End ready 2000
+
+// End Turn acts at once and the foe follows.
+response End
+expect not turn of player
+
+// Everything that only looks works during the turn of a foe.
+key I
+until panel Inventory 200
+shot bag-during-foe
+key ESC
+until panel World 200
+
+// The rat is first in the next round and the game asks for a defense.
+until phase React 20000
+key SPACE
+until turn of player 20000
+
+// A save in the middle of the fight goes on where it was.
+key F5
+wait 400
+expect turn of player
+key F8
+until turn of player 10000
+expect fight on
+expect hp hero > 0
+wait 400
+// Christof was the last of this round and is the first of the next one.
+response key SPACE
+wait 1000
+until turn of player 20000
+click End
+until not turn of player 3000
+shot after-load

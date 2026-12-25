@@ -4,6 +4,7 @@ use super::*;
 use crate::device::{FastVertex, RtMaterial};
 use crate::wgpu_device::Tex;
 use crate::world3d::arena::FrameArena;
+use crate::world3d::facing::light_map;
 
 #[derive(Clone, Copy)]
 pub(super) struct Triangle {
@@ -34,7 +35,10 @@ impl Triangle {
             texture: m.texture,
             lightmap: m.lightmap,
             data: Record {
-                uv: uv.map(|[t, l]| [t[0] + m.offset[0], t[1] + m.offset[1], l[0], l[1]]),
+                uv: uv.map(|[t, l]| {
+                    let l = light_map(l);
+                    [t[0] + m.offset[0], t[1] + m.offset[1], l[0], l[1]]
+                }),
                 colours: [rgb[0], rgb[1], rgb[2], u32::from(m.level)],
                 normal: [
                     (n[0] / len) as f32,

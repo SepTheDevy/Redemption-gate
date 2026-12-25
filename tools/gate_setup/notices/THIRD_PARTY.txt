@@ -1,0 +1,30 @@
+Redemption Gate for Windows x64
+
+The vtm engine is distributed under the MIT or Apache 2.0 license.
+See LICENSE-MIT and LICENSE-APACHE. Rust dependency notices are in
+licenses/CRATES.txt. The engine includes SDL 3.4.20 under the zlib
+license. See licenses/SDL3.txt for its bundled component notices.
+Windows builds also use the Microsoft Visual C++ runtime.
+
+OpenAL Soft 1.25.1 provides spatial audio through soft_oal.dll.
+This replaceable library is licensed under the GNU Library General
+Public License, version 2 or later. See licenses/openal-soft for
+the license, component notices and corresponding source.
+https://github.com/kcat/openal-soft/releases/tag/1.25.1
+
+Setup uses a standalone build of FFmpeg 6.1.1 to convert movies from
+your installed game. FFmpeg is copyright the FFmpeg developers, under
+the GNU Lesser General Public License, version 2.1 or later. See
+licenses/ffmpeg for the license and corresponding source.
+https://ffmpeg.org/
+
+This build of FFmpeg uses LAME 3.100 for MP3 encoding through a separate,
+replaceable libmp3lame.dll. LAME is licensed under the GNU Library
+General Public License, version 2 or later. See licenses/lame for the
+license and corresponding source.
+https://lame.sourceforge.io/ (www.mp3dev.org)
+
+The LGPL components may be modified and replaced with compatible
+builds. You may reverse engineer the software for debugging these
+modifications as provided in the respective licenses. See
+licenses/REBUILD.txt for the source archives and build commands.

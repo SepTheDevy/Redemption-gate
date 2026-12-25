@@ -1,0 +1,47 @@
+// One turn of a fight with the new main screen. The same steps as fight.ui:
+// attack, look at the choices for a foe, end the turn, answer the foe.
+new-screen
+mine
+skip scene
+expect fight off
+stand 3 foe 1
+
+// The pointer tells the chance. One click on a foe outside a fight begins it
+// and strikes at once. This spends the action of the turn.
+move foe 1
+wait 100
+expect aim contains "%"
+click foe 1
+until fight on 8000
+until note contains "End your turn" 12000
+shot begin
+// From an ambush the first turn is a free one, and the own one can follow it.
+click End
+wait 1000
+until turn of player 30000
+until action End ready 2000
+
+// The right button opens the menu of the foe, and ESC takes nothing.
+right foe 1
+until menu contains "Called shot" 2000
+expect panel World
+shot menu
+key ESC
+wait 100
+expect not menu contains "Called shot"
+expect turn of Christof
+expect action End ready
+
+// One click strikes.
+click foe 1
+until note contains "End your turn" 8000
+shot after
+
+click End
+until not turn of player 3000
+until phase React 20000
+shot defense
+key SPACE
+until turn of player 30000
+expect hp hero > 0
+shot second-turn

@@ -26,9 +26,11 @@ use render::world3d::arena::{ArenaMark, FrameArena, Polys};
 use render::world3d::scene::WorldVertex;
 use vtm_formats::world::nil;
 
+use super::ground;
 use super::reuse::{MatName, mat_name};
 use super::{
-    GROUP_NO_BACKFACE, GROUP_NOT_NORMAL, GROUP_REFLECTIVE, GROUP_SKY_WINDOW, LightmapRef, dot, f64v,
+    GROUP_NO_BACKFACE, GROUP_NOT_NORMAL, GROUP_REFLECTIVE, GROUP_SKY_WINDOW, GROUP_TRANSPARENT,
+    LightmapRef, dot, f64v,
 };
 
 /// What the frame does with a world group.
@@ -39,7 +41,7 @@ pub enum GroupKind {
     World,
     /// A sky window (group flag 0x200, §11): each polygon is a window of its sector, measured, never drawn.
     Window,
-    /// Not drawn in the world pass (group flags 0x8000 reflective or 0x8 never in the normal pass); no polygons kept.
+    /// Not drawn in the world pass (group flag 0x8, never in the normal pass); no polygons kept.
     Hidden,
 }
 
@@ -70,6 +72,22 @@ pub struct LocationWorld {
     pub mark: ArenaMark,
     /// The groups of each sector, in level-file order.
     pub sectors: Vec<Vec<StaticGroup>>,
+    /// The ground beyond the floors of a place under the open sky, in the arena after the groups.
+    pub ground: Vec<ground::Piece>,
+}
+
+/// The flags a group is drawn with, and the opacity its corners gain. The original drew the room upside down below a
+/// polished floor or table and then the stone two thirds opaque over it. Nothing lies below it now, so it is as solid
+/// as any other and the light, the shadows and the blood of the place fall on it. It keeps the flag that says it
+/// mirrors: ray tracing lays the picture of the room over it. Water seen from below has the other transparent flag and
+/// stays clear.
+pub(super) fn solid(flags: u32) -> (u32, u32) {
+    let polished = GROUP_REFLECTIVE | 0x4000;
+    if flags & polished == polished {
+        (flags & !GROUP_TRANSPARENT, 0xff00_0000)
+    } else {
+        (flags, 0)
+    }
 }
 
 impl LocationWorld {
@@ -79,7 +97,7 @@ impl LocationWorld {
     }
 
     /// Builds the location part of `level` for `location` at the start of `arena` (cleared first).
-    pub fn build(&mut self, level: &nil::Level, location: u64, arena: &mut FrameArena) {
+    pub fn build(&mut self, level: &nil::Level, location: u64, open: bool, arena: &mut FrameArena) {
         arena.clear();
         self.sectors.clear();
         for sec in &level.sectors {
@@ -90,11 +108,12 @@ impl LocationWorld {
                 let window = g.flags & GROUP_SKY_WINDOW != 0;
                 let kind = if window {
                     GroupKind::Window
-                } else if g.flags & (GROUP_REFLECTIVE | GROUP_NOT_NORMAL) != 0 {
+                } else if g.flags & GROUP_NOT_NORMAL != 0 {
                     GroupKind::Hidden
                 } else {
                     GroupKind::World
                 };
+                let (flags, opaque) = solid(g.flags);
                 let mark = arena.mark();
                 let mut surfaces = Vec::new();
                 let mut facing = Vec::new();
@@ -118,7 +137,7 @@ impl LocationWorld {
                         if let Some(p) = sec.vertices.get(usize::from(v.vertex)) {
                             arena.push(WorldVertex {
                                 pos: f64v(*p),
-                                diffuse: v.colour,
+                                diffuse: v.colour | opaque,
                                 uv: [v.uv, v.lightmap_uv],
                             });
                         }
@@ -159,11 +178,16 @@ impl LocationWorld {
                             })
                         })
                         .collect(),
-                    flags: g.flags,
+                    flags,
                 });
             }
             self.sectors.push(groups);
         }
+        self.ground = if open {
+            ground::lay(level, arena)
+        } else {
+            Vec::new()
+        };
         self.location = Some(location);
         self.mark = arena.mark();
         // The fast path's level geometry: uploaded once per static part.
@@ -215,5 +239,75 @@ impl LocationWorld {
     /// The number of vertices of the location part.
     pub fn vertex_count(&self) -> usize {
         self.mark.vertex_count()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A level of one square metre of floor with these flags, two thirds opaque.
+    fn floor(flags: u32) -> nil::Level {
+        let corners = [[0., 0., 0.], [55., 0., 0.], [55., 55., 0.], [0., 55., 0.]];
+        nil::Level {
+            sectors: vec![nil::Sector {
+                vertices: corners.to_vec(),
+                surface_vertices: (0..4)
+                    .map(|vertex| nil::SurfaceVertex {
+                        vertex,
+                        colour: 0xaa26_2301,
+                        ..Default::default()
+                    })
+                    .collect(),
+                surfaces: vec![nil::Surface {
+                    vertex_count: 4,
+                    ..Default::default()
+                }],
+                groups: vec![nil::Group {
+                    surface_count: 1,
+                    material: -1,
+                    flags,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }
+    }
+
+    fn built(flags: u32) -> (StaticGroup, Vec<u32>) {
+        let mut arena = FrameArena::new();
+        let mut world = LocationWorld::default();
+        world.build(&floor(flags), 1, false, &mut arena);
+        let colours = world.flat(&arena).iter().map(|v| v.diffuse).collect();
+        (world.sectors[0][0].clone(), colours)
+    }
+
+    #[test]
+    fn polished_stone_is_there_and_solid() {
+        // The floors of Orsi's hall and Saint Thomas, and a table of Friedrich's smithy nobody walks on.
+        for walkable in [nil::GROUP_WALKABLE, 0] {
+            let (g, colours) = built(GROUP_REFLECTIVE | walkable | 0x4000);
+            assert_eq!((g.kind, g.polygons.len()), (GroupKind::World, 1));
+            assert_eq!(g.flags, GROUP_REFLECTIVE | walkable);
+            assert_eq!(colours, [0xff26_2301; 4]);
+        }
+    }
+
+    #[test]
+    fn water_seen_from_below_stays_clear() {
+        let (g, colours) = built(GROUP_REFLECTIVE | 0x2000);
+        assert_eq!(
+            (g.kind, g.flags),
+            (GroupKind::World, GROUP_REFLECTIVE | 0x2000)
+        );
+        assert_eq!(colours, [0xaa26_2301; 4]);
+    }
+
+    #[test]
+    fn a_mirror_without_a_picture_stays_away() {
+        let (g, colours) = built(GROUP_REFLECTIVE | GROUP_NOT_NORMAL);
+        assert_eq!((g.kind, g.polygons.len()), (GroupKind::Hidden, 0));
+        assert!(colours.is_empty());
     }
 }

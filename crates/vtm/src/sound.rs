@@ -21,12 +21,13 @@ use vtm_audio::game::{
     BusyVoice, NOMINAL_STREAM_RATE, SAME_SOUND_CAP, VoiceKind, plan_request, voice_level,
 };
 use vtm_audio::info::FileKind;
-use vtm_audio::mixer::{Clock, Mixer, STATUS_DONE, SampleId, StreamId};
+use vtm_audio::mixer::{Bus, Clock, Mixer, STATUS_DONE, SampleId, StreamId};
 use vtm_audio::openal::BusOutput;
 use vtm_formats::archive::Resource;
 use vtm_formats::config::MixerSettings;
 use vtm_trace::dump::{Channel, Event, SoundInst, SoundStart, Src, ThingKey};
 
+mod mines;
 use crate::data::GameData;
 use crate::hooks::{Audio, Ctx, EventLog, Mode};
 
@@ -38,7 +39,7 @@ pub const VOICES_2D: usize = 4;
 /// The game's 3D voices: the 3D samples of the default provider, Miles Fast 2D (mixer §3, "16 3D samples", provider
 /// attribute "Maximum supported samples" = 16). A positional request takes one of them; with all 16
 /// busy it is lost (§1.1 item 5; O: `m5/thing_natives`, the 16 foley sounds of indices 28..43 play together and the
-/// requests of 44.. start nothing, `foley` §9 item 2). They play unpositioned on sample handles of the mixer.
+/// requests of 44.. start nothing, `foley` §9 item 2). The stock mix leaves them unpositioned. Silver Mines places each on the cave bus.
 pub const VOICES_3D: usize = 16;
 /// At most this many instances of one sound play at once.
 pub const SAME_SOUND_MAX: usize = SAME_SOUND_CAP;
@@ -72,6 +73,7 @@ struct Voice2d {
     /// Start order (smaller is older; among instances started in one frame the order is not defined, mixer
     /// §1.1 item 2, and start order is used).
     seq: u64,
+    placed: Option<mines::Placement>,
 }
 
 /// A sector sound of the running scenes: its sound name without the extension, volume v / 100 and the
@@ -159,6 +161,8 @@ pub struct SoundSystem {
     /// The sample handles of the voices: the 2D voices first (`n_2d` of them), then the 3D voices.
     handles: Vec<SampleId>,
     n_2d: usize,
+    cave: bool,
+    party_steps: Option<mines::Footfalls>,
     voices: Vec<Option<Voice2d>>,
     music: Option<Music>,
     /// The scene's ambient loop.
@@ -386,6 +390,8 @@ impl SoundSystem {
             voices: vec![None; handles.len()],
             handles,
             n_2d,
+            cave: false,
+            party_steps: None,
             music: None,
             ambient: None,
             kept_samples: Default::default(),
@@ -489,7 +495,13 @@ impl SoundSystem {
         }
         let mut lip = None;
         let f = self.data.as_ref().and_then(|d| {
-            let (bytes, res) = d.read_media(&Resource::StreamedSound(name.as_bytes()))?;
+            let (bytes, res) = d
+                .read_media(&Resource::StreamedSound(name.as_bytes()))
+                // Some story lines (e.g. Cappa1) ship as ordinary PCM in Local_Eng.
+                .or_else(|| {
+                    d.read(&Resource::Sound(name.as_bytes()))
+                        .filter(|(b, _)| b.starts_with(b"RIFF"))
+                })?;
             lip = crate::live::conv::lip_file(
                 &d.res,
                 &d.fs,
@@ -628,8 +640,7 @@ impl SoundSystem {
     }
 
     /// A script sound at a thing or position: a `3d` start with the position and the thing
-    /// it follows. The voice plays unpositioned on a 2D voice of the mixer (3D placement is not built in this
-    /// build).
+    /// it follows. Only Silver Mines opts into the cave mix.
     #[allow(clippy::too_many_arguments)]
     pub fn request_3d(
         &mut self,
@@ -831,6 +842,14 @@ impl SoundSystem {
                 }
             };
             m.set_stream_loops(id, loops);
+            m.set_stream_bus(
+                id,
+                if loops == 0 {
+                    Bus::Ambience
+                } else {
+                    Bus::Effects
+                },
+            );
             m.set_stream_pan(id, 64);
             m.set_stream_volume(id, if self.muted { 0 } else { volume });
             m.start_stream(id);
@@ -888,11 +907,31 @@ impl SoundSystem {
         pan: f32,
     ) -> Option<u64> {
         let name = file.name.clone();
+        let vol = if let (Some(mix), Some(at), Channel::ThreeD) = (&self.party_steps, pos, ch) {
+            vol * mix.gain(&name, by.as_deref(), at)?
+        } else {
+            vol
+        };
+        let placed = (self.cave && ch == Channel::ThreeD && pos.is_some()).then(|| {
+            mines::Placement::new(
+                &name,
+                by.as_deref(),
+                loops,
+                law.map(|v| v.1).or(range.map(|v| v.1)),
+            )
+        });
+        // A single arm motion can carry two swing tags, and the original
+        // runtime weapon may not match the tactical weapon. The Mines dispatch
+        // the appropriate sound once, just before contact, including on misses.
+        if placed.is_some() && by.is_some() && name.starts_with("swing_") {
+            return None;
+        }
         // §1.1 item 4: a positional request takes a 3D voice, except a stereo sound and an MP3 sound that follows a
         // thing, which take a 2D voice.
-        let kind = if ch == Channel::ThreeD
-            && !file.stereo
-            && !(by.is_some() && file.kind == FileKind::Mp3)
+        let kind = if placed.is_some()
+            || ch == Channel::ThreeD
+                && !file.stereo
+                && !(by.is_some() && file.kind == FileKind::Mp3)
         {
             VoiceKind::ThreeD
         } else {
@@ -976,6 +1015,14 @@ impl SoundSystem {
             // the scale's mapping of a script pan is this engine's: only the position is recorded).
             m.set_sample_pan(h, (64.0 + 63.0 * pan).round() as i32);
             m.set_sample_loops(h, loops);
+            m.set_sample_bus(
+                h,
+                if loops == 0 {
+                    Bus::Ambience
+                } else {
+                    Bus::Effects
+                },
+            );
             m.start_sample(h);
             // The nominal rate is the file's own, the sample's playback rate after the file is set.
             vtm_audio::game::nominal_rate(VoiceKind::TwoD, m.sample_settings(h).map_or(0, |s| s.2))
@@ -991,6 +1038,7 @@ impl SoundSystem {
             kind,
             name: file.name.clone(),
             seq,
+            placed,
         });
         events.push(Event::Start(SoundStart {
             t,
@@ -1006,6 +1054,27 @@ impl SoundSystem {
             pos: pos.map(|p| p.map(|v| (f64::from(v) * 1000.0).round() / 1000.0)),
             by: by.map(ThingKey),
         }));
+        Some(inst)
+    }
+
+    /// Place a short speech sample in the scene and route it through the same
+    /// user volume control as conversation. The sound manager still owns it.
+    pub(crate) fn combat_voice(
+        &mut self,
+        events: &mut EventLog,
+        t: u64,
+        name: &str,
+        gain: f32,
+        at: [f32; 3],
+    ) -> Option<u64> {
+        let inst = self.request_3d(events, t, name, gain, 1, at, None)?;
+        if let Some(i) = self
+            .voices
+            .iter()
+            .position(|v| v.as_ref().is_some_and(|v| v.inst == inst))
+        {
+            self.lock().set_sample_bus(self.handles[i], Bus::Dialogue);
+        }
         Some(inst)
     }
 
@@ -1106,6 +1175,7 @@ impl SoundSystem {
         let (id, file) = (v.id, v.file.clone());
         {
             let mut m = self.lock();
+            m.set_stream_bus(id, Bus::Dialogue);
             m.set_stream_volume(id, voice_level(vol, effects, false));
             m.start_stream(id);
         }
@@ -1188,6 +1258,7 @@ impl SoundSystem {
             };
             m.set_stream_loops(id, 0);
             m.set_stream_pan(id, 64);
+            m.set_stream_bus(id, Bus::Music);
             m.set_stream_volume(id, if self.muted { 0 } else { level(vol) });
             m.start_stream(id);
             id
@@ -1239,6 +1310,7 @@ impl SoundSystem {
             };
             m.set_stream_loops(id, 0);
             m.set_stream_pan(id, 64);
+            m.set_stream_bus(id, if music { Bus::Music } else { Bus::Ambience });
             m.set_stream_volume(id, if self.muted { 0 } else { volume });
             m.start_stream(id);
             id
@@ -1379,7 +1451,9 @@ impl SoundSystem {
         {
             let v = if self.muted { 0 } else { level(gain) };
             let h = self.handles[i];
-            self.lock().set_sample_volume(h, v);
+            let mut mixer = self.lock();
+            mixer.set_sample_bus(h, Bus::Music);
+            mixer.set_sample_volume(h, v);
         }
     }
 

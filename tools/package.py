@@ -311,11 +311,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="release version, e.g. 0.1.0")
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
+    gate = parser.add_mutually_exclusive_group()
+    gate.add_argument("--gate", action="store_true", help="Build the offline Redemption Gate launcher for Windows x64")
+    gate.add_argument("--gate-play", action="store_true", help="Build the direct Play button for the local Windows game")
     args = parser.parse_args()
     version = args.version
     part = r"(?:0|[1-9][0-9]{0,8})"
     require(re.fullmatch(rf"{part}\.{part}\.{part}", version) and version != "0.0.0", "Expected x.y.z >= 0.0.1")
     os.chdir(ROOT)
+    if args.gate or args.gate_play:
+        require(WINDOWS and platform.machine().lower() in {"amd64", "x86_64"}, "Gate packaging needs Windows x64")
+        if args.gate_play:
+            from gate_setup.build import local_play
+            local_play(version, args.dist.resolve())
+            return
+        from gate_setup.build import package_gate
+        package_gate(ROOT, version, args.dist.resolve(), fetch, checksum)
+        return
     if MAC:
         # Rust links for macOS 11.0. Build SDL, OpenAL Soft and FFmpeg for the same minimum, not the runner's version.
         os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "11.0")

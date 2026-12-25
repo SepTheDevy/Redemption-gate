@@ -332,11 +332,83 @@ pub fn sector_walk(
 /// The lists of the sector walk, kept between walks (performance phase 1c).
 #[derive(Clone, Debug, Default)]
 pub struct WalkScratch {
+    probe: Vec<(usize, CameraRect)>,
+    seen: Vec<bool>,
     /// The facing test of each portal, once computed (kept for the rest of the walk).
     facing: Vec<Vec<Option<bool>>>,
     /// The list position of each sector.
     slot: Vec<Option<usize>>,
     opening: OpeningScratch,
+}
+
+/// The tactical lens is allowed outside a room. Take the union of the
+/// six views from the character's eyes, through the actual open portals.
+/// Portal clips are in probe coordinates, so only membership carries
+/// over to the game camera. Its own frustum and depth still clip geometry.
+pub fn tactical_walk_in(
+    portals: &[Vec<WalkPortal>],
+    start: usize,
+    origin: [f64; 3],
+    view: CameraRect,
+    scratch: &mut WalkScratch,
+    list: &mut Vec<(usize, CameraRect)>,
+) {
+    list.clear();
+    if start >= portals.len() {
+        return;
+    }
+    if !portals[start].iter().any(|p| p.enabled) {
+        list.push((start, view));
+        return;
+    }
+    let mut found = std::mem::take(&mut scratch.probe);
+    let mut seen = std::mem::take(&mut scratch.seen);
+    seen.clear();
+    seen.resize(portals.len(), false);
+    let rect = CameraRect {
+        x0: 0.,
+        y0: 0.,
+        x1: 256.,
+        y1: 256.,
+    };
+    let x = [1., 0., 0.];
+    let y = [0., 1., 0.];
+    let z = [0., 0., 1.];
+    let flip = |axis: [f64; 3]| axis.map(|v| -v);
+    for (right, forward, up) in [
+        (x, y, z),
+        (flip(x), flip(y), z),
+        (flip(y), x, z),
+        (y, flip(x), z),
+        (x, z, flip(y)),
+        (x, flip(z), y),
+    ] {
+        let cam = WalkCamera {
+            frame: CameraFrame {
+                pos: origin,
+                right,
+                forward,
+                up,
+            },
+            view: rect,
+            lens: Lens {
+                fov_deg: 92.,
+                near: 0.1,
+                far: 16384.,
+            },
+        };
+        sector_walk_in(portals, start, &cam, scratch, &mut found);
+        for &(i, _) in &found {
+            if !std::mem::replace(&mut seen[i], true) {
+                list.push((i, view));
+            }
+        }
+        if list.len() == portals.len() {
+            break;
+        }
+    }
+    scratch.probe = found;
+    scratch.seen = seen;
 }
 
 /// [`sector_walk`] into `list` (its old contents replaced) with the lists of `scratch`.
@@ -423,6 +495,59 @@ impl Walk<'_> {
                         self.walk(t, u);
                     }
                 }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tactical_tests {
+    use super::*;
+    use crate::device::TacticalSight;
+
+    #[test]
+    fn opening_keeps_flanking_walls_floor_and_background_pickable() {
+        let sight = TacticalSight {
+            focus: [0., 300., -300., 250.],
+            actor: [0., 300., -300., 770.],
+        };
+        assert!(sight.cut([0., 150., -150.], [0., 1., 0.]));
+        assert!(sight.cut([0., 150., -150.], [0., 0., 1.]));
+        assert!(!sight.cut([22., 150., -150.], [1., 0., 0.]));
+        assert!(!sight.cut([0., 150., -351.], [0., 0., 1.]));
+        assert!(!sight.cut([0., 330., -200.], [0., 1., 0.]));
+        assert!(!sight.cut([250., 150., -150.], [0., 1., 0.]));
+        assert!(!TacticalSight::default().cut([0., 150., -150.], [0., 1., 0.]));
+    }
+
+    #[test]
+    fn high_lens_sees_only_rooms_connected_to_the_character_through_open_portals() {
+        let link = |y: f32, target, enabled| WalkPortal {
+            corners: [[-4., y, -4.], [4., y, -4.], [4., y, 4.], [-4., y, 4.]],
+            normal: [0., -y.signum(), 0.],
+            enabled,
+            target,
+        };
+        let mut map = vec![
+            vec![link(10., 1, true), link(-10., 2, true)],
+            vec![link(18., 3, false)],
+            vec![],
+            vec![],
+        ];
+        let rect = CameraRect {
+            x0: 0.,
+            y0: 0.,
+            x1: 1280.,
+            y1: 720.,
+        };
+        let mut scratch = WalkScratch::default();
+        let mut visible = vec![];
+        for (opened, expected) in [(false, 3), (true, 4), (false, 3)] {
+            map[1][0].enabled = opened;
+            tactical_walk_in(&map, 0, [0.; 3], rect, &mut scratch, &mut visible);
+            assert_eq!(visible.len(), expected);
+            for s in 0..expected {
+                assert!(visible.contains(&(s, rect)));
             }
         }
     }

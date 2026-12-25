@@ -138,6 +138,7 @@ pub struct RunOptions {
 
 /// What a hook sees of the engine during a frame or at a tick point.
 pub struct Ctx<'a> {
+    pub gate: Option<&'a mut crate::gate::Gate>,
     /// The tick of the frame being run, or of the tick point (`t`, neutral dump §3).
     pub t: u64,
     pub mode: Mode,
@@ -404,6 +405,8 @@ pub struct Capture {
 pub trait Presenter {
     /// Whether this presenter can capture presented frames (header `shots`).
     fn captures(&self) -> bool;
+    /// Waits until the display can take the next picture (nothing without a window).
+    fn await_picture(&mut self) {}
     /// Presents the frame: the full-screen video `picture` in video mode, the UI otherwise; `want_capture`: return
     /// the picture before the display gamma ramp.
     fn present(
@@ -425,6 +428,10 @@ pub struct HostState {
 
 /// The platform window and its event pump.
 pub trait Host {
+    /// The live main-thread window, absent in offscreen runs.
+    fn window(&mut self) -> Option<std::cell::RefMut<'_, vtm_platform::window::Window>> {
+        None
+    }
     /// Pumps window events into the input state.
     fn pump(&mut self, input: &mut Input, time_ms: u32) -> HostState;
 }

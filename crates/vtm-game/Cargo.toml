@@ -16,5 +16,6 @@ vtm-video.workspace = true
 vtm-script.workspace = true
 vtm-trace.workspace = true
 thiserror.workspace = true
+serde.workspace = true
 log.workspace = true
 libm.workspace = true

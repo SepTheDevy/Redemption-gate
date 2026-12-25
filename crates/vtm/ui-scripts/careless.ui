@@ -1,0 +1,28 @@
+// 500 careless inputs: while somebody walks, in a street with company, and in
+// the inventory. Nothing may be lost, stuck or thrown out of the game.
+mine
+seed 11
+skip scene
+click ground free 4
+cost on
+random 200 1
+cost report mine
+shot mine
+
+chapter 6
+company Wilhem
+skip scene
+click ground free 5
+cost on
+random 150 2
+cost report street
+shot street
+
+mine
+skip scene
+key I
+until panel Inventory 1000
+cost on
+random 150 3
+cost report inventory
+shot inventory

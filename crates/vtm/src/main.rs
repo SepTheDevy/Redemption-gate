@@ -3,6 +3,8 @@
 //!   executable is in (no command at all, or play options only, plays; `vtm play ...` still works and is the same);
 //! - `vtm run --scenario <file> --out <dir> [--res WxH] [--game DIR] [--headless]`: one neutral scenario;
 //! - `vtm bench [options]`: the benchmark of `bench` (a developer tool);
+//! - `vtm compare <folder> <folder>`: checks captured pictures against an earlier run (a developer tool);
+//! - `vtm atlas <Data> <folder>`: a text, a map and good camera places for every level (a developer tool);
 //! - `vtm version` / `vtm --version`, `vtm help` / `vtm --help` / `vtm -h`.
 
 use std::io::Write;
@@ -35,10 +37,15 @@ static LOGGER: StderrLog = StderrLog;
 /// What the command line asks for.
 #[derive(Debug, PartialEq, Eq)]
 enum Command<'a> {
+    SilverMines(&'a [String]),
     /// `vtm run ...`: the arguments after `run`.
     Run(&'a [String]),
     /// `vtm bench ...`: the arguments after `bench`.
     Bench(&'a [String]),
+    /// `vtm compare ...`: the arguments after `compare`.
+    Compare(&'a [String]),
+    /// `vtm atlas ...`: the arguments after `atlas`.
+    Atlas(&'a [String]),
     /// `vtm play ...` (the arguments after `play`), or any command line that does not start with a command (all of
     /// its arguments, none included): playing is the default.
     Play(&'a [String]),
@@ -53,8 +60,11 @@ enum Command<'a> {
 /// The command of the arguments after the program name.
 fn command(args: &[String]) -> Command<'_> {
     match args.split_first() {
+        Some((cmd, rest)) if cmd == "silver-mines" => Command::SilverMines(rest),
         Some((cmd, rest)) if cmd == "run" => Command::Run(rest),
         Some((cmd, rest)) if cmd == "bench" => Command::Bench(rest),
+        Some((cmd, rest)) if cmd == "compare" => Command::Compare(rest),
+        Some((cmd, rest)) if cmd == "atlas" => Command::Atlas(rest),
         Some((cmd, rest)) if cmd == "play" => Command::Play(rest),
         Some((cmd, _)) if cmd == "rt-selftest" => Command::RtSelftest,
         Some((cmd, _)) if cmd == "version" || cmd == "--version" => Command::Version,
@@ -75,6 +85,13 @@ fn main() {
     }
     let args: Vec<String> = std::env::args().skip(1).collect();
     let status = match command(&args) {
+        Command::SilverMines(rest) => match vtm::gate::launch(rest) {
+            Ok(()) => 0,
+            Err(e) => {
+                eprintln!("Silver Mines: {e}");
+                1
+            }
+        },
         Command::Run(rest) => match vtm::run::parse_args(rest) {
             Ok(a) => vtm::run::run_command(&a),
             Err(e) => {
@@ -89,6 +106,8 @@ fn main() {
                 2
             }
         },
+        Command::Compare(rest) => vtm::pictures::compare_command(rest),
+        Command::Atlas(rest) => vtm::gate::atlas_command(rest),
         Command::Play(rest) => match vtm::play::parse_args(rest) {
             Ok(a) => vtm::play::play_command(&a),
             Err(e) => {
@@ -103,10 +122,12 @@ fn main() {
         }
         Command::Help => {
             println!(
-                "{}\n{}\n{}",
+                "{}\n{}\n{}\n{}\n{}\nvtm silver-mines <game directory> [--verify]",
                 vtm::play::USAGE,
                 vtm::run::USAGE,
-                vtm::bench::USAGE
+                vtm::bench::USAGE,
+                vtm::pictures::USAGE,
+                vtm::gate::ATLAS_USAGE
             );
             0
         }
@@ -175,6 +196,10 @@ mod tests {
         assert_eq!(command(&args(&["run"])), Command::Run(&[]));
         let bench = args(&["bench", "--scene", "mon2"]);
         assert_eq!(command(&bench), Command::Bench(&bench[1..]));
+        let compare = args(&["compare", "a", "b"]);
+        assert_eq!(command(&compare), Command::Compare(&compare[1..]));
+        let atlas = args(&["atlas", "Data", "out", "14"]);
+        assert_eq!(command(&atlas), Command::Atlas(&atlas[1..]));
         let play = args(&["play", "-window"]);
         assert_eq!(command(&play), Command::Play(&play[1..]));
         assert_eq!(command(&args(&["play"])), Command::Play(&[]));

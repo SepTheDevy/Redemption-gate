@@ -130,62 +130,6 @@ impl RtGpu {
             "cs_trace",
             &layout("rt trace", &[Some(&trace_bgl)]),
         );
-        let den0_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("rt denoise"),
-            entries: &[
-                buffer_entry(0, cs, uniform),
-                texture_entry(1, cs, UNFILTERED),
-                texture_entry(2, cs, UNFILTERED),
-                texture_entry(3, cs, UINT),
-                texture_entry(4, cs, UNFILTERED),
-                texture_entry(5, cs, UNFILTERED),
-                storage_tex_entry(6, FACTOR_FORMAT),
-                storage_tex_entry(7, TERM_FORMAT),
-            ],
-        });
-        let den1_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("rt history"),
-            entries: &[
-                texture_entry(0, cs, UNFILTERED),
-                texture_entry(1, cs, UNFILTERED),
-                texture_entry(2, cs, UNFILTERED),
-                texture_entry(3, cs, UNFILTERED),
-                texture_entry(4, cs, UINT),
-                texture_entry(5, cs, UNFILTERED),
-            ],
-        });
-        let step_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("rt a-trous step"),
-            entries: &[buffer_entry(0, cs, uniform)],
-        });
-        let empty_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("rt empty"),
-            entries: &[],
-        });
-        let empty_bg = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("rt empty"),
-            layout: &empty_bgl,
-            entries: &[],
-        });
-        let den_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("rt denoise"),
-            source: wgpu::ShaderSource::Wgsl(DENOISE.into()),
-        });
-        let temporal = compute(
-            "rt temporal",
-            &den_module,
-            "cs_temporal",
-            &layout("rt temporal", &[Some(&den0_bgl), Some(&den1_bgl)]),
-        );
-        let atrous = compute(
-            "rt a-trous",
-            &den_module,
-            "cs_atrous",
-            &layout(
-                "rt a-trous",
-                &[Some(&den0_bgl), Some(&empty_bgl), Some(&step_bgl)],
-            ),
-        );
         let comp_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("rt composite"),
             entries: &[
@@ -282,36 +226,10 @@ impl RtGpu {
             (MAX_LIGHTS * size_of::<scene::Light>()) as u64,
             wgpu::BufferUsages::STORAGE,
         );
-        let mut step_bufs = Vec::new();
-        let mut step_bgs = Vec::new();
-        for s in ATROUS_STEPS {
-            let b = wgpu::util::DeviceExt::create_buffer_init(
-                device,
-                &wgpu::util::BufferInitDescriptor {
-                    label: Some("rt a-trous step"),
-                    contents: bytemuck::cast_slice(&[s, 0u32, 0, 0]),
-                    usage: wgpu::BufferUsages::UNIFORM,
-                },
-            );
-            step_bgs.push(device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some("rt a-trous step"),
-                layout: &step_bgl,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: res(&b),
-                }],
-            }));
-            step_bufs.push(b);
-        }
         RtGpu {
             trace_bgl,
             trace,
-            den0_bgl,
-            den1_bgl,
-            step_bgl,
-            empty_bg,
-            temporal,
-            atrous,
+            denoiser: denoise::Denoiser::new(device),
             comp_bgl,
             composite,
             samp,
@@ -320,8 +238,6 @@ impl RtGpu {
             params,
             shadows,
             lights,
-            step_bgs,
-            _step_bufs: step_bufs,
             targets: None,
             cur: 0,
             world: None,
@@ -333,10 +249,5 @@ impl RtGpu {
             prev: None,
             frame_no: 0,
         }
-    }
-
-    /// The step bind group layout is kept for the pipelines' lifetime.
-    pub fn step_layout(&self) -> &wgpu::BindGroupLayout {
-        &self.step_bgl
     }
 }

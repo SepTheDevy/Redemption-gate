@@ -133,6 +133,14 @@ impl DisplayState {
         }
     }
 
+    pub(crate) fn set_hd_enabled(&self, enabled: bool) {
+        let mut quality = self.quality.get();
+        if quality.disable_hd == enabled {
+            quality.disable_hd = !enabled;
+            self.set_quality(quality);
+        }
+    }
+
     /// Bypass the engine additions together. In particular, the default
     /// settings alone would still load HD replacements when installed.
     pub fn frame_quality(&self) -> ImageQuality {

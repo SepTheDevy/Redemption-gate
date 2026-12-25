@@ -1322,10 +1322,12 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 name = "vtm"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "jni",
  "libloading 0.9.1",
  "log",
  "png",
+ "serde",
  "serde_json",
  "vtm-audio",
  "vtm-dplay",
@@ -1337,6 +1339,7 @@ dependencies = [
  "vtm-script",
  "vtm-tools",
  "vtm-trace",
+ "vtm-video",
 ]
 
 [[package]]
@@ -1374,6 +1377,7 @@ version = "0.1.0"
 dependencies = [
  "libm",
  "log",
+ "serde",
  "thiserror",
  "vtm-audio",
  "vtm-formats",

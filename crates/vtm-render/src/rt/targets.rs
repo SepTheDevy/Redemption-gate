@@ -31,8 +31,11 @@ pub(super) struct Targets {
     pub(super) raw_r: Tv,
     /// The temporal pass's output of the current frame and the previous one's (its history).
     pub(super) hist: [[Tv; 2]; 2],
-    /// The à-trous iterations' ping-pong.
+    /// The denoiser's result and the traced terms.
     pub(super) tmp: [[Tv; 2]; 2],
+    /// What the denoiser compares, packed, for every pixel and for every cell of its grid.
+    pub(super) guide: Tv,
+    pub(super) cell_guide: Tv,
 }
 
 fn tex(
@@ -79,15 +82,18 @@ impl Targets {
                 id: tex(device, &format!("rt id {k}"), size, RT_ID_FORMAT, a),
             }
         };
-        // A disabled output has a unique 1x1 binding and is never accessed by the shader.
-        let term = |label: &str, format, active| {
+        let written = |label: &str, size, format| {
             tex(
                 device,
                 label,
-                if active { size } else { (1, 1) },
+                size,
                 format,
                 wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING,
             )
+        };
+        // A disabled output has a unique 1x1 binding and is never accessed by the shader.
+        let term = |label: &str, format, active| {
+            written(label, if active { size } else { (1, 1) }, format)
         };
         let pair = |label| {
             [
@@ -101,8 +107,14 @@ impl Targets {
             gb: [gbuf(0), gbuf(1)],
             raw_r: term("rt reflection", TERM_FORMAT, step.reflections()),
             hist: [pair("rt history 0"), pair("rt history 1")],
-            // Trace writes tmp[1]. After temporal consumes it the second spatial iteration reuses it.
+            // Trace writes tmp[1]. After temporal consumes it the denoiser's cells reuse it, and the old history too.
             tmp: [pair("rt filter 0"), pair("rt filter 1")],
+            guide: written("rt guide", size, GUIDE_FORMAT),
+            cell_guide: written(
+                "rt cell guide",
+                (size.0.div_ceil(2), size.1.div_ceil(2)),
+                GUIDE_FORMAT,
+            ),
         }
     }
 }
@@ -118,6 +130,12 @@ impl RtGpu {
             self.targets = Some(Targets::new(device, size, step));
             self.prev = None;
         }
+    }
+
+    /// The denoiser's last pass stores shadow and ambient visibility in RG.
+    /// The world resolve reads this before the next trace can reuse it.
+    pub(crate) fn visibility(&self) -> Option<&wgpu::TextureView> {
+        self.targets.as_ref().map(|t| &t.tmp[0][0].v)
     }
 
     /// The G-buffer the current frame's passes write (`None` before [`RtGpu::ensure_targets`]).

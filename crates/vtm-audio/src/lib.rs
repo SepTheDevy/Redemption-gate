@@ -16,6 +16,7 @@
 //!   offline renders.
 
 pub mod assets;
+pub mod cave;
 pub mod game;
 pub mod info;
 pub mod law;

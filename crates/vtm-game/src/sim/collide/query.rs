@@ -359,9 +359,24 @@ impl GeoLevel {
         if start as usize >= self.sectors.len() {
             return None;
         }
+        self.line_test_in(self.walk(start, o, d, length), o, d, length, |_, _| true)
+    }
+
+    /// The tactical pointer can pass through removed foreground pixels.
+    /// This does not change the collision tests for movement or projectiles.
+    pub fn line_test_in(
+        &self,
+        visible: impl IntoIterator<Item = u32>,
+        o: Vec3,
+        d: Vec3,
+        length: f64,
+        accept: impl Fn(f64, Vec3) -> bool,
+    ) -> Option<Hit> {
         let mut best: Option<Hit> = None;
-        for s in self.walk(start, o, d, length) {
-            let sec = &self.sectors[s as usize];
+        for s in visible {
+            let Some(sec) = self.sectors.get(s as usize) else {
+                continue;
+            };
             if !sec.collision {
                 continue;
             }
@@ -377,6 +392,7 @@ impl GeoLevel {
                 }
                 if let Some(t) = line_surface(&f.poly, o, d, length)
                     && best.is_none_or(|h| t < h.distance)
+                    && accept(t, f.poly.normal)
                 {
                     best = Some(Hit {
                         distance: t,

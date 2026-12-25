@@ -35,6 +35,7 @@
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use super::facing::light_map;
 use super::scene::WorldVertex;
 
 /// A list of polygons in a [`FrameArena`]: the polygons `first .. end` of the arena.
@@ -394,14 +395,8 @@ impl FrameArena {
             return false;
         }
         let (ra, rb) = (self.vertex_range(polys), from.vertex_range(other));
-        let bits = |v: &WorldVertex| {
-            [
-                v.uv[0][0].to_bits(),
-                v.uv[0][1].to_bits(),
-                v.uv[1][0].to_bits(),
-                v.uv[1][1].to_bits(),
-            ]
-        };
+        // A body in motion turns, and the directions of its corners with it.
+        let bits = |v: &WorldVertex| [v.uv[0], light_map(v.uv[1])].map(|s| s.map(f32::to_bits));
         self.verts[ra]
             .iter()
             .zip(&from.verts[rb])

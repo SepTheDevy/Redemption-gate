@@ -1,0 +1,48 @@
+// One turn of a fight: attack, end the turn, answer the foe.
+mine
+skip scene
+expect fight off
+stand 3 foe 1
+
+// A click on a foe outside a fight begins one and strikes at once.
+click foe 1
+until fight on 8000
+until note contains "End your turn" 12000
+shot begin
+// From an ambush the first turn is a free one, and the own one can follow it.
+click End
+wait 1000
+until turn of player 30000
+until action End ready 2000
+
+// The pointer tells the chance. The right button offers the parts of the body,
+// and ESC takes nothing.
+move foe 1
+wait 100
+expect aim contains "%"
+right foe 1
+until panel Context 2000
+expect menu contains "Called shot"
+shot menu
+click Body(*
+until panel Targeting 2000
+expect region ConfirmAttack exists
+shot choice
+key ESC
+until panel World 1000
+expect turn of Christof
+
+// One click strikes.
+click foe 1
+until panel World 2000
+until note contains "End your turn" 8000
+shot after
+
+click End
+until not turn of player 3000
+until phase React 20000
+shot defense
+key SPACE
+until turn of player 30000
+expect hp hero > 0
+shot second-turn

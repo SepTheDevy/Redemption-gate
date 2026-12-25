@@ -1,0 +1,231 @@
+//! The question box above the group at the lower edge. It stands on the lower
+//! edge of its place and grows upwards with its rows, never into the target.
+use super::{
+    super::look::{Button, Paint, Size, hue::*, inner, plain, sign::Sign, strong, stud::Stud},
+    super::spot::{Rect, Traits},
+    super::view::choice::{ChoiceView, EVERY, GROUND, Kind, MORE, Row, row, view},
+    place::{Part, Place},
+};
+use crate::gate::{Action, Gate, canvas::Scope};
+
+/// Comfortable rows with two lines, and rows with one where the picture is low.
+const ROWS: [f32; 2] = [50., 36.];
+const EDGE: f32 = 10.;
+const FOOT: f32 = 44.;
+const STRIP: f32 = 46.;
+const GAP: f32 = 8.;
+
+pub fn show(g: &Gate, p: &mut Paint<'_, '_>, at: Place) {
+    let Some(v) = view(g, &p.ui.screen) else {
+        return;
+    };
+    let [w, h] = at.units();
+    if v.flat {
+        strip(p, [0., h - STRIP, w, STRIP], &v);
+        return;
+    }
+    let screen = g.arranged(p.c.size());
+    let top = screen.at(Part::Target).bottom();
+    let room = (at.bottom() - top) / at.unit - GAP;
+    let need = |row: f32| {
+        let foot = if v.foot.is_empty() { 0. } else { FOOT };
+        2. * EDGE + head(p, &v, w).1 + row * v.rows.len() as f32 + foot
+    };
+    let high = ROWS.into_iter().find(|&r| need(r) <= room);
+    let high = high.unwrap_or(ROWS[1]);
+    let (all, times) = (need(high), (room / need(high)).clamp(0.5, 1.));
+    let scope = Scope {
+        unit: Some(p.c.unit() * times),
+        ..Scope::default()
+    };
+    let (w, h) = (w / times, h / times);
+    p.within(scope, |p| boxed(p, [0., h - all, w, all], high, &v));
+}
+
+/// The first line, what comes below it, and how high all are. A warning that
+/// has no room in the second line gets a third.
+fn head<'v>(p: &Paint<'_, '_>, v: &'v ChoiceView, w: f32) -> ([&'v str; 3], f32) {
+    let ink = strong(18., IVORY);
+    let free = w - 2. * EDGE - 40. - if v.column.is_empty() { 0. } else { 120. };
+    let long = p.wide(v.name, ink) + p.wide(joint(v), ink) + p.wide(&v.head, ink);
+    let Some(at) = v.head.find(". ").filter(|_| long > free) else {
+        return ([&v.head, "", ""], 40.);
+    };
+    let (first, rest) = (&v.head[..=at], &v.head[at + 2..]);
+    let wide = p.wide(rest, plain(16., LABEL)) > w - 2. * EDGE - 44.;
+    match rest.rfind(". ").filter(|_| wide) {
+        Some(at) => ([first, &rest[..=at], &rest[at + 2..]], 78.),
+        None => ([first, rest, ""], 58.),
+    }
+}
+/// The head goes on after the name, or it is a sentence of its own.
+fn joint(v: &ChoiceView) -> &'static str {
+    match v.head.chars().next() {
+        Some(c) if c.is_uppercase() && !v.name.is_empty() => ". ",
+        _ => " ",
+    }
+}
+/// What has no picture of its own in the game gets a sign.
+fn sign(kind: Kind, r: &Row) -> Option<Sign> {
+    Some(match (kind, r.act) {
+        (Kind::React, Action::End) => Sign::Heart,
+        (Kind::Follow, Action::End) => Sign::Step,
+        (_, Action::Close) => Sign::Close,
+        _ => return None,
+    })
+}
+
+fn boxed(p: &mut Paint<'_, '_>, r: Rect, high: f32, v: &ChoiceView) {
+    p.put(r, GROUND, Traits::NONE);
+    p.panel(r);
+    let [x, y, w, _] = inner(r, EDGE);
+    let ([first, second, third], tall) = head(p, v, r[2]);
+    p.c.stud(Stud::Garnet, [x + 6., y + 10., 20., 20.]);
+    let side = if v.column.is_empty() { 0. } else { 112. };
+    let ink = strong(18., IVORY);
+    let line = [x + 36., y + 6., w - 44. - side, 28.];
+    let parts = [
+        (v.name, ink.color(if v.foe { RED } else { AMBER })),
+        (joint(v), ink),
+        (first, ink),
+    ];
+    p.mixed(line, &parts);
+    if !second.is_empty() {
+        p.say([x + 36., y + 32., w - 44., 22.], second, plain(16., LABEL));
+    }
+    if !third.is_empty() {
+        p.say([x + 36., y + 52., w - 44., 22.], third, plain(16., AMBER));
+    }
+    if side > 0. {
+        // Above the numbers it explains.
+        let at = [x + w - 12. - side, y + 6., side - 34., 28.];
+        p.say(at, v.column, plain(15., LABEL).right());
+    }
+    p.hair_line(x + 4., y + tall - 2., w - 8.);
+    let mut at = y + tall;
+    for (n, r) in v.rows.iter().enumerate() {
+        if r.apart && n > 0 {
+            p.fill([x + 4., at - 1., w - 8., 1.], RIM);
+        }
+        let on = v.hot == Some(n) && r.off.is_none();
+        let shape = sign(v.kind, r);
+        one(p, [x + 4., at, w - 8., high], n, (r, shape), on, side > 0.);
+        at += high;
+    }
+    if v.foot.is_empty() {
+        return;
+    }
+    let mut left = x + 6.;
+    let middle = at + FOOT / 2. + 2.;
+    if let Some(on) = v.every {
+        p.switch([left, middle - 13.], EVERY, on, None);
+        left += 58.;
+        let say = "Do this every time";
+        left = p.say([left, middle - 14., 190., 28.], say, strong(16., IVORY)) + 22.;
+    }
+    if v.more {
+        left = p.link([left, middle - 14., 160., 28.], MORE, "Combine actions") + 16.;
+    }
+    let rest = [left, middle - 14., x + w - 10. - left, 28.];
+    p.say(rest, v.foot, plain(16., LABEL).right());
+}
+
+fn one(
+    p: &mut Paint<'_, '_>,
+    r: Rect,
+    n: usize,
+    (v, shape): (&Row, Option<Sign>),
+    on: bool,
+    counts: bool,
+) {
+    let [x, y, w, h] = r;
+    let off = v.off.as_deref();
+    p.row(r, row(n), Traits::TIP, on || v.on, off);
+    let two = h > 45.;
+    let middle = y + h / 2.;
+    let side = (h - 12.).min(38.);
+    let icon = [x + 12., middle - side / 2., side, side];
+    p.faded(if off.is_some() { 0.38 } else { 1. }, |p| match shape {
+        Some(s) => p.c.sign(s, inner(icon, side * 0.14), IVORY),
+        None => p.c.icon(v.icon, icon, 1.),
+    });
+
+    // From the right: key, chance, cost. The words take what is left.
+    let mut right = x + w - 10.;
+    if v.key > 0 {
+        let key = v.key.to_string();
+        right -= p.cap_wide(&key);
+        p.cap(right, middle, &key);
+        right -= 12.;
+    }
+    if counts {
+        if let Some(c) = v.chance {
+            let ink = strong(20., IVORY).right();
+            p.say([right - 60., y, 60., h], &format!("{c} %"), ink);
+        }
+        right -= 72.;
+    }
+    if off.is_none() && !v.cost.is_empty() {
+        let ink = plain(15., LABEL);
+        let long = p.wide(&v.cost, ink).min(180.) + 1.;
+        right -= long;
+        p.say([right, y, long, h], &v.cost, ink);
+        right -= 8.;
+    }
+    if let Some(cost) = v.price.filter(|_| off.is_none()) {
+        right -= 18.;
+        p.costs([right, middle - 9.], 18., &[cost], false);
+        right -= 8.;
+    }
+    let left = x + 60.;
+    let name = strong(18., if off.is_some() { OFF } else { IVORY });
+    let (upper, lower) = if two {
+        ([left, y + 4., right - left, 24.], y + 26.)
+    } else {
+        ([left, y, right - left, h], y)
+    };
+    let mut end = p.say(upper, &v.name, name);
+    if v.best {
+        let at = [end + 10., upper[1], (right - end - 10.).max(0.), upper[3]];
+        end = p.say(at, "best", strong(15., MINT));
+    }
+    let (note, tint) = match off {
+        Some(why) => (why, RED),
+        None => (v.note.as_str(), LABEL),
+    };
+    let from = if two { left } else { end + 14. };
+    let high = if two { 20. } else { h };
+    p.say(
+        [from, lower, (right - from).max(0.), high],
+        note,
+        plain(15., tint),
+    );
+}
+
+/// What only offers something is one line of buttons.
+fn strip(p: &mut Paint<'_, '_>, r: Rect, v: &ChoiceView) {
+    p.put(r, GROUND, Traits::NONE);
+    p.panel(r);
+    let [x, y, w, h] = r;
+    let mut right = x + w - 12.;
+    for (n, r) in v.rows.iter().enumerate().rev() {
+        let b = Button::new(row(n), &r.name)
+            .size(Size::Small)
+            .on(r.on)
+            .off(r.off.as_deref());
+        right = p.button_left_of([right, y + (h - 30.) / 2.], b);
+        if let Some(cost) = r.price {
+            right -= 20.;
+            p.costs([right, y + h / 2. - 9.], 18., &[cost], false);
+        }
+        right -= 6.;
+    }
+    let left = x + 16.;
+    let room = right - left - 6.;
+    let (name, head) = (strong(18., IVORY), plain(16., LABEL));
+    let both = p.wide(v.name, name) + 10. + p.wide(&v.head, head) <= room;
+    let end = p.say([left, y, room, h], v.name, name);
+    if both || v.rows.len() < 3 {
+        p.say([end + 10., y, right - end - 16., h], &v.head, head);
+    }
+}

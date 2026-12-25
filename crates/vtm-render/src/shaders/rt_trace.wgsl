@@ -23,7 +23,7 @@ struct RtParams {
     counts: vec4<u32>,
     // The fog colour; w > 0: the history is reset.
     fog: vec4<f32>,
-    // AO ray length, AO strength, tangent of the shadow cone half angle, mirror strength.
+    // AO ray length, AO strength, tangent of the shadow cone half angle, defer AO.
     misc: vec4<f32>,
     // Debug view code (0 none), shadow rays per shadow, world present in slot zero, cutout offset.
     flags: vec4<u32>,
@@ -47,7 +47,8 @@ struct RtLightGpu {
     // The position; w the current intensity R.
     pos: vec4<f32>,
     // The colour on the 0..255 scale.
-    colour: vec4<f32>,
+    colour: vec3<f32>,
+    mask: u32,
 }
 
 @group(0) @binding(0) var tlas: acceleration_structure;
@@ -103,7 +104,8 @@ fn covered(geometry:u32, primitive:u32, b:vec2<f32>) -> bool {
 
 // Instance masks.
 const MASK_WORLD: u32 = 0x01u;
-const MASK_THINGS: u32 = 0x06u;
+const MASK_CARRIER: u32 = 0x04u;
+const MASK_THINGS: u32 = 0x02u | MASK_CARRIER;
 // A ray starts this far off its surface along the normal.
 const EPS: f32 = 0.5;
 
@@ -361,8 +363,15 @@ fn splat_light(x: vec3<f32>, n: vec3<f32>, reflected:bool, rays: ptr<function, u
             let to = lp - o;
             let dist = length(to);
             *rays = *rays + 1u;
-            if (dist <= 1.0 || !occluded(o, to / dist, dist - 1.0, MASK_WORLD | MASK_THINGS)) {
+            if (dist <= 1.0 || !occluded(o, to / dist, dist - 1.0, l.mask)) {
                 sum = sum + add;
+            } else if ((l.mask & MASK_CARRIER) == 0u) {
+                // The personal fill approximates scattered light in the caves.
+                // Retain a little detail behind actors, never through rock.
+                *rays += 1u;
+                if (!occluded(o, to / dist, dist - 1.0, MASK_WORLD)) {
+                    sum += 0.30 * add;
+                }
             }
         }
     }

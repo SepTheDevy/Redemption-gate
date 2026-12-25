@@ -69,7 +69,10 @@ fn fs_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
         if (cls == 0u || cls > 3u) {
             return vec4<f32>(1.0);
         }
-        let m = (1.0 - (1.0 - a.x) * keep) * (1.0 - (1.0 - a.y) * keep);
+        // The atmospheric renderer combines both visibility estimates in
+        // linear space. Leave the old composite intact for other views.
+        let ao = select(a.y, 1.0, p.misc.w > 0.0);
+        let m = (1.0 - (1.0 - a.x) * keep) * (1.0 - (1.0 - ao) * keep);
         return vec4<f32>(vec3<f32>(m), 1.0);
     }
     if (MODE == 2u) {

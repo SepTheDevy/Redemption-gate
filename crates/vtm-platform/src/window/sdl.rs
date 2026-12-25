@@ -5,7 +5,9 @@ use raw_window_handle::{
 };
 use sdl3::event::{Event, WindowEvent as SdlWindowEvent};
 use sdl3::keyboard::Mod;
-use sdl3::mouse::{MouseButton as SdlButton, MouseWheelDirection};
+use sdl3::mouse::{Cursor, MouseButton as SdlButton, MouseWheelDirection};
+use sdl3::pixels::PixelFormat;
+use sdl3::surface::Surface;
 
 use super::trace::{Subsystem, Trace};
 use super::{Activity, DisplayMode, WindowConfig, WindowEvent};
@@ -20,6 +22,18 @@ pub enum WindowError {
     Create(String),
     #[error("display mode change failed: {0}")]
     Mode(String),
+    #[error("mouse cursor failed: {0}")]
+    Pointer(String),
+}
+
+/// A picture for the system mouse cursor: rows of blue, green, red and straight alpha from the top.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PointerPicture {
+    pub width: u32,
+    pub height: u32,
+    pub bgra: Vec<u8>,
+    /// The pixel that points.
+    pub hot: (i32, i32),
 }
 
 /// The game window (SDL3). Lives on the thread that created it.
@@ -32,6 +46,8 @@ pub struct Window {
     close_requested: bool,
     mode: DisplayMode,
     relative_mouse: bool,
+    /// The cursor in use: SDL needs it alive for as long as it shows it.
+    pointer: Option<Cursor>,
     trace: Trace,
 }
 
@@ -46,6 +62,9 @@ impl Window {
         builder.position_centered();
         if config.mode == DisplayMode::Fullscreen {
             builder.fullscreen();
+        }
+        if config.hidden {
+            builder.hidden();
         }
         let window = builder
             .build()
@@ -62,17 +81,26 @@ impl Window {
             config.height,
             config.mode
         );
-        Ok(Window {
+        let mut result = Window {
             window,
             pump,
             video,
             sdl,
             activity: Activity::new(config.keep_active),
             close_requested: false,
-            mode: config.mode,
+            mode: if config.mode == DisplayMode::Exclusive {
+                DisplayMode::Windowed
+            } else {
+                config.mode
+            },
             relative_mouse: false,
+            pointer: None,
             trace: Trace::off(),
-        })
+        };
+        if config.mode == DisplayMode::Exclusive {
+            result.set_resolution(config.width, config.height, config.mode)?;
+        }
+        Ok(result)
     }
 
     pub fn set_trace(&mut self, trace: Trace) {
@@ -232,6 +260,11 @@ impl Window {
         self.close_requested
     }
 
+    /// Forget a close request the game turned down.
+    pub fn keep_open(&mut self) {
+        self.close_requested = false;
+    }
+
     /// Ask for the normal close path (a scenario's quit uses it).
     pub fn request_close(&mut self) {
         self.close_requested = true;
@@ -273,6 +306,62 @@ impl Window {
         self.mode
     }
 
+    /// Read the OS-facing state, including whether SDL has an explicit fullscreen mode.
+    pub fn actual_mode(&self) -> DisplayMode {
+        if self.window.fullscreen_state() == sdl3::video::FullscreenType::Off {
+            DisplayMode::Windowed
+        } else if self.window.display_mode().is_some() {
+            DisplayMode::Exclusive
+        } else {
+            DisplayMode::Fullscreen
+        }
+    }
+
+    /// Enable normal resizing on a window whose renderer tracks the drawable.
+    pub fn allow_resize(&mut self, title: &str) -> Result<(), WindowError> {
+        self.window
+            .set_title(title)
+            .map_err(|e| WindowError::Mode(e.to_string()))?;
+        // SAFETY: this is a live SDL window owned by the main thread. The Rust
+        // wrapper exposes the resizable flag on the builder only.
+        if !unsafe { sdl3::sys::video::SDL_SetWindowResizable(self.window.raw(), true) } {
+            return Err(WindowError::Mode(sdl3::get_error().to_string()));
+        }
+        self.window
+            .set_minimum_size(640, 360)
+            .map_err(|e| WindowError::Mode(e.to_string()))
+    }
+
+    /// Keep a normal window (including its border) on the current monitor.
+    pub fn fit_window(&self, desired: (u32, u32)) -> (u32, u32) {
+        let Ok(bounds) = self
+            .window
+            .get_display()
+            .and_then(|d| d.get_usable_bounds())
+        else {
+            return desired;
+        };
+        let w = bounds.width().saturating_sub(24).max(640);
+        let h = bounds.height().saturating_sub(56).max(360);
+        let cells = (desired.0.min(w) / 16).min(desired.1.min(h) / 9).max(40);
+        (16 * cells, 9 * cells)
+    }
+
+    pub fn centre_window(&mut self) {
+        use sdl3::video::WindowPos::Positioned;
+        if let Ok(bounds) = self
+            .window
+            .get_display()
+            .and_then(|d| d.get_usable_bounds())
+        {
+            let (w, h) = self.size();
+            let x = bounds.x() + (bounds.width() as i32 - w as i32) / 2;
+            let y = bounds.y() + (bounds.height() as i32 - h as i32) / 2 + 10;
+            self.window.set_position(Positioned(x), Positioned(y));
+            self.window.sync();
+        }
+    }
+
     /// Change the size and the windowed / fullscreen mode.
     pub fn set_resolution(
         &mut self,
@@ -280,15 +369,55 @@ impl Window {
         height: u32,
         mode: DisplayMode,
     ) -> Result<(), WindowError> {
-        if mode == DisplayMode::Windowed && self.mode == DisplayMode::Fullscreen {
+        // Only select a mode the active monitor really advertises, at its
+        // desktop dimensions and nearest refresh. Never force a 720p desktop.
+        let native = if mode == DisplayMode::Exclusive {
+            let display = self
+                .window
+                .get_display()
+                .map_err(|e| WindowError::Mode(e.to_string()))?;
+            let desktop = display
+                .get_mode()
+                .map_err(|e| WindowError::Mode(e.to_string()))?;
+            let modes = display
+                .get_fullscreen_modes()
+                .map_err(|e| WindowError::Mode(e.to_string()))?;
+            Some(
+                modes
+                    .into_iter()
+                    .filter(|m| (m.w, m.h) == (desktop.w, desktop.h))
+                    .min_by(|a, b| {
+                        (a.refresh_rate - desktop.refresh_rate)
+                            .abs()
+                            .total_cmp(&(b.refresh_rate - desktop.refresh_rate).abs())
+                    })
+                    .ok_or_else(|| {
+                        WindowError::Mode("no exclusive desktop mode on this monitor".into())
+                    })?,
+            )
+        } else {
+            None
+        };
+        if mode == DisplayMode::Windowed && self.actual_mode() != DisplayMode::Windowed {
             self.window
                 .set_fullscreen(false)
                 .map_err(|e| WindowError::Mode(e.to_string()))?;
+            self.window.sync();
         }
-        self.window
-            .set_size(width, height)
-            .map_err(|e| WindowError::Mode(e.to_string()))?;
-        if mode == DisplayMode::Fullscreen {
+        if mode != DisplayMode::Windowed || self.window.display_mode().is_some() {
+            self.window
+                .set_display_mode(native)
+                .map_err(|e| WindowError::Mode(e.to_string()))?;
+        }
+        if mode == DisplayMode::Windowed {
+            if self.window.is_maximized() {
+                self.window.restore();
+                self.window.sync();
+            }
+            self.window
+                .set_size(width, height)
+                .map_err(|e| WindowError::Mode(e.to_string()))?;
+        } else {
             self.window
                 .set_fullscreen(true)
                 .map_err(|e| WindowError::Mode(e.to_string()))?;
@@ -298,7 +427,13 @@ impl Window {
         if !self.window.sync() {
             log::debug!("window: the size change is still pending");
         }
-        self.mode = mode;
+        self.mode = self.actual_mode();
+        if self.mode != mode {
+            return Err(WindowError::Mode(format!(
+                "requested {mode:?}, received {:?}",
+                self.mode
+            )));
+        }
         self.trace.emit(Subsystem::Window, "set_resolution", || {
             format!("w={width} h={height} mode={mode:?}")
         });
@@ -316,6 +451,30 @@ impl Window {
     /// Show or hide the system pointer over the window (the game draws its own cursor).
     pub fn show_cursor(&self, show: bool) {
         self.sdl.mouse().show_cursor(show);
+    }
+
+    /// Shows `picture` as the system pointer over the window.
+    pub fn set_pointer(&mut self, picture: &PointerPicture) -> Result<(), WindowError> {
+        let fail = |e: sdl3::Error| WindowError::Pointer(e.to_string());
+        let (w, h) = (picture.width, picture.height);
+        if w == 0 || h == 0 || picture.bgra.len() != w as usize * h as usize * 4 {
+            return Err(WindowError::Pointer("the picture has no pixels".into()));
+        }
+        let mut pixels = picture.bgra.clone();
+        let surface =
+            Surface::from_data(&mut pixels, w, h, w * 4, PixelFormat::BGRA32).map_err(fail)?;
+        let cursor = Cursor::from_surface(&surface, picture.hot.0, picture.hot.1).map_err(fail)?;
+        cursor.set();
+        // The one before goes only now that it is out of use.
+        self.pointer = Some(cursor);
+        Ok(())
+    }
+
+    /// Keeps the free pointer inside the window (a full screen beside another display), or lets it leave.
+    pub fn confine_pointer(&mut self, confine: bool) {
+        if self.window.mouse_grab() != confine {
+            self.window.set_mouse_grab(confine);
+        }
     }
 
     /// The system clipboard.

@@ -1,0 +1,44 @@
+// The first level with the new main screen: walking, looking, the bar and its
+// menus. The same steps as explore.ui, where the old screen has them.
+new-screen
+mine
+skip scene
+expect fight off
+expect panel World
+shot screen
+
+// A click on the ground sends the leader there.
+click ground free 4
+until position hero moved 4000
+expect position Christof moved
+wait 3000
+response ground free 3
+wait 3000
+
+// The wheel zooms and never walks.
+wheel -3 at 640,360
+wait 500
+expect position hero still
+wheel 3
+wait 500
+
+// The pointer rests on a place of the bar and the words come.
+move End
+wait 600
+expect hit End
+shot hover
+// Space means the same as the button, and the old windows open as before.
+key I
+until panel Inventory 2000
+shot old-window
+key ESC
+until panel World 2000
+// A button whose new window is still missing opens the old one.
+click Ui(Toggle(Journal*
+until panel Journal 2000
+key ESC
+until panel World 2000
+expect region End exists
+cost on
+wait 1000
+cost report screen

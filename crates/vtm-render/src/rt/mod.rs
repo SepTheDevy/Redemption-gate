@@ -49,16 +49,27 @@ pub const AO_STRENGTH: f32 = 0.6;
 pub const SHADOW_CONE: f32 = 0.03;
 /// How much of a reflective group's pixel the reflection takes.
 pub const MIRROR_STRENGTH: f64 = 0.6;
-/// The à-trous iterations' hole sizes.
-pub const ATROUS_STEPS: [u32; 3] = [1, 2, 4];
 /// Instance masks.
 pub const MASK_WORLD: u8 = 0x01;
 pub const MASK_THINGS: u8 = 0x02;
+/// Keep the player visible to every ray except their own travelling fill light.
+const MASK_CARRIER: u8 = 0x04;
+
+fn light_mask(light: &RtLight, carrier: Option<u32>) -> u32 {
+    let mut mask = MASK_WORLD | MASK_THINGS;
+    if carrier.is_none() || light.carrier != carrier {
+        mask |= MASK_CARRIER;
+    }
+    mask.into()
+}
+
 /// The traced terms' format.
 const TERM_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// The bytes of `RtParams` (`shaders/rt_trace.wgsl`): three matrices, six vectors and the noise ranks.
 const PARAM_BYTES: u64 = size_of::<scene::Params>() as u64;
 const FACTOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The denoiser's guide: depth, then normal and G-buffer word.
+const GUIDE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rg32Uint;
 
 /// Why an adapter cannot ray trace, `Ok` when it can: the Vulkan backend, the ray-query feature and colour
 /// attachment limits that hold the scene pass with the G-buffer ([`attachments_fit`]).
@@ -159,6 +170,7 @@ pub struct FrameCpu {
     pub lights: Vec<RtLight>,
     pub splat: Option<TextureId>,
     pub fog: [f32; 3],
+    pub defer_occlusion: bool,
     pub reset: bool,
     /// The things' triangles by thing id, in the order of their first draw.
     pub things: Vec<(u32, ThingGeom)>,
@@ -167,6 +179,11 @@ pub struct FrameCpu {
 }
 
 impl FrameCpu {
+    /// A single player can carry a fill light. Other lights use normal occlusion.
+    fn light_carrier(&self) -> Option<u32> {
+        self.lights.iter().take(MAX_LIGHTS).find_map(|l| l.carrier)
+    }
+
     /// Adds a fast draw's triangles (`vertices` relative to the eye, `indices` into them) to thing `id`.
     pub fn add_thing(&mut self, id: u32, vertices: &[[f32; 3]], indices: &[u32]) {
         let k = *self.thing_at.entry(id).or_insert_with(|| {
@@ -238,12 +255,7 @@ type PreviousView = ([[f64; 4]; 4], [f64; 3], [f32; 2]);
 pub struct RtGpu {
     trace_bgl: wgpu::BindGroupLayout,
     trace: wgpu::ComputePipeline,
-    den0_bgl: wgpu::BindGroupLayout,
-    den1_bgl: wgpu::BindGroupLayout,
-    step_bgl: wgpu::BindGroupLayout,
-    empty_bg: wgpu::BindGroup,
-    temporal: wgpu::ComputePipeline,
-    atrous: wgpu::ComputePipeline,
+    denoiser: denoise::Denoiser,
     comp_bgl: wgpu::BindGroupLayout,
     /// The composite's pipelines by mode (add light, multiply, mirror, debug).
     composite: [wgpu::RenderPipeline; 4],
@@ -253,8 +265,6 @@ pub struct RtGpu {
     params: wgpu::Buffer,
     shadows: wgpu::Buffer,
     lights: wgpu::Buffer,
-    step_bgs: Vec<wgpu::BindGroup>,
-    _step_bufs: Vec<wgpu::Buffer>,
     targets: Option<Targets>,
     /// The G-buffer set the current frame writes (the other is the previous frame's).
     cur: usize,
@@ -465,10 +475,42 @@ impl RtGpu {
             pass.set_bind_group(0, &trace_bg, &[]);
             pass.dispatch_workgroups(groups.0, groups.1, 1);
         }
-        self.denoise(device, enc, &scene, t);
+        self.denoiser
+            .encode(device, enc, &self.params, &scene, t, cur);
         self.composite_pass(device, enc, &scene, t, step, debug);
         scene.timing.stamp(enc, RtMark::End);
         self.cur = 1 - cur;
         self.frame_no = self.frame_no.wrapping_add(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_carriers_own_light_ignores_the_carrier() {
+        let ordinary = RtLight {
+            pos: [0.; 3],
+            intensity: 1.,
+            colour: [1.; 3],
+            carrier: None,
+        };
+        let personal = RtLight {
+            carrier: Some(0),
+            ..ordinary
+        };
+        let mut frame = FrameCpu::default();
+        frame.lights.push(ordinary);
+        assert_eq!(frame.light_carrier(), None);
+        assert_eq!(light_mask(&ordinary, None), 0x07);
+        frame.lights.push(personal);
+        let carrier = frame.light_carrier();
+        assert_eq!(carrier, Some(0));
+        assert_eq!(light_mask(&ordinary, carrier), 0x07);
+        assert_eq!(light_mask(&personal, carrier), 0x03);
+        assert_eq!(light_mask(&personal, Some(1)), 0x07);
+        frame.clear();
+        assert_eq!(frame.light_carrier(), None);
     }
 }

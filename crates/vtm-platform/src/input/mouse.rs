@@ -64,6 +64,21 @@ pub fn window_to_game(x: f32, y: f32, viewport: Viewport, game: (u32, u32)) -> (
     )
 }
 
+/// The same without rounding: the place keeps its part of a pixel. It stays inside the game screen.
+pub fn place_in_game(x: f32, y: f32, viewport: Viewport, game: (u32, u32)) -> (f32, f32) {
+    let axis = |p: f32, origin: f32, extent: f32, size: u32| -> f32 {
+        if size == 0 || extent <= 0.0 || !p.is_finite() {
+            return 0.0;
+        }
+        let last = size as f32 - 1.0 / 64.0;
+        ((p - origin) * size as f32 / extent).clamp(0.0, last)
+    };
+    (
+        axis(x, viewport.x, viewport.width, game.0),
+        axis(y, viewport.y, viewport.height, game.1),
+    )
+}
+
 /// A point of the virtual 640 × 480 screen to game pixels (exact integer scaling, rounded down, clamped).
 pub fn virtual_to_game(x: i32, y: i32, game: (u32, u32)) -> (i32, i32) {
     let axis = |v: i32, virt: u32, size: u32| -> i32 {
@@ -78,4 +93,29 @@ pub fn virtual_to_game(x: i32, y: i32, game: (u32, u32)) -> (i32, i32) {
         axis(x, VIRTUAL_SIZE.0, game.0),
         axis(y, VIRTUAL_SIZE.1, game.1),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_place_between_two_pixels_is_kept_and_stays_in_the_game() {
+        // Twice as large as the game, with bars of 10 pixels at the sides.
+        let v = Viewport {
+            x: 10.,
+            y: 0.,
+            width: 1280.,
+            height: 960.,
+        };
+        let game = (640, 480);
+        assert_eq!(place_in_game(11., 3., v, game), (0.5, 1.5));
+        for (x, y) in [(11., 3.), (700.9, 959.), (-5., 5000.), (0., 0.)] {
+            let (a, b) = place_in_game(x, y, v, game);
+            assert!((0. ..640.).contains(&a) && (0. ..480.).contains(&b));
+            // The whole pixel is the one the old call gives.
+            assert_eq!((a as i32, b as i32), window_to_game(x, y, v, game));
+        }
+        assert_eq!(place_in_game(f32::NAN, 1., v, (0, 480)), (0., 0.5));
+    }
 }

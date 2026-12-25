@@ -17,11 +17,12 @@ use crate::device::{
 };
 use crate::fixed_function::{FfState, StageConfig};
 
-/// 32-bit words of a fast draw's record (`shaders/fast.wgsl` `FastRec`: two matrices and six vectors).
-pub const REC_WORDS: usize = 60;
+/// 32-bit words of a fast draw's record (`shaders/fast.wgsl` `FastRec`: two matrices and nine vectors).
+pub const REC_WORDS: usize = 68;
 
 /// The G-buffer targets of ray tracing, after the colour (and DLSS's) targets: the
-/// unit normal with the fog amount, the linear eye depth, the albedo and the G-buffer word (class, thing id).
+/// unit normal with the fog amount, the linear eye depth, the albedo with the kind of surface
+/// ([`crate::surface::Surface::code`]) in its alpha and the G-buffer word (class, thing id).
 pub const RT_NORMAL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 pub const RT_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
 pub const RT_ALBEDO_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
@@ -33,58 +34,128 @@ pub const RT_GBUFFER_FORMATS: [wgpu::TextureFormat; 4] = [
     RT_ID_FORMAT,
 ];
 
-/// How a draw in a pass with ray tracing's G-buffer writes it.
+/// The G-buffer a pass holds after the other targets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-pub enum RtWrite {
-    /// No G-buffer in the pass (ray tracing off, or a pass after the world view).
+pub enum GBuffer {
+    /// None: a frame that needs none, or a pass after the world view.
     #[default]
     None,
-    /// An opaque draw of a traced surface (depth write on, no blending): the whole G-buffer.
+    /// Ray tracing's, all of [`RT_GBUFFER_FORMATS`].
+    Traced,
+    /// Without ray tracing, what the passes after the world want to know of a surface: its normal and its kind.
+    Surfaces,
+}
+
+impl GBuffer {
+    /// The formats of its targets. A target that is missing keeps its place, so that the outputs of the shader have
+    /// the same numbers in both.
+    pub fn slots(self) -> &'static [Option<wgpu::TextureFormat>] {
+        const TRACED: [Option<wgpu::TextureFormat>; 4] = [
+            Some(RT_NORMAL_FORMAT),
+            Some(RT_DEPTH_FORMAT),
+            Some(RT_ALBEDO_FORMAT),
+            Some(RT_ID_FORMAT),
+        ];
+        const SURFACES: [Option<wgpu::TextureFormat>; 3] =
+            [Some(RT_NORMAL_FORMAT), None, Some(RT_ALBEDO_FORMAT)];
+        match self {
+            GBuffer::None => &[],
+            GBuffer::Traced => &TRACED,
+            GBuffer::Surfaces => &SURFACES,
+        }
+    }
+}
+
+/// The place of the albedo among the targets of a G-buffer ([`GBuffer::slots`]).
+const ALBEDO: usize = 2;
+
+/// What a draw shows, for the G-buffer of its pass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub gbuffer: GBuffer,
+    /// A surface ray tracing lights.
+    pub traced: bool,
+    /// A surface with a kind, not a shadow, a light picture, a particle or the sky.
+    pub surface: bool,
+}
+
+/// How a draw in a pass with a G-buffer writes it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum RtWrite {
+    /// No G-buffer in the pass.
+    #[default]
+    None,
+    /// An opaque draw of a surface (depth write on, no blending) that ray tracing lights, or of any surface without ray
+    /// tracing: the whole G-buffer.
     All,
-    /// A draw of a traced surface that multiplies the colour by its texture (DESTCOLOR / ZERO): the albedo only.
+    /// A draw of a surface that multiplies the colour by its texture (DESTCOLOR / ZERO): the albedo only. An earlier
+    /// pass has left the kind.
     Albedo,
     /// Every other draw in such a pass: the targets are there, nothing is written to them.
     Masked,
+    /// An opaque surface that ray tracing does not light: its kind only, in the albedo's alpha, which ray tracing does
+    /// not read.
+    Kind,
+    /// A surface blended over what lies behind it, as glass, water, paint and neon light are: its kind only, and only
+    /// where it shows ([`shows`]). The rest of its polygons leaves the kind of what lies behind.
+    Blended,
+}
+
+/// How the shader finds out where a surface blended with `blend` shows (its constant `SHOWS`): everywhere, by its
+/// opacity, by its light or by both. `None`: it only darkens what lies behind, as a shadow does.
+fn shows(blend: (Blend, Blend)) -> Option<u32> {
+    match blend {
+        (Blend::DestColor, Blend::One) => Some(0),
+        (Blend::SrcAlpha, Blend::InvSrcAlpha) => Some(1),
+        (Blend::One, Blend::One) => Some(2),
+        (Blend::SrcAlpha, Blend::One) => Some(3),
+        _ => None,
+    }
 }
 
 impl RtWrite {
-    /// The write of a draw with `blend` and depth writes `depth_write` that shows a traced surface (`traced`), in a
-    /// pass with the G-buffer (`gbuffer`).
-    pub fn of(
-        gbuffer: bool,
-        traced: bool,
-        blend: Option<(Blend, Blend)>,
-        depth_write: bool,
-    ) -> RtWrite {
-        if !gbuffer {
-            RtWrite::None
-        } else if traced && blend.is_none() && depth_write {
-            RtWrite::All
-        } else if traced && blend == Some((Blend::DestColor, Blend::Zero)) {
-            RtWrite::Albedo
-        } else {
-            RtWrite::Masked
+    /// The write of a draw with `blend` and depth writes `depth_write` that shows `shown`.
+    pub fn of(shown: Shown, blend: Option<(Blend, Blend)>, depth_write: bool) -> RtWrite {
+        let owns = match shown.gbuffer {
+            GBuffer::None => return RtWrite::None,
+            GBuffer::Traced => shown.traced,
+            GBuffer::Surfaces => shown.surface,
+        };
+        match blend {
+            None if depth_write && owns => RtWrite::All,
+            None if depth_write && shown.surface => RtWrite::Kind,
+            Some((Blend::DestColor, Blend::Zero)) if owns => RtWrite::Albedo,
+            Some(blend) if shown.surface && shows(blend).is_some() => RtWrite::Blended,
+            _ => RtWrite::Masked,
         }
     }
 
-    /// The G-buffer targets of a pipeline of this write (none without a G-buffer in the pass).
-    pub fn targets(self) -> Vec<Option<wgpu::ColorTargetState>> {
+    /// The targets of `gbuffer` for a pipeline of this write.
+    pub fn targets(self, gbuffer: GBuffer) -> Vec<Option<wgpu::ColorTargetState>> {
         let mask = |k: usize| match self {
-            RtWrite::None | RtWrite::Masked => wgpu::ColorWrites::empty(),
             RtWrite::All => wgpu::ColorWrites::ALL,
-            RtWrite::Albedo if k == 2 => wgpu::ColorWrites::ALL,
-            RtWrite::Albedo => wgpu::ColorWrites::empty(),
+            RtWrite::Albedo if k == ALBEDO => wgpu::ColorWrites::COLOR,
+            RtWrite::Kind | RtWrite::Blended if k == ALBEDO => wgpu::ColorWrites::ALPHA,
+            _ => wgpu::ColorWrites::empty(),
         };
-        if self == RtWrite::None {
-            return Vec::new();
-        }
-        RT_GBUFFER_FORMATS
+        // The greater byte stays. That of a blended surface is more than that of an opaque one behind it, and zero where
+        // it does not show.
+        let greater = wgpu::BlendState {
+            color: wgpu::BlendComponent::REPLACE,
+            alpha: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::One,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Max,
+            },
+        };
+        gbuffer
+            .slots()
             .iter()
             .enumerate()
-            .map(|(k, &format)| {
-                Some(wgpu::ColorTargetState {
+            .map(|(k, format)| {
+                format.map(|format| wgpu::ColorTargetState {
                     format,
-                    blend: None,
+                    blend: (self == RtWrite::Blended && k == ALBEDO).then_some(greater),
                     write_mask: mask(k),
                 })
             })
@@ -177,14 +248,20 @@ pub struct FastKey {
     pub alpha: Option<(CmpFunc, u32)>,
     /// The DLSS variant (render-size scene target, motion vectors and depth copy).
     pub dlss: bool,
-    /// Ray tracing's G-buffer in the pass and what the draw writes to it (`RtWrite::None` while ray tracing is off).
+    /// The G-buffer in the pass and what the draw writes to it (`RtWrite::None` when there is none).
+    pub gbuffer: GBuffer,
     pub rt: RtWrite,
 }
 
 impl FastKey {
+    /// The draw is an opaque surface of ray tracing's G-buffer: it owns its pixels there, their motion included.
+    fn owns_traced_pixel(self) -> bool {
+        self.gbuffer == GBuffer::Traced && self.rt == RtWrite::All
+    }
+
     /// Depth-writing DLSS surfaces and opaque RT receivers use previous vertex positions.
     pub fn needs_previous(self) -> bool {
-        self.dlss || self.rt == RtWrite::All
+        self.dlss || self.owns_traced_pixel()
     }
 
     /// The key of the device's state `s` with textures bound to the stages as in `bound`, `None` when the fast shader
@@ -194,7 +271,7 @@ impl FastKey {
         s: &FfState,
         bound: [bool; MAX_ACTIVE_STAGES],
         dlss: bool,
-        rt: (bool, bool),
+        shown: Shown,
     ) -> Option<FastKey> {
         if s.shade == Shade::Flat {
             return None;
@@ -243,9 +320,9 @@ impl FastKey {
             }),
             alpha: s.alpha_test.then_some((s.alpha_func, s.alpha_ref)),
             dlss,
+            gbuffer: shown.gbuffer,
             rt: RtWrite::of(
-                rt.0,
-                rt.1,
+                shown,
                 s.blend_enable.then(|| s.blend_factors()),
                 depth_write,
             ),
@@ -283,6 +360,8 @@ impl FastKey {
         let (func, reference) = self.alpha.unwrap_or((CmpFunc::Always, 0));
         c.push(("ALPHA_FUNC", f64::from(func.code())));
         c.push(("ALPHA_REF", f64::from(reference)));
+        let by = self.blend.filter(|_| self.rt == RtWrite::Blended);
+        c.push(("SHOWS", f64::from(by.and_then(shows).unwrap_or(0))));
         c
     }
 
@@ -604,25 +683,28 @@ impl FastGpu {
                 blend: None,
                 write_mask: writes(wgpu::ColorWrites::RED),
             }));
-        } else if motion_target || key.rt != RtWrite::None {
+        } else if motion_target || key.gbuffer == GBuffer::Traced {
             // Reserve location 1 throughout an RT pass, including the albedo-only and masked
             // draws. Only the surface that owns the G-buffer pixel supplies its motion.
             targets.push(Some(wgpu::ColorTargetState {
                 format: formats.motion,
                 blend: None,
-                write_mask: if key.rt == RtWrite::All {
+                write_mask: if key.owns_traced_pixel() {
                     wgpu::ColorWrites::RED | wgpu::ColorWrites::GREEN
                 } else {
                     wgpu::ColorWrites::empty()
                 },
             }));
+        } else if key.gbuffer == GBuffer::Surfaces {
+            // Nobody asks for the motion here. Its place stays free.
+            targets.push(None);
         }
-        // Ray tracing's G-buffer after them.
-        targets.extend(key.rt.targets());
+        // The G-buffer after them.
+        targets.extend(key.rt.targets(key.gbuffer));
         let fragment = match (key.dlss, key.rt) {
-            (false, RtWrite::All) => "fs_fast_rt",
+            (false, RtWrite::All | RtWrite::Kind | RtWrite::Blended) => "fs_fast_rt",
             (false, RtWrite::Albedo) => "fs_fast_rt_albedo",
-            (true, RtWrite::All) => "fs_fast_dlss_rt",
+            (true, RtWrite::All | RtWrite::Kind | RtWrite::Blended) => "fs_fast_dlss_rt",
             (true, RtWrite::Albedo) => "fs_fast_dlss_rt_albedo",
             (true, _) => "fs_fast_dlss",
             (false, _) => "fs_fast",
@@ -739,7 +821,7 @@ pub struct DlssRec {
 /// Appends a fast draw's record (`shaders/fast.wgsl` `FastRec`) to `out`: the transform and the previous one as
 /// column-major `f32` matrices, the state's texture factor and fog values, coordinate set 0's change, the back-buffer
 /// size `size` and, with `dlss`, its scale, jitter and bias; without it the device's own jitter `jitter` (back-buffer
-/// pixels; `DeviceOptions::jitter`).
+/// pixels; `DeviceOptions::jitter`); `surface` is the byte the G-buffer keeps of the surface.
 #[allow(clippy::too_many_arguments)]
 pub fn push_record(
     out: &mut Vec<u32>,
@@ -751,6 +833,8 @@ pub fn push_record(
     dlss: Option<&DlssRec>,
     jitter: Option<[f32; 2]>,
     rt: ([f32; 3], u32),
+    surface: u8,
+    sight: crate::device::TacticalSight,
 ) {
     let f = |x: f32| x.to_bits();
     let mat = |out: &mut Vec<u32>, m: &[[f64; 4]; 4]| {
@@ -789,9 +873,13 @@ pub fn push_record(
         (None, Some(j)) => [2.0 * f64::from(j[0]) / w, -2.0 * f64::from(j[1]) / h],
         (None, None) => [0.0, 0.0],
     };
-    out.extend([f(jit[0] as f32), f(jit[1] as f32), 0, 0]);
-    // Ray tracing: the geometry's origin relative to the eye and the G-buffer word (zeros while it is off).
+    let surface = f32::from(surface) / 255.0;
+    out.extend([f(jit[0] as f32), f(jit[1] as f32), f(surface), 0]);
+    // The geometry's origin relative to the eye, for the normals of the G-buffer, and ray tracing's word (zeros while
+    // nothing needs them).
     out.extend([f(rt.0[0]), f(rt.0[1]), f(rt.0[2]), rt.1]);
+    out.extend(sight.focus.map(f));
+    out.extend(sight.actor.map(f));
 }
 
 /// Slots of the silhouette atlas per row ([`SilGpu`]).
@@ -949,3 +1037,180 @@ impl SilGpu {
 
 /// The format of the device's textures, and so of the silhouette atlas (a copy needs the same format).
 pub const SIL_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::surface::{Surface, SurfaceKind};
+
+    const MULTIPLY: Option<(Blend, Blend)> = Some((Blend::DestColor, Blend::Zero));
+    /// Glass, paint or a thing that fades.
+    const MIX: Option<(Blend, Blend)> = Some((Blend::SrcAlpha, Blend::InvSrcAlpha));
+    /// Neon light.
+    const ADD: Option<(Blend, Blend)> = Some((Blend::One, Blend::One));
+    /// Water over its bed.
+    const WATER: Option<(Blend, Blend)> = Some((Blend::DestColor, Blend::One));
+    /// Soot that darkens the wall.
+    const DARKEN: Option<(Blend, Blend)> = Some((Blend::Zero, Blend::InvSrcColor));
+
+    fn masks(write: RtWrite, gbuffer: GBuffer) -> Vec<Option<wgpu::ColorWrites>> {
+        let targets = write.targets(gbuffer);
+        targets
+            .iter()
+            .map(|t| t.as_ref().map(|t| t.write_mask))
+            .collect()
+    }
+
+    #[test]
+    fn gbuffer_writes() {
+        let shown = |gbuffer, traced, surface| Shown {
+            gbuffer,
+            traced,
+            surface,
+        };
+        // What ray tracing lights; glass or a fading thing; the sky, a shadow or a particle.
+        let traced = [(true, true), (false, true), (false, false)]
+            .map(|(traced, surface)| shown(GBuffer::Traced, traced, surface));
+        let [_, surface, nothing] = traced.map(|s| Shown {
+            gbuffer: GBuffer::Surfaces,
+            ..s
+        });
+        for (shows, blend, depth_write, write) in [
+            (traced[0], None, true, RtWrite::All),
+            (traced[0], None, false, RtWrite::Masked),
+            (traced[0], MULTIPLY, false, RtWrite::Albedo),
+            (traced[1], None, true, RtWrite::Kind),
+            (traced[1], MULTIPLY, false, RtWrite::Masked),
+            (surface, None, true, RtWrite::All),
+            (surface, None, false, RtWrite::Masked),
+            (surface, MULTIPLY, false, RtWrite::Albedo),
+            (Shown::default(), None, true, RtWrite::None),
+            (Shown::default(), MIX, true, RtWrite::None),
+        ] {
+            assert_eq!(
+                RtWrite::of(shows, blend, depth_write),
+                write,
+                "{shows:?}, {blend:?}, depth {depth_write}"
+            );
+        }
+        // Both G-buffers keep the same of what is blended over a surface, and nothing of what is none.
+        for depth_write in [false, true] {
+            for blend in [MIX, ADD, WATER] {
+                for shows in [traced[0], traced[1], surface] {
+                    assert_eq!(RtWrite::of(shows, blend, depth_write), RtWrite::Blended);
+                }
+            }
+            for blend in [MIX, ADD, WATER, DARKEN, MULTIPLY, None] {
+                for shows in [traced[2], nothing] {
+                    assert_eq!(RtWrite::of(shows, blend, depth_write), RtWrite::Masked);
+                }
+            }
+            assert_eq!(RtWrite::of(surface, DARKEN, depth_write), RtWrite::Masked);
+        }
+    }
+
+    /// What is blended over a surface replaces the smaller byte of that surface, whatever lies behind it, and no other
+    /// draw blends in the G-buffer.
+    #[test]
+    fn the_greater_byte_stays() {
+        for gbuffer in [GBuffer::Traced, GBuffer::Surfaces] {
+            for write in [
+                RtWrite::All,
+                RtWrite::Albedo,
+                RtWrite::Masked,
+                RtWrite::Kind,
+            ] {
+                let targets = write.targets(gbuffer);
+                assert!(targets.iter().flatten().all(|t| t.blend.is_none()));
+            }
+            for (k, target) in RtWrite::Blended.targets(gbuffer).iter().enumerate() {
+                let alpha = target
+                    .as_ref()
+                    .and_then(|t| t.blend)
+                    .map(|b| b.alpha.operation);
+                let greater = (k == ALBEDO).then_some(wgpu::BlendOperation::Max);
+                assert_eq!(alpha, greater);
+            }
+        }
+        for opaque in SurfaceKind::all() {
+            for over in SurfaceKind::all() {
+                let glowing = Surface {
+                    glows: true,
+                    ..Surface::new(opaque)
+                };
+                assert!(Surface::new(over).covering_code() > glowing.code());
+            }
+        }
+    }
+
+    /// Ray tracing, its filter and its picture read the colour of the albedo only. What they do not light may
+    /// therefore leave its kind in the alpha and must not touch anything else.
+    #[test]
+    fn kinds_stay_out_of_ray_tracing() {
+        let (no, all) = (wgpu::ColorWrites::empty(), wgpu::ColorWrites::ALL);
+        let of = |write| masks(write, GBuffer::Traced);
+        assert_eq!(of(RtWrite::All), [Some(all); 4]);
+        assert_eq!(of(RtWrite::Masked), [Some(no); 4]);
+        for (write, mask) in [
+            (RtWrite::Albedo, wgpu::ColorWrites::COLOR),
+            (RtWrite::Kind, wgpu::ColorWrites::ALPHA),
+            (RtWrite::Blended, wgpu::ColorWrites::ALPHA),
+        ] {
+            assert_eq!(of(write), [Some(no), Some(no), Some(mask), Some(no)]);
+        }
+        assert!(of(RtWrite::None).iter().all(|mask| *mask == Some(no)));
+        assert!(masks(RtWrite::None, GBuffer::None).is_empty());
+        assert_eq!(
+            masks(RtWrite::All, GBuffer::Surfaces),
+            [Some(all), None, Some(all)]
+        );
+    }
+
+    /// The shader has one set of outputs for both G-buffers, and the device asks for no higher limit when it does not
+    /// trace rays.
+    #[test]
+    fn surfaces_fit_beside_dlss() {
+        use crate::wgpu_device::{MOTION_FORMAT, TARGET_FORMAT, ZCOPY_FORMAT};
+        let own = GBuffer::Surfaces.slots();
+        for (own, traced) in own.iter().zip(GBuffer::Traced.slots()) {
+            assert!(own.is_none() || own == traced);
+        }
+        // As wgpu counts: each target starts at a multiple of its alignment.
+        let bytes = [TARGET_FORMAT, MOTION_FORMAT, ZCOPY_FORMAT]
+            .into_iter()
+            .chain(own.iter().flatten().copied())
+            .fold(0, |bytes: u32, format| {
+                bytes.next_multiple_of(format.target_component_alignment().unwrap())
+                    + format.target_pixel_byte_cost().unwrap()
+            });
+        assert!(bytes <= wgpu::Limits::default().max_color_attachment_bytes_per_sample);
+    }
+
+    #[test]
+    fn record_keeps_the_surface() {
+        let record = |surface| {
+            let mut out = Vec::new();
+            push_record(
+                &mut out,
+                &[[0.0; 4]; 4],
+                None,
+                &FfState::new(640, 480),
+                [1.0, 0.0, 0.0],
+                (640, 480),
+                None,
+                None,
+                ([0.0; 3], 0),
+                surface,
+                Default::default(),
+            );
+            out
+        };
+        let (none, some) = (record(0), record(37));
+        assert_eq!(none.len(), REC_WORDS);
+        // `jit.z` of the shader.
+        assert_eq!(f32::from_bits(some[54]) * 255.0, 37.0);
+        assert_eq!(none[54], 0);
+        let differ = none.iter().zip(&some).filter(|(a, b)| a != b).count();
+        assert_eq!(differ, 1);
+    }
+}

@@ -1,0 +1,831 @@
+// Moods that several places share. Places build on them in the files of their era.
+//
+// Middle Ages: few flames far apart, long soft fall-off, everything breathes, and the dark is
+// tinted by moon, snow or fire. 1999: many small lamps with hard edges, steady or failing, and
+// the dark is tinted by the glow of the city.
+
+// ---- Prague 1141 -------------------------------------------------------------------------
+
+look prague-night               // a grey-green moon, a few honey windows
+  exposure 1.12
+  contrast 1.24 0.36
+  shadow #0f211f 0.58
+  middle #6f7f78 0.24
+  light #ffdba6 0.25
+  saturation 1.05 1.10 1.20
+  pull 268 80 212 0.80 0.60
+  black #050605
+  toe 0.30
+  night 0.08
+  glow 0.55 0.60 #ffe2bd
+  vignette 0.28
+  painted 2.1 #b9b7ab 0.35 1.5
+  key #9cc6e4 2.2
+  fill 0.9 #5f86a3
+  lamps 1.25 1.2
+  halos 1.0
+  haze 0.60 #4c6064
+  mist #6c8f95 0.17 1.3m patches 0.85 drift 0.25
+  wet 0.35
+  puddles 0.30
+  streaks 0.7
+  windows 0.22 #ffb850 1.6
+  rim #a9bcb2 0.35
+  clearing 0.90
+
+look prague-day                 // a low autumn sun through haze
+  exposure 1.04
+  contrast 1.10 0.48
+  shadow #2b2a30 0.40
+  middle #a39a86 0.14
+  light #ffe9c4 0.28
+  saturation 0.95 1.02 1.05
+  pull 268 60 240 0.30 0.75
+  black #060606
+  toe 0.35
+  glow 0.32 0.78 #fff0d8
+  vignette 0.16
+  painted 0.92 #d8d2c4 0.25 1.05
+  key #ffdfa8 1.10
+  haze 0.80 #a89f90
+  clearing 0.60
+
+look prague-fire                // hearths and candles against a cold blue window
+  exposure 1.08
+  contrast 1.20 0.40
+  shadow #14161d 0.42
+  middle #8a6c4c 0.22
+  light #ffcf8a 0.34
+  saturation 1.1 1.15 1.18
+  pull 268 60 232 0.50 0.70
+  black #070504
+  toe 0.32
+  glow 0.62 0.58 #ffd9a6
+  vignette 0.30
+  painted 1.05 #f0b26a 0.55 1.12
+  lamps 1.25 1.15
+  halos 0.8
+  haze 0.55 #4a3a2c
+  smoke #6b5238 0.13 1.1m patches 0.75 drift 0.14
+  rim #ffc489 0.32
+  clearing 1.00
+  fill 1.3 #8a6a4a
+
+look prague-cloister            // one tall window, slow dust, candle smoke
+  exposure 1.06
+  contrast 1.20 0.42
+  shadow #1b1d22 0.55
+  middle #8b8474 0.20
+  light #ffe2b0 0.30
+  saturation 0.92 1.02 1.15
+  pull 268 70 225 0.55 0.60
+  black #050506
+  toe 0.32
+  glow 0.55 0.62 #ffe6c4
+  vignette 0.28
+  painted 1.09 #b9b4a6 0.50 1.15
+  fill 1.8 #8b8474
+  lamps 1.25 1.15
+  halos 0.9
+  haze 0.75 #57534a
+  weather dust 0.30 #d8cbb0
+  smoke #6d675a 0.13 1.6m patches 0.60 drift 0.08
+  rim #c9cbd0 0.28
+  clearing 1.00
+
+look prague-crypt               // the party's own torch, cold air at the feet
+  exposure 1.06
+  contrast 1.24 0.38
+  shadow #11191a 0.66
+  middle #66706a 0.24
+  light #ffcb8c 0.36
+  saturation 0.90 1.02 1.20
+  pull 268 80 195 0.75 0.45
+  black #030505
+  toe 0.22
+  night 0.30
+  glow 0.55 0.58 #ffd9a6
+  vignette 0.36
+  painted 0.91 #8f9c96 0.60 1.20
+  fill 1.8 #66706a
+  lamps 1.35 1.20
+  halos 0.9
+  haze 0.60 #2b3634
+  mist #54625e 0.43 0.6m patches 0.75 drift 0.10
+  weather dust 0.18 #a8b4b8
+  wet 0.40
+  streaks 0.5
+  rim #9fb4b0 0.30
+  clearing 1.00
+
+look prague-tunnel              // thin green light from shafts, water on the vault
+  exposure 1.08
+  contrast 1.22 0.40
+  shadow #0f1f1b 0.68
+  middle #5f766a 0.28
+  light #ffd394 0.32
+  saturation 0.95 1.05 1.20
+  pull 268 80 178 0.85 0.55
+  black #030605
+  toe 0.24
+  night 0.18
+  glow 0.58 0.58 #dff5dd
+  vignette 0.34
+  painted 0.96 #8fa899 0.60 1.18
+  fill 2.6 #557a68
+  lamps 1.35 1.20
+  halos 1.0
+  haze 0.70 #2c3f37
+  mist #5c7a6c 0.45 0.75m patches 0.70 drift 0.14
+  weather drops 0.45
+  weather dust 0.15 #a8c8b0
+  wet 0.70
+  puddles 0.40
+  streaks 0.8
+  rim #9cc7b2 0.32
+  clearing 1.00
+
+look prague-sorcery             // teal and violet magic with one candle as its rival
+  exposure 1.08
+  contrast 1.22 0.40
+  shadow #161528 0.62
+  middle #6c6f7c 0.18
+  light #ffe0b4 0.22
+  saturation 1.05 1.02 1.24
+  black #050409
+  toe 0.26
+  glow 0.72 0.55 #e4e9ff
+  vignette 0.32
+  painted 0.99 #9aa0ac 0.45 1.18
+  fill 2.4 #5c5f96
+  lamps 1.35 1.15
+  halos 1.1
+  haze 0.75 #2f3648
+  mist #4d5c78 0.28 0.9m patches 0.70 drift 0.18
+  weather dust 0.25 #a8dcd8
+  rim #a8b4e6 0.36
+  clearing 1.00
+
+// ---- Vienna ------------------------------------------------------------------------------
+
+look vienna-snow                // lavender snow, dirty footpaths, honey windows
+  exposure 1.02
+  contrast 1.24 0.46
+  shadow #171c2b 0.55
+  middle #7d83a0 0.28
+  light #ece2ee 0.24
+  saturation 0.95 1.05 1.20
+  pull 268 60 262 0.55 0.55
+  pull 108 34 74 0.75 1.05
+  black #050508
+  toe 0.25
+  glow 0.55 0.62 #ffe4c2
+  vignette 0.24
+  painted 1.22 #a8a5bb 0.60 1.10
+  key #c3cbe0 1.9
+  fill 1.0 #8b88a4
+  lamps 1.30 1.15
+  halos 1.1
+  haze 0.70 #5f5d74
+  mist #83809a 0.18 1.6m patches 0.75 drift 0.35
+  weather snow 0.55 #e6e4f2 0.35 0.15
+  windows 0.30 #ffb964 1.3
+  rim #c4c2e4 0.38
+  clearing 0.90
+
+look vienna-ring from vienna-snow   // a sour strip of sky cuts out the towers
+  shadow #1a1d25 0.60
+  middle #878a86 0.24
+  key #c6cbb4 1.0
+  fill 1.0 #8c9088
+  haze 0.80 #6d7062
+  weather snow 0.70 #e8e8e0 0.80 0.30
+
+look vienna-gold                // chandeliers against dark wood, clear air
+  exposure 1.06
+  contrast 1.22 0.42
+  shadow #1f130d 0.62
+  middle #8f7350 0.26
+  light #ffd890 0.40
+  saturation 1.0 1.10 1.22
+  pull 268 60 236 0.45 0.75
+  black #060404
+  toe 0.28
+  glow 0.70 0.58 #ffd79a
+  vignette 0.28
+  painted 1.12 #c9a878 0.50 1.18
+  fill 2.0 #8f7350
+  lamps 1.35 1.15 #ffc573
+  halos 0.6
+  haze 0.30 #4a3a26
+  weather dust 0.45 #ffe2b0
+  streaks 1.0
+  rim #ffd294 0.34
+  clearing 1.00
+
+look vienna-fire from prague-fire   // a hearth, and frost on the windows
+  shadow #14161d 0.46
+  middle #84664a 0.40
+  pull 268 60 252 0.35 0.95
+  haze 0.60 #4b4038
+
+look vienna-church              // coloured shafts through layers of incense
+  exposure 1.06
+  contrast 1.22 0.42
+  shadow #1c171e 0.56
+  middle #877a70 0.24
+  light #ffe0a8 0.32
+  saturation 1.05 1.12 1.28
+  black #050407
+  toe 0.28
+  glow 0.62 0.58 #ffe6c8
+  vignette 0.28
+  painted 1.35 #b3a48f 0.45 1.18
+  fill 2.6 #7a6f7c
+  lamps 1.30 1.15
+  halos 0.9
+  haze 0.60 #5a5054
+  smoke #7a6a60 0.14 2.4m patches 0.90 drift 0.07
+  mist #6d6668 0.13 1.2m patches 0.92 drift 0.07
+  weather dust 0.35 #e8dcc8
+  rim #dcc8b0 0.32
+  clearing 1.00
+
+look vienna-hexe                // glass that glows green and gold, vapour that sinks
+  exposure 1.08
+  contrast 1.24 0.40
+  shadow #14190f 0.62
+  middle #6e7256 0.24
+  light #ffe08a 0.32
+  saturation 1.0 1.12 1.30
+  pull 268 70 160 0.60 0.60
+  black #040503
+  toe 0.24
+  glow 0.75 0.54 #efffc8
+  vignette 0.34
+  painted 0.96 #a3a586 0.55 1.20
+  fill 1.8 #6e7256
+  lamps 1.40 1.15
+  halos 1.1
+  haze 0.70 #353c26
+  mist #6f8250 0.45 0.7m patches 0.70 drift 0.16
+  weather dust 0.25 #c8d890
+  rim #cfe08e 0.34
+  clearing 1.00
+
+look vienna-hermes from prague-sorcery  // violet circles on the floor, chalk dust
+  shadow #1b1330 0.64
+  middle #75697e 0.22
+  haze 0.80 #3d3252
+  mist #6a5590 0.30 0.8m patches 0.70 drift 0.15
+  weather dust 0.35 #d0c8f0
+  rim #c0a8f0 0.38
+
+look vienna-iron                // torches on iron, a cold moon through high slits
+  exposure 1.06
+  contrast 1.26 0.40
+  shadow #131a26 0.64
+  middle #747a82 0.24
+  light #ffc989 0.36
+  saturation 0.90 1.02 1.22
+  pull 268 60 250 0.40 0.70
+  black #040507
+  toe 0.24
+  night 0.15
+  glow 0.58 0.60 #ffdcb0
+  vignette 0.34
+  painted 0.96 #9aa2ae 0.60 1.22
+  key #a9bcd6 1.05
+  fill 1.8 #747a82
+  lamps 1.35 1.20
+  halos 0.9
+  haze 0.60 #3a4452
+  mist #6b7a8c 0.32 0.8m patches 0.70 drift 0.12
+  weather dust 0.15 #b0b4c0
+  rim #aac2e0 0.34
+  clearing 1.00
+
+// ---- Prague returns ----------------------------------------------------------------------
+
+look siege                      // the burning city lights its own smoke
+  exposure 0.98
+  contrast 1.36 0.46
+  shadow #10191c 0.58
+  middle #80604a 0.20
+  light #ffc06a 0.42
+  saturation 1.0 1.08 1.22
+  black #070403
+  toe 0.22
+  glow 0.75 0.54 #ffc890
+  vignette 0.32
+  painted 1.02 #b08a6a 0.60 1.18
+  key #9db4d0 1.5
+  fill 1.1 #7a4a2c
+  lamps 1.50 1.30
+  halos 1.0
+  haze 0.55 #6a3d22
+  mist #7a4a2a 0.12 2.4m patches 0.85 drift 0.40
+  weather ash 0.60 #a89a8c 0.6 0.2
+  weather sparks 0.70 #ff9a40 0.5 0.2
+  wet 0.15
+  windows 0.10 #ff8a34 1.7
+  rim #ffb070 0.45
+  clearing 0.90
+
+look vysehrad                   // cold moonlight above a burning city
+  exposure 1.08
+  contrast 1.24 0.40
+  shadow #151d2a 0.62
+  middle #727d8a 0.26
+  light #ffc78a 0.36
+  saturation 0.92 1.02 1.22
+  pull 268 60 248 0.55 0.62
+  black #040507
+  toe 0.22
+  night 0.15
+  glow 0.65 0.58 #ffd9b0
+  vignette 0.32
+  painted 1.02 #98a2ae 0.60 1.18
+  key #a8bfda 1.10
+  fill 1.8 #727d8a
+  lamps 1.40 1.25
+  halos 0.9
+  haze 0.90 #48505c
+  mist #6b6460 0.19 1.8m patches 0.80 drift 0.30
+  weather ash 0.55 #b4aea4 0.5 0.2
+  rim #aac4e4 0.42
+  clearing 0.90
+
+look vysehrad-vault             // one red glow with a slow heartbeat, heavy air at the floor
+  exposure 1.06
+  contrast 1.28 0.38
+  shadow #1e0f10 0.62
+  middle #7a5f56 0.26
+  light #ffb070 0.34
+  saturation 1.0 1.12 1.30
+  pull 268 80 330 0.40 0.40
+  black #050202
+  toe 0.18
+  glow 0.70 0.52 #ffb49a
+  vignette 0.40
+  painted 0.86 #9c8780 0.60 1.24
+  fill 1.8 #7a5f56
+  lamps 1.35 1.15
+  halos 1.1
+  haze 0.80 #3a1f1c
+  mist #6b3a34 0.50 0.6m patches 0.75 drift 0.10
+  weather dust 0.20 #d09080
+  rim #ff9c80 0.38
+  clearing 1.00
+
+// ---- London 1999 -------------------------------------------------------------------------
+
+look london-street              // one green-teal sky, every lamp amber, long streaks
+  exposure 1.50
+  contrast 1.70 0.38
+  shadow #0e2020 0.55
+  middle #6c7a74 0.18
+  light #ffcf8e 0.35
+  saturation 1.0 1.08 1.25
+  pull 268 80 190 0.80 0.60
+  black #020504
+  toe 0.12
+  glow 0.65 0.58 #ffdba6
+  vignette 0.28
+  painted 0.95 #9fb0a8 0.60 1.14
+  key #a4c8c0 1.5
+  fill 1.0 #5f8078
+  lamps 3.2 0.85 #ff9f48
+  signs 1.40 1.20
+  halos 0.75
+  haze 0.50 #3d5650
+  mist #567068 0.20 1.8m patches 0.92 drift 0.30
+  weather rain 0.30 0.9 0.3
+  wet 0.80
+  puddles 0.50
+  streaks 1.3
+  windows 0.34 #ffbe6a 1.5
+  rim #a4d6c8 0.40
+  clearing 0.90
+
+look london-thames from london-street   // fog swallows the ends of the streets
+  haze 1.40 #46605a
+  mist #5f7a72 0.22 2.4m patches 0.80 drift 0.26
+  halos 1.7
+  exposure 1.18
+  contrast 1.60 0.44
+  weather none
+
+look london-tower               // floodlights from outside, cut by bars
+  exposure 1.70
+  contrast 1.75 0.37
+  shadow #101c1e 0.64
+  middle #6f7b78 0.24
+  light #f4efca 0.28
+  saturation 0.92 1.02 1.20
+  pull 268 80 200 0.70 0.55
+  black #020304
+  toe 0.12
+  glow 0.62 0.58 #eef5dc
+  vignette 0.28
+  painted 0.96 #97a5a0 0.60 1.20
+  key #bcd4c4 1.05
+  fill 1.8 #6f7b78
+  lamps 1.35 1.15
+  halos 1.0
+  haze 0.85 #3a4c4a
+  mist #60746e 0.34 0.9m patches 0.70 drift 0.20
+  wet 0.45
+  streaks 0.8
+  rim #b0d6cc 0.36
+  clearing 1.00
+
+look london-ward                // green-white tubes, clean above and damp below
+  exposure 1.14
+  contrast 1.50 0.44
+  shadow #14201c 0.58
+  middle #87938a 0.26
+  light #eafae6 0.34
+  saturation 0.92 0.98 1.12
+  pull 268 80 170 0.65 0.50
+  black #020403
+  toe 0.12
+  glow 0.48 0.66 #e2ffe8
+  vignette 0.26
+  painted 1.09 #b2beb2 0.60 1.16
+  fill 0.8 #87938a
+  lamps 1.0 0.95 tube
+  halos 0.5
+  haze 0.40 #4c5a52
+  weather drops 0.20
+  weather dust 0.12 #b8ccc0
+  streaks 0.8
+  rim #cfeedd 0.30
+  clearing 1.00
+
+look london-warm                // small shaded lamps, red velvet, stage haze
+  exposure 1.45
+  contrast 1.70 0.37
+  shadow #1f0f14 0.60
+  middle #82604e 0.24
+  light #ffce90 0.34
+  saturation 1.05 1.14 1.28
+  pull 268 60 300 0.35 0.75
+  black #040203
+  toe 0.12
+  glow 0.65 0.57 #ffd0a0
+  vignette 0.32
+  painted 1.02 #c09a80 0.50 1.20
+  fill 1.8 #82604e
+  lamps 1.35 1.05
+  signs 1.20 1.10
+  halos 0.9
+  haze 0.80 #45302e
+  weather dust 0.25 #ffd8b0
+  smoke #6a4a44 0.14 1.8m patches 0.70 drift 0.10
+  rim #ffb8a0 0.34
+  clearing 1.00
+
+look london-club                // magenta against teal, thick haze, a mirror for a floor
+  exposure 1.04
+  contrast 1.34 0.34
+  shadow #0d1430 0.55
+  middle #5c4a78 0.10
+  light #ffd6f0 0.20
+  saturation 1.25 1.45 1.45
+  black #050208
+  toe 0.18
+  glow 0.95 0.50 #ffd0f4
+  vignette 0.34
+  painted 0.55 #7f86a8 0.35 1.45
+  fill 1.0 #4a3f74
+  lamps 1.75 0.92
+  signs 1.60 1.20
+  halos 1.2
+  haze 1.60 #33244a
+  mist #4a3468 0.22 1.8m patches 0.75 drift 0.22
+  weather dust 0.15 #d8b8e0
+  wet 0.50
+  streaks 1.5
+  rim #f0a0ff 0.45
+  clearing 1.00
+  pull 250 45 198 0.75 1.30
+
+look london-temple              // oil bowls on gold and green stone, sand in the air
+  exposure 1.12
+  contrast 1.50 0.41
+  shadow #14190e 0.62
+  middle #7f7146 0.26
+  light #ffdc84 0.40
+  saturation 1.0 1.10 1.25
+  pull 268 80 150 0.70 0.55
+  black #030302
+  toe 0.14
+  glow 0.70 0.56 #ffe19a
+  vignette 0.34
+  painted 0.99 #b3a878 0.55 1.20
+  fill 1.8 #7f7146
+  lamps 1.40 1.15
+  halos 1.0
+  haze 0.95 #4a4224
+  weather dust 0.35 #d8b468
+  smoke #6b5c34 0.13 1.8m patches 0.70 drift 0.08
+  streaks 0.6
+  rim #ffe08c 0.36
+  clearing 1.00
+
+look london-hold                // one bare bulb, salt mist, every shadow sways
+  exposure 1.65
+  contrast 1.75 0.37
+  shadow #10191a 0.62
+  middle #6f6e62 0.24
+  light #ffd08a 0.36
+  saturation 0.95 1.04 1.20
+  pull 268 80 190 0.70 0.50
+  black #020304
+  toe 0.12
+  glow 0.62 0.57 #ffdca8
+  vignette 0.30
+  painted 0.92 #a0a292 0.55 1.22
+  fill 1.8 #6f6e62
+  lamps 1.40 1.10
+  halos 1.1
+  haze 0.95 #34403c
+  mist #566660 0.38 0.8m patches 0.70 drift 0.14
+  weather drops 0.35
+  weather dust 0.15 #b8c0c4
+  wet 0.55
+  streaks 0.9
+  rim #b0ccc0 0.34
+  clearing 1.00
+
+// ---- New York 1999 -----------------------------------------------------------------------
+
+look newyork-street             // a violet sky, pink city glow, signs that clash on purpose
+  exposure 1.04
+  contrast 1.36 0.36
+  shadow #14133a 0.46
+  middle #7a7690 0.12
+  light #ffe9dc 0.20
+  saturation 1.15 1.25 1.40
+  pull 268 50 296 0.60 0.90
+  black #060408
+  toe 0.24
+  glow 0.80 0.55 #ffe4ea
+  vignette 0.28
+  painted 1.25 #a49cb0 0.45 1.14
+  key #b4aede 1.5
+  fill 1.0 #8a5c86
+  lamps 1.35 1.05
+  signs 1.80 1.35
+  halos 1.3
+  haze 0.90 #4c3a56
+  mist #6a5470 0.17 1.8m patches 0.75 drift 0.30
+  weather rain 0.28 1.0 0.35
+  wet 0.75
+  puddles 0.50
+  streaks 1.5
+  windows 0.45 #ffdca8 1.3
+  rim #e0b0f0 0.40
+  clearing 0.90
+
+look newyork-docks from newyork-street  // sodium lamps on black water, slow steam
+  shadow #15162a 0.60
+  middle #84725c 0.24
+  light #ffc878 0.36
+  key #9aa0c8 0.75
+  fill 1.0 #6a5468
+  haze 1.05 #4a3f46
+  mist #6e6058 0.22 1.6m patches 0.75 drift 0.22
+  weather rain 0.12 0.6 0.2
+  rim #ffce94 0.40
+
+look newyork-sewer              // one red lamp in green mist
+  exposure 0.50
+  contrast 1.36 0.50
+  shadow #08201a 0.66
+  middle #4a6c4c 0.34
+  light #dbe89a 0.30
+  saturation 1.0 1.10 1.30
+  pull 268 80 160 0.80 0.60
+  black #030503
+  toe 0.22
+  glow 0.65 0.56 #e4f5b8
+  vignette 0.30
+  painted 0.92 #98a684 0.60 1.20
+  fill 1.8 #647250
+  lamps 1.40 1.10
+  halos 1.2
+  haze 1.00 #2f3f28
+  mist #64804e 0.50 0.7m patches 0.75 drift 0.16
+  weather drops 0.70
+  weather dust 0.12 #b4d090
+  wet 0.85
+  puddles 0.45
+  streaks 1.1
+  rim #c0e29a 0.34
+  clearing 1.00
+
+look newyork-tubes              // buzzing tubes over crates, dust in hard light from the roof
+  exposure 0.66
+  contrast 1.36 0.52
+  shadow #14161b 0.56
+  middle #857c6c 0.24
+  light #f2f4dc 0.32
+  saturation 0.95 1.04 1.20
+  pull 268 70 230 0.40 0.60
+  black #050505
+  toe 0.22
+  glow 0.55 0.62 #f4f6e0
+  vignette 0.28
+  painted 0.92 #aaa498 0.55 1.24
+  fill 0.8 #857c6c
+  lamps 0.5 1.0 tube
+  signs 1.40 1.20
+  halos 0.8
+  haze 0.75 #45403a
+  weather dust 0.25 #c8bfae
+  streaks 0.7
+  rim #dcdccc 0.32
+  clearing 1.00
+  kind unseen 1.3
+
+look newyork-cold               // blue cold store, freezing mist
+  exposure 0.92
+  contrast 1.28 0.48
+  shadow #0f1b2a 0.62
+  middle #7a8b98 0.30
+  light #e2f4ff 0.36
+  saturation 0.95 1.04 1.15
+  black #030508
+  toe 0.22
+  glow 0.55 0.62 #d8ecff
+  vignette 0.28
+  painted 0.99 #9fb2c2 0.60 1.20
+  fill 0.8 #7a8b98
+  lamps 0.5 1.0 tube
+  halos 0.8
+  haze 0.80 #3c4f60
+  mist #86a0b4 0.48 0.6m patches 0.70 drift 0.12
+  weather dust 0.35 #d0e6ff
+  streaks 0.9
+  rim #c0e2ff 0.36
+  clearing 1.00
+  kind unseen 2.0
+
+look newyork-gold               // gold lamps on marble
+  exposure 1.05
+  contrast 1.22 0.44
+  shadow #1f1410 0.58
+  middle #97805e 0.26
+  light #ffdf9c 0.38
+  saturation 1.0 1.08 1.20
+  pull 268 60 236 0.40 0.75
+  black #060404
+  toe 0.26
+  glow 0.65 0.60 #ffdfa8
+  vignette 0.26
+  painted 1.45 #d0ae7c 0.50 1.14
+  fill 1.8 #97805e
+  lamps 1.7 1.2 #ffc676
+  halos 0.6
+  haze 0.30 #4a3c2c
+  weather dust 0.10 #ffe0a8
+  streaks 1.2
+  rim #ffdca4 0.32
+  clearing 1.00
+
+look newyork-marble             // clear air, the lit skyline in the glass
+  exposure 1.05
+  contrast 1.24 0.43
+  shadow #161222 0.58
+  middle #837e88 0.20
+  light #ffe6cc 0.26
+  saturation 1.0 1.08 1.25
+  pull 268 50 286 0.40 0.85
+  black #050408
+  toe 0.24
+  glow 0.65 0.58 #ffe6dc
+  vignette 0.28
+  painted 1.06 #aca6b0 0.50 1.18
+  key #b8a8d8 0.85
+  fill 1.8 #837e88
+  lamps 1.30 1.05
+  signs 1.40 1.20
+  halos 0.6
+  haze 0.35 #3a3444
+  streaks 1.5
+  rim #e4ccf4 0.36
+  clearing 1.00
+
+look newyork-net                // screens, and neon from outside
+  exposure 1.04
+  contrast 1.26 0.39
+  shadow #0c1826 0.60
+  middle #5f7080 0.18
+  light #dff6ff 0.22
+  saturation 1.15 1.25 1.40
+  black #030408
+  toe 0.18
+  glow 0.95 0.50 #e0f0ff
+  vignette 0.34
+  painted 0.76 #8c98a8 0.45 1.24
+  fill 1.8 #5f7080
+  lamps 1.25 1.00
+  signs 2.00 1.40
+  halos 1.1
+  haze 1.00 #24303e
+  weather dust 0.12 #a8c0ff
+  streaks 1.4
+  rim #a0e8ff 0.44
+  clearing 1.00
+
+look newyork-metal              // cold shop tubes and one red lamp
+  exposure 0.86
+  contrast 1.32 0.48
+  shadow #131820 0.58
+  middle #7c8288 0.24
+  light #f0f6ff 0.30
+  saturation 1.0 1.08 1.28
+  black #040506
+  toe 0.20
+  glow 0.60 0.60 #eaf2ff
+  vignette 0.30
+  painted 0.96 #a2a8ae 0.55 1.22
+  fill 0.8 #7c8288
+  lamps 0.5 1.0 tube
+  signs 1.60 1.25
+  halos 0.7
+  haze 0.55 #3a4048
+  weather dust 0.20 #c8ccc8
+  streaks 1.0
+  rim #d2e2f8 0.34
+  clearing 1.00
+  kind unseen 2.0
+
+look newyork-furnace            // furnace glow against cold tubes, soot and sparks
+  exposure 0.85
+  contrast 1.36 0.46
+  shadow #1a1416 0.60
+  middle #6f625a 0.22
+  light #ffc47c 0.38
+  saturation 1.0 1.10 1.28
+  pull 268 70 226 0.35 0.75
+  black #050303
+  toe 0.20
+  glow 0.78 0.54 #ffc890
+  vignette 0.30
+  painted 0.89 #a89888 0.55 1.24
+  fill 0.8 #7e6654
+  lamps 0.5 1.05
+  signs 1.50 1.25
+  halos 1.0
+  haze 1.00 #46322a
+  smoke #5a463c 0.12 2.4m patches 0.75 drift 0.14
+  weather ash 0.20 #5a524c
+  weather sparks 0.60 #ff9a40
+  streaks 0.7
+  rim #ffb884 0.40
+  clearing 1.00
+  kind unseen 2.0
+
+look newyork-mill from newyork-furnace  // cold machines, one work light
+  exposure 0.95
+  contrast 1.36 0.46
+  shadow #0f1b1c 0.62
+  middle #6e7770 0.26
+  light #f0f2d4 0.32
+  pull 268 80 190 0.60 0.55
+  haze 0.90 #344040
+  mist #5c6e68 0.32 0.9m patches 0.70 drift 0.14
+  weather none
+  weather dust 0.25 #b8b8a4
+  wet 0.40
+  rim #c4dccc 0.34
+
+look newyork-flesh              // light through the walls, warm wet fog, one teal light left
+  exposure 1.0
+  contrast 1.36 0.36
+  shadow #06191b 0.62
+  middle #7c3c36 0.16
+  light #ffb089 0.30
+  saturation 1.20 1.25 1.30
+  pull 268 80 340 0.35 0.60
+  black #070203
+  toe 0.18
+  glow 0.80 0.52 #ffb8a0
+  vignette 0.40
+  painted 0.40 #5f7f7c 0.55 1.55
+  fill 0.95 #2f5a5c
+  lamps 0.62 0.82 #ff7a62 magic
+  signs 1.60 1.30
+  halos 1.2
+  haze 1.20 #4c2420
+  mist #7a4038 0.42 0.9m patches 0.75 drift 0.14
+  weather drops 0.35
+  weather dust 0.15 #e0a090
+  wet 0.70
+  puddles 0.0
+  streaks 1.0
+  rim #ff9c88 0.42
+  clearing 1.00

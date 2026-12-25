@@ -13,6 +13,7 @@ use crate::hooks::{
 
 /// The engine state the hooks share.
 pub struct Core {
+    pub gate: Option<crate::gate::Gate>,
     pub clock: FrameClock,
     pub input: Input,
     pub events: EventLog,
@@ -55,6 +56,7 @@ impl Core {
             _ => (0.0, 0),
         };
         Ctx {
+            gate: self.gate.as_mut(),
             t: self.t,
             mode: self.mode,
             clock: &mut self.clock,
@@ -79,6 +81,11 @@ impl Core {
     /// Takes the "location left" flag (return to the main menu).
     pub fn take_location_left(&mut self) -> bool {
         std::mem::take(&mut self.location_left)
+    }
+
+    /// Runs on after a close was turned down.
+    pub fn stay_open(&mut self) {
+        self.closed = false;
     }
 
     /// Whether the window was closed.
@@ -111,6 +118,7 @@ impl Engine {
         vtm_game::world::thing::dump_instance::start(0);
         Engine {
             core: Core {
+                gate: None,
                 clock,
                 input,
                 events: EventLog::default(),
@@ -165,6 +173,11 @@ impl Engine {
             if !s.active {
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
+        }
+        // The Gate waits for the display first and reads the clock and the input after it, so this frame's picture
+        // shows this frame's hand. The original modes wait at the end of the frame as before.
+        if self.core.gate.is_some() && matches!(self.core.mode, Mode::Game | Mode::Covered) {
+            self.hooks.presenter.await_picture();
         }
         // `mp screens` rev 4 §4.5 item 5: in the menus the typed characters delivered since the last
         // frame reach the focus element before the frame reads its clock (a screen they open pauses this frame
@@ -223,15 +236,19 @@ impl Engine {
                     // `animation` rev 19 §6.3: the input step (keys, mouse, pane clicks) before the thing
                     // updates of the frame.
                     self.hooks.game.frame_start(&mut ctx);
-                    self.hooks.menus.input_step(&mut ctx);
+                    if ctx.gate.is_none() {
+                        self.hooks.menus.input_step(&mut ctx);
+                    }
                     self.hooks.game.update(&mut ctx);
                     self.hooks.audio.update(&mut ctx);
-                    self.hooks.menus.update(&mut ctx);
+                    if ctx.gate.is_none() {
+                        self.hooks.menus.update(&mut ctx);
+                    }
                     drop(update);
                     let _build = render::perf::scope(render::perf::Step::SceneBuild);
                     self.hooks.game.build_scene(&mut ctx);
                 }
-                self.core.mode = if self.hooks.menus.covers_game() {
+                self.core.mode = if self.core.gate.is_none() && self.hooks.menus.covers_game() {
                     Mode::Covered
                 } else {
                     Mode::Game
@@ -239,6 +256,9 @@ impl Engine {
             }
         }
 
+        if self.core.gate.as_ref().is_some_and(|g| g.verify_fast) && !self.core.want_capture {
+            present = false;
+        }
         self.core.presented = present;
         if present {
             let want = self.core.want_capture;
@@ -253,6 +273,13 @@ impl Engine {
                 self.core.capture = cap;
                 self.core.want_capture = false;
             }
+        }
+
+        if let Some(gate) = self.core.gate.as_mut()
+            && let Some(mut w) = self.hooks.host.window()
+        {
+            let live = matches!(self.core.mode, Mode::Game | Mode::Covered);
+            gate.follow_pointer(&mut w, &mut self.core.input, live);
         }
 
         // §5.6: a request made during the frame is carried out at its end: a script's location request first.

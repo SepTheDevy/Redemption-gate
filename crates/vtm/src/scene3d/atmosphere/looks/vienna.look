@@ -1,0 +1,91 @@
+// Vienna 1141. Snow takes the colour of the sky and is never pure white.
+
+look v1_innr from vienna-snow           // Inner Stadt
+look v1_outr from vienna-snow           // Outer Stadt
+  exposure 0.72
+look v1_west from vienna-snow           // West Ringstrasse
+look v1_sout from vienna-snow           // South Ringstrasse
+look v1_east from vienna-ring           // East Ringstrasse
+look v1_nrth from vienna-ring           // North Ringstrasse
+
+look v1_weap from vienna-fire           // the weaponsmith
+  // Air: smoke of the forge under the beams.
+  zone -421 -205 352 -179 125 528 #6a5038 0.12 1.4m
+look v1_frog from vienna-fire           // the Green Frog
+  // Air: smoke over the taproom, the moon in the small windows.
+  shaft -184 474 -115 0.17 -0.79 -0.59 7.43m 0.7m 1.4m #8fa8d0 1.2 bars 1 1 facing 180
+  shaft 168 474 -115 0.17 -0.79 -0.59 7.43m 0.7m 1.4m #8fa8d0 1.2 bars 1 1 facing 180
+  shaft 520 474 -115 0.17 -0.79 -0.59 7.43m 0.7m 1.4m #8fa8d0 1.2 bars 1 1 facing 180
+  zone 428 -252 -248 692 12 -72 #6a5a38 0.12 1.2m
+look v1_orsi from vienna-gold           // the Orsi mansion
+  exposure 1.20
+look v1_havn from vienna-church         // the church, under Luther's skylight
+  // Air: the dome of the chapel lets one white shaft fall.
+  shaft 75 100 420 0.10 -0.25 -0.96 12.5m 2.5m 2.5m #dfe6ff 2 bars 3 3 soft 0.12
+look v1_roof from vienna-iron           // the inner house
+  // Air: moonlight falls into the attic.
+  shaft -628 70 660 0.75 -0.16 -0.64 6.49m 1.6m 2.4m #9fb4d8 1.6 bars 1 3 facing 90
+look v1_ordr from vienna-hermes         // the Order of Hermes
+  // Air: vapour over the vessels, moonlight in the two windows.
+  shaft -271 -212 -116 0.19 0.76 -0.62 6.49m 1.5m 1.6m #b0a0ff 1.5 bars 1 1 facing 0
+  shaft 129 -212 -116 0.19 0.76 -0.62 6.49m 1.5m 1.6m #b0a0ff 1.5 bars 1 1 facing 0
+  zone 254 -82 -278 386 50 -102 #4fa070 0.18 1m
+look v1_ste1 from vienna-church         // Stephansdom
+  // Air: tall coloured windows, and incense in layers below them.
+  shaft 1840 2432 -272 -0.12 -0.86 -0.5 13.49m 1.7m 4.1m #ffb060 1.6 bars 1 4 facing 180
+  shaft 2128 2432 -272 -0.12 -0.86 -0.5 13.49m 1.7m 4.1m #6a8cff 1.6 bars 1 4 facing 180
+  shaft 352 2368 -288 -0.12 -0.86 -0.5 12.78m 1.7m 3.5m #ff6a50 1.6 bars 1 4 facing 180
+  shaft 544 2368 -288 -0.12 -0.86 -0.5 12.78m 1.7m 3.5m #62d894 1.6 bars 1 4 facing 180
+  shaft 864 2176 -288 -0.12 -0.86 -0.5 12.78m 1.7m 3.5m #ffb060 1.6 bars 1 4 facing 180
+  shaft 1312 2112 -288 -0.12 -0.86 -0.5 12.78m 1.7m 3.5m #6a8cff 1.6 bars 1 4 facing 180
+look v1_ste2 from vienna-church
+  // Air: tall coloured windows, and incense in layers below them.
+  shaft -1408 -2692 -72 -0.16 0.77 -0.62 10.95m 1.7m 3.5m #62d894 1.7 bars 1 4 facing 0
+  shaft -1088 -2692 -72 -0.16 0.77 -0.62 10.95m 1.7m 3.5m #ff6a50 1.7 bars 1 4 facing 0
+  shaft -864 -2692 -72 -0.16 0.77 -0.62 10.95m 1.7m 3.5m #5f86ff 1.7 bars 1 4 facing 0
+  shaft -640 -2692 -72 -0.16 0.77 -0.62 10.95m 1.7m 3.5m #ffc060 1.7 bars 1 4 facing 0
+  shaft -456 -2240 -142 0.77 0.16 -0.62 8.43m 1.7m 3.5m #62d894 1.6 bars 1 4 facing 90
+  shaft -456 -2016 -142 0.77 0.16 -0.62 8.43m 1.7m 3.5m #ff6a50 1.6 bars 1 4 facing 90
+  shaft -456 -1792 -142 0.77 0.16 -0.62 8.43m 1.7m 3.5m #5f86ff 1.6 bars 1 4 facing 90
+look v1_ste3 from vienna-iron
+  haze 0.90 #434a58
+  weather dust 0.15 #b0b4c0
+
+look v1_teu1 from vienna-iron           // the Teutonic base
+  // Air: moonlight through high slits onto cold stone.
+  shaft -194 -1921 257 0.48 -0.52 -0.71 11.68m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft -1773 -2479 321 0.48 -0.52 -0.71 11.68m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft -131 -809 897 0.48 -0.52 -0.71 11.68m 0.8m 3m #9fb4d8 1.6 bars 0 3
+look v1_teu2 from vienna-fire
+look v1_teu3 from vienna-iron
+  // Air: moonlight through high slits onto cold stone.
+  shaft 1349 1635 575 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft -511 332 385 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft 729 -852 374 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft 2662 1882 609 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+look v1_teu4 from vienna-iron
+  // Air: moonlight through high slits onto cold stone.
+  shaft 324 -1599 321 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft 2550 -1357 321 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+  shaft 371 27 385 0.44 -0.47 -0.77 10.78m 0.8m 3m #9fb4d8 1.6 bars 0 3
+
+look v1_hhx1 from vienna-hexe           // the Haus de Hexe
+  // Air: vapour that sinks from the green lamps.
+  shaft 193 1182 1034 0.2 0.35 -0.91 7.75m 1.8m 1.8m #c0d070 1.3 bars 3 0 soft 0.3
+  shaft 67 -993 810 0.2 0.35 -0.91 7.75m 1.8m 1.8m #c0d070 1.3 bars 3 0 soft 0.3
+  shaft 303 434 1034 0.2 0.35 -0.91 7.75m 1.8m 1.8m #c0d070 1.3 bars 3 0 soft 0.3
+  shaft -834 -819 330 0.2 0.35 -0.91 7.75m 1.8m 1.8m #c0d070 1.3 bars 3 0 soft 0.3
+look v1_hhx2 from vienna-hexe
+  painted 0.86 #a3a586 0.55 1.24
+  // Air: a sickly light seeps down through the roots.
+  shaft -3287 -40 -118 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+  shaft 1134 -267 162 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+  shaft -718 -2171 242 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+  shaft -1340 499 -246 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+look v1_hhx3 from vienna-hexe
+  // Air: a sickly light seeps down through the roots.
+  shaft 335 -664 -118 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+  shaft -1513 1030 10 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+  shaft 2256 1795 202 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+  shaft -1832 -1643 90 0.17 0.3 -0.94 7.53m 1.8m 1.8m #b0c870 1.2 bars 3 0 soft 0.3
+look v1_hhx4 from vienna-hermes

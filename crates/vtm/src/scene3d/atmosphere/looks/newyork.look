@@ -1,0 +1,141 @@
+// New York 1999. Signs clash on purpose, and each place has one hard white work light.
+
+look n1_utwn from newyork-street        // Uptown
+look n1_dock from newyork-docks         // the docks
+
+look n1_devn from newyork-net           // Dev/Null
+  // Air: thin haze, cut by the coloured lamps over the bar.
+  beam 904 -56 232 -0.25 0 -0.97 20 5m #5f83ff 2.0
+  beam 216 88 408 0 0 -1 15 7.4m #5fd0ff 1.4
+  beam 216 -88 408 0 0 -1 15 7.4m #5fd0ff 1.4
+  beam 760 160 408 0 0 -1 15 7.4m #b060ff 1.4
+  beam 760 -32 408 0 0 -1 15 7.4m #b060ff 1.4
+look n1_gunh from newyork-metal         // Gun Haven
+  // Air: smoke, and the street in stripes through the blinds.
+  shaft 320 56 160 -0.17 0.81 -0.56 6.35m 3.4m 3.2m #b8a0c8 1.4 bars 0 9 facing 0
+  shaft 584 320 160 -0.81 -0.17 -0.56 6.35m 3.4m 3.2m #b8a0c8 1.4 bars 0 9 facing 270
+look n1_newm from london-warm           // the New Moon
+  shadow #1f0d1c 0.60
+  exposure 1.08
+  contrast 1.46 0.43
+  // Air: smoke of many years, and the neon of the street in the window.
+  shaft 592 80 64 -0.81 -0.17 -0.56 5.08m 1.7m 3.4m #c890c0 1.4 bars 1 9 facing 270
+  shaft 592 368 64 -0.81 -0.17 -0.56 5.08m 1.7m 3.4m #c890c0 1.4 bars 1 9 facing 270
+look n1_slum from london-hold           // the slum
+  shadow #161420 0.60
+look n1_loby from newyork-gold          // the Barclay hotel
+  // Air: clear, with gold light from the high windows.
+  shaft 2912 -277 440 -0.3 0.36 -0.88 10.69m 1.4m 3.4m #ffdca8 1.2 bars 1 3
+  shaft 1454 1488 440 -0.3 0.36 -0.88 10.69m 1.4m 3.4m #ffdca8 1.2 bars 1 3
+  shaft 1812 -343 440 -0.3 0.36 -0.88 10.69m 1.4m 3.4m #ffdca8 1.2 bars 1 3
+  shaft 3572 2143 440 -0.3 0.36 -0.88 10.69m 1.4m 3.4m #ffdca8 1.2 bars 1 3
+look n1_stor from newyork-cold
+  // Air: frost smoke, and the street in the one window.
+  shaft -1278 -296 62 0.82 0.14 -0.56 2.46m 1.6m 1.6m #a8c8e8 1.4 bars 1 3 facing 90
+look n1_suit from newyork-gold
+look n1_orsi from newyork-marble        // Orsi's penthouse
+
+look n1_war1 from newyork-tubes         // the Giovanni warehouse
+  // Air: dust in hard shafts from the roof.
+  shaft 488 1915 290 0.16 -0.77 -0.62 5.84m 4.3m 5.9m #b8c4d0 1.5 bars 4 5 facing 180
+  shaft -291 449 568 0.43 0.25 -0.87 10.9m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+  shaft 1119 2015 568 0.43 0.25 -0.87 10.9m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+  shaft -770 1800 568 0.43 0.25 -0.87 10.9m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+  shaft -972 -114 568 0.43 0.25 -0.87 10.9m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+look n1_war2 from newyork-cold
+  // Air: frost smoke, and hard cold shafts from the roof.
+  shaft 1604 -1298 -68 0.43 0.25 -0.87 10.22m 1.4m 3.4m #a8d0f0 1.5 bars 1 4
+  shaft 1852 1041 -68 0.43 0.25 -0.87 10.22m 1.4m 3.4m #a8d0f0 1.5 bars 1 4
+  shaft -882 -1573 -68 0.43 0.25 -0.87 10.22m 1.4m 3.4m #a8d0f0 1.5 bars 1 4
+  shaft -2252 72 -244 0.43 0.25 -0.87 10.22m 1.4m 3.4m #a8d0f0 1.5 bars 1 4
+  shaft 410 1259 -388 0.43 0.25 -0.87 10.22m 1.4m 3.4m #a8d0f0 1.5 bars 1 4
+look n1_war3 from newyork-tubes
+  fill 0.50 #857c6c
+  kind unseen 0.9
+  bounce 0.6
+  painted 1.0 #c4bd9a 0.25 1.2
+  // Air: dust in hard shafts from the roof.
+  shaft -990 191 -23 0.43 0.25 -0.87 9.54m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+  shaft -399 936 25 0.43 0.25 -0.87 9.54m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+  shaft -337 -143 25 0.43 0.25 -0.87 9.54m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+  shaft 1073 504 25 0.43 0.25 -0.87 9.54m 1.4m 3.4m #c4ccd4 1.6 bars 1 4
+
+look n1_sew1 from newyork-sewer         // the sewers
+  // Air: a street grating here and there lets its light down into the damp.
+  shaft 147 -2933 155 0.15 0.09 -0.98 7.55m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft 1021 3474 491 0.15 0.09 -0.98 7.55m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft -1518 397 347 0.15 0.09 -0.98 7.55m 1.2m 1.2m #c8d890 1.3 bars 4 4
+look n1_sew2 from newyork-sewer
+  // Air: a street grating here and there lets its light down into the damp.
+  shaft -153 3025 166 0.15 0.09 -0.98 7.79m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft -1561 -2771 -27 0.15 0.09 -0.98 7.79m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft 1712 2634 166 0.15 0.09 -0.98 7.79m 1.2m 1.2m #c8d890 1.3 bars 4 4
+look n1_sew3 from newyork-sewer
+  shadow #0e1a1c 0.66
+  // Air: a street grating here and there lets its light down into the damp.
+  shaft 846 465 -870 0.15 0.09 -0.98 7.55m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft 316 -2304 -102 0.15 0.09 -0.98 7.55m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft -4665 3769 -870 0.15 0.09 -0.98 7.55m 1.2m 1.2m #c8d890 1.3 bars 4 4
+look n1_sew4 from newyork-sewer
+  shadow #0e1a1c 0.66
+  // Air: a street grating here and there lets its light down into the damp.
+  shaft -2901 2292 -859 0.15 0.09 -0.98 7.79m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft -677 2443 -875 0.15 0.09 -0.98 7.79m 1.2m 1.2m #c8d890 1.3 bars 4 4
+  shaft 696 827 -859 0.15 0.09 -0.98 7.79m 1.2m 1.2m #c8d890 1.3 bars 4 4
+
+look n1_fac1 from newyork-furnace       // Orsi's factory
+  // Air: soot, and grey light through dirty slats in the roof.
+  shaft -1152 -1600 848 0.20 -0.30 -0.93 7.5m 0.7m 4.7m #b8c0c8 1.6 bars 0 4
+  shaft -768 1216 848 0.20 -0.30 -0.93 7.5m 4.7m 0.7m #b8c0c8 1.6 bars 4 0
+  shaft 711 1219 897 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft -2056 -202 889 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft -338 1835 1145 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft -2153 1274 1145 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft -1616 2438 1145 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+look n1_fac2 from newyork-mill
+  fill 0.45 #7e6654
+  kind floodlight 0.45
+  kind unseen 0.8
+  // Air: damp, and grey light through dirty slats in the roof.
+  shaft -310 -1564 1145 0.26 0.39 -0.88 9.36m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft 1804 -332 1145 0.26 0.39 -0.88 9.36m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft 1105 1644 1153 0.26 0.39 -0.88 9.36m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft -1883 -1870 1153 0.26 0.39 -0.88 9.36m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft 1204 -1835 1152 0.26 0.39 -0.88 9.36m 1m 3.4m #b4bcae 1.4 bars 0 4
+look n1_fac3 from newyork-furnace
+  // Air: soot, and grey light through dirty slats in the roof.
+  shaft 2407 731 1665 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft 477 -2474 1665 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft 562 1754 1921 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft 1550 -565 1921 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+  shaft 2546 -2417 1905 0.26 0.39 -0.88 9.36m 1m 3.4m #c8b8a0 1.4 bars 0 4
+look n1_fac4 from newyork-mill
+  // Air: damp, and grey light through dirty slats in the roof.
+  shaft 668 -874 1090 0.26 0.39 -0.88 8.02m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft -30 2048 1866 0.26 0.39 -0.88 8.02m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft 637 557 1346 0.26 0.39 -0.88 8.02m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft -542 -874 330 0.26 0.39 -0.88 8.02m 1m 3.4m #b4bcae 1.4 bars 0 4
+  shaft -863 890 1090 0.26 0.39 -0.88 8.02m 1m 3.4m #b4bcae 1.4 bars 0 4
+
+look n1_fls1 from newyork-flesh         // the Cathedral of Flesh
+  // Air: warm wet fog under holes in the living roof.
+  shaft -357 -2912 421 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft -1699 -719 440 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft -10 2450 504 0.19 0.32 -0.93 10.18m 1.6m 1.6m #50c8b8 1.2 soft 0.35
+  shaft 1624 -585 632 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft -479 -4656 272 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+look n1_fls2 from newyork-flesh
+  // Air: warm wet fog under holes in the living roof.
+  shaft 458 -1786 293 0.19 0.32 -0.93 9.55m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft -1192 1404 293 0.19 0.32 -0.93 9.55m 1.6m 1.6m #50c8b8 1.2 soft 0.35
+  shaft -1724 -3002 293 0.19 0.32 -0.93 9.55m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft 689 1129 293 0.19 0.32 -0.93 9.55m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft -2571 -355 293 0.19 0.32 -0.93 9.55m 1.6m 1.6m #d8c090 1.4 soft 0.35
+look n1_fls3 from newyork-flesh         // the heart
+  lamps 0.50 1.2 #ff6a58 heart
+  // Air: warm wet fog under holes in the living roof.
+  shaft 2575 1186 376 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft 1275 -1586 376 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft 972 2800 376 0.19 0.32 -0.93 10.18m 1.6m 1.6m #50c8b8 1.2 soft 0.35
+  shaft -1349 2415 376 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35
+  shaft 2793 2807 376 0.19 0.32 -0.93 10.18m 1.6m 1.6m #d8c090 1.4 soft 0.35

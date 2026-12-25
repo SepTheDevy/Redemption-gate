@@ -9,7 +9,7 @@ mod sdl;
 pub mod trace;
 
 #[cfg(feature = "sdl")]
-pub use sdl::{Window, WindowError};
+pub use sdl::{PointerPicture, Window, WindowError};
 
 /// Windowed or fullscreen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -18,6 +18,8 @@ pub enum DisplayMode {
     Windowed,
     /// Fullscreen on the window's display (the desktop resolution; the renderer scales the game image).
     Fullscreen,
+    /// Fullscreen with a native mode selected from the monitor's mode list.
+    Exclusive,
 }
 
 /// How to open the window.
@@ -30,6 +32,8 @@ pub struct WindowConfig {
     pub mode: DisplayMode,
     /// Behave as if the window always had the input focus (test mode `keep_active`, scenario format §3).
     pub keep_active: bool,
+    /// Never shown (checks of the presentation without a picture on the desktop).
+    pub hidden: bool,
 }
 
 impl WindowConfig {
@@ -41,6 +45,7 @@ impl WindowConfig {
             height,
             mode: DisplayMode::Windowed,
             keep_active: false,
+            hidden: false,
         }
     }
 }
