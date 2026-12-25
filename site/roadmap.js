@@ -16,7 +16,7 @@ window.ROADMAP = {
 
   now: [
     "Playing the newest build from start to finish and writing down what breaks.",
-    "This website, the roadmap you are reading, and a way for you to report problems.",
+    "Collecting your bug reports and ideas, now that you can send them from this site.",
   ],
   next: [
     "The rest of the new screen: bag, character, map, journal, trade and menu windows.",
