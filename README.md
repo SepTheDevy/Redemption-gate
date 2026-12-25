@@ -1,14 +1,77 @@
-# Redemption Gate
+<p align="center">
+  <img src="docs/media/banner.jpg" alt="Dark Ages: Redemption Gate, Prague to New York" width="100%">
+</p>
 
-**Vampire: The Masquerade – Redemption**, rebuilt as a turn-based game on tabletop-style dice rules.
+<p align="center">
+  <b>A turn-based mod for <i>Vampire: The Masquerade – Redemption</i>.</b><br>
+  Dice you can read, a hotbar you build, and the whole story played one turn at a time.
+</p>
 
-Redemption Gate is an unofficial fork of [VTM Redemption](https://github.com/Vampire-The-Masquerade/VTM-Redemption) (VTMR), an open-source Rust engine for the 2000 PC role-playing game. That project brought the game to modern computers. This fork adds a second way to play it: the whole story again, turn by turn, with dice you can read.
+<p align="center">
+  <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><b>Download for Windows</b></a> ·
+  <a href="#install">Install</a> ·
+  <a href="#highlights">Features</a> ·
+  <a href="docs/CONTROLS.md">Controls</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-**[Download the latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest)** (Windows)
+<p align="center">
+  <img src="docs/media/old-town.jpg" alt="Christof in the rain in Old Town, with the mod's hotbar, party panel and round map" width="100%"><br>
+  <sub>Old Town by night. You walk freely until a fight starts.</sub>
+</p>
 
-[Install](#install) · [What it does](#highlights) · [Controls](docs/CONTROLS.md) · [FAQ](#faq) · [Build from source](#build-from-source)
+## What is Redemption Gate?
 
-You need your own copy of the English game, from Steam or GOG. No game files are included.
+*Redemption* came out in 2000 as a real-time action role-playing game. Redemption Gate plays it like a night at the table instead. Fights run in turns, every swing is a pool of ten-sided dice, and the screen is rebuilt around that, in the manner of Baldur's Gate.
+
+It takes one EXE. Point it at your copy of the game, press **Set up & play**, and go. Your original game is only read, never changed.
+
+You need your own English copy of the game, from Steam or GOG. No game files are included.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/combat.jpg" alt="A turn in progress, with the turn order, the foe's health and the dice in the combat log"><br>
+      <sub><b>Your turn.</b> Turn order on top, the foe's health under it, and the dice in the log.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/right-click.jpg" alt="The right-click menu on a foe, listing attacks with hit chances"><br>
+      <sub><b>Right-click a foe.</b> Each attack with its chance, or the reason you cannot.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/media/inventory.jpg" alt="The character screen with equipment, the character model and the inventory"><br>
+      <sub><b>Your character.</b> Equipment, the model you can turn, and a searchable bag.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/media/armoury.jpg" alt="The Armoury with a pair of boots, their sockets and a loose gem"><br>
+      <sub><b>The Armoury.</b> Sockets, gems, and a comparison before you commit.</sub>
+    </td>
+  </tr>
+</table>
+
+<sub>All pictures come from the released mod, with the optional HD textures and DLSS turned on.</sub>
+
+## How a turn works
+
+1. **Initiative** is rolled each round. The order sits at the top of the screen.
+2. **Act.** Click a foe to walk up and strike, or right-click for other attacks. You can aim at a body part, or through a gap in the armour.
+3. **Answer attacks.** When a foe swings at you, parry, dodge or block, or keep your turn and trust your soak.
+4. **Push your luck.** Combine up to four moves. Each added one costs dice and raises the difficulty.
+5. **End the turn** with **Space**. **F5** saves that exact turn and **F8** brings it back.
+
+| To do this | Use |
+|---|---|
+| Walk, or attack a foe | Left-click |
+| Only walk, or only attack | **Shift** + click, or **Ctrl** + click |
+| See attacks and chances | Right-click a foe |
+| End your turn, or hurry the enemy's | **Space** |
+| Inventory, map, journal | **I**, **M**, **J** |
+| Edit the lighting | **F7** |
+| Change any key | **F11** |
+
+The full list is in the [controls guide](docs/CONTROLS.md).
 
 ## Highlights
 
@@ -71,10 +134,6 @@ You need your own copy of the English game, from Steam or GOG. No game files are
 - Sound that comes from where things are, is muffled by walls and echoes underground.
 - The original voices and animations, with lips that move in combat speech.
 
-### The engine underneath
-
-VTMR's real-time campaign and LAN multiplayer are still in the source. The Gate installer starts the turn-based game.
-
 ## Install
 
 ### What you need
@@ -128,6 +187,8 @@ Then choose **More info → Run anyway**.
 
 **Which version of the game do I need?** The English one. Setup checks for `Levels.nob` and `Local_Eng.nob`.
 
+**Why does my game look softer than the pictures?** The pictures use the optional HD textures. See [HD textures](#hd-textures-optional).
+
 **Does it run on Mac or Linux?** The Gate installer is for Windows. The turn-based game has only been played on Windows.
 
 **Something went wrong.** Press **Repair** in the launcher to rebuild the game files, and **Setup log** to see which step failed. The log can contain folder names from your PC, so read it before you share it.
@@ -142,7 +203,7 @@ Then choose **More info → Run anyway**.
 
 ## Credits and license
 
-- The engine is [VTM Redemption](https://github.com/Vampire-The-Masquerade/VTM-Redemption) by its authors. This fork would not exist without their work.
+- Redemption Gate is an unofficial fork of [VTM Redemption](https://github.com/Vampire-The-Masquerade/VTM-Redemption), the open-source Rust engine that brought the 2000 game to modern PCs. This mod would not exist without its authors' work. Their real-time campaign and LAN multiplayer are still in the source; the Gate installer starts the turn-based game.
 - Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as upstream. See [third-party notices](THIRD_PARTY.txt).
 - NVIDIA RTX™. Uses the NVIDIA DLSS SDK.
-- *Vampire: The Masquerade* and related names are trademarks of Paradox Interactive AB. *Redemption* was made by Nihilistic Software and published by Activision. This project is not affiliated with or endorsed by any of them, and contains none of the game's files.
+- *Vampire: The Masquerade* and related names are trademarks of Paradox Interactive AB. *Redemption* was made by Nihilistic Software and published by Activision. This project is not affiliated with or endorsed by any of them, and ships none of the game's files.
