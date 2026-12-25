@@ -1,0 +1,48 @@
+# The field ids are filled in by the form on the website (site/bugs.html). Keep them the same there.
+name: Bug report
+description: Something broke, looked wrong or felt bad to play.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports are public. Leave out anything personal: folder names and the setup log often contain your Windows user name. Please do not attach game files.
+  - type: input
+    id: where
+    attributes:
+      label: Where were you?
+      description: City and place, if you know it.
+  - type: input
+    id: often
+    attributes:
+      label: How often does it happen?
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen again?
+      description: The last few things you did, one per line.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The number on the release you downloaded.
+  - type: input
+    id: pc
+    attributes:
+      label: Your computer
+      description: Graphics card and Windows version.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else?
+      description: Screenshots can be dragged in here.

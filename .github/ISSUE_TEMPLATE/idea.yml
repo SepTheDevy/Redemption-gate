@@ -1,0 +1,15 @@
+# The field ids are filled in by the form on the website (site/bugs.html). Keep them the same there.
+name: Idea
+description: Something that should play better, look better or be easier.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it make the game better?

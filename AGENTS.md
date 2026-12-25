@@ -17,3 +17,7 @@
 Preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open http://127.0.0.1:8000/.
 
 The **Deploy GitHub Pages** workflow publishes `site/` from `redemption-gate` to https://septhedevy.github.io/Redemption-gate/. A push has not started it by itself on this fork, so run it from the **Actions** tab after changing `site/`. Upload `site/media/social.jpg` under **Settings → Social preview**.
+
+The roadmap page is built from `site/roadmap.js`. When work starts, ships or is dropped, move its entry, add a journal line and set `updated`. On a release, set `version` too, because the bug report form reads it. Describe only what is true of the released build, and keep private names and local paths out.
+
+The forms on `site/bugs.html` open the issue forms in `.github/ISSUE_TEMPLATE/`. Each form field's `name` must match a field `id` there. The headings in `site/media/h/` are artwork traced from the game's lettering, so a new heading needs a new file, not typed text in another font.

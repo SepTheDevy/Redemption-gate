@@ -14,296 +14,465 @@
   <meta name="twitter:card" content="summary_large_image">
   <link rel="canonical" href="https://septhedevy.github.io/Redemption-gate/">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" as="image" href="media/t/hall.jpg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cinzel:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cinzel:wght@500;600;700&display=swap">
   <link rel="stylesheet" href="style.css">
+  <script src="roadmap.js" defer></script>
+  <script src="roadmap-view.js" defer></script>
   <script src="site.js" defer></script>
 </head>
 <body>
+  <a class="skip" href="#main">Skip to the content</a>
 
-<a class="skip" href="#main">Skip to content</a>
+  <header class="bar" id="bar">
+    <a class="brand" href="index.html"><span class="gem" aria-hidden="true"></span><img class="hl" src="media/h/brand.svg" alt="Redemption Gate"></a>
+    <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="links">Menu</button>
+    <nav id="links" aria-label="Main">
+      <a href="index.html" aria-current="page"><img class="hl" src="media/h/nav-home.svg" alt="Home"></a>
+      <a href="vision.html"><img class="hl" src="media/h/nav-plays.svg" alt="How it plays"></a>
+      <a href="roadmap.html"><img class="hl" src="media/h/nav-roadmap.svg" alt="Roadmap"></a>
+      <a href="#gallery"><img class="hl" src="media/h/nav-gallery.svg" alt="Gallery"></a>
+      <a href="#install"><img class="hl" src="media/h/nav-install.svg" alt="Install"></a>
+      <a href="bugs.html"><img class="hl" src="media/h/nav-report.svg" alt="Report a bug"></a>
+      <a href="https://github.com/SepTheDevy/Redemption-gate"><img class="hl" src="media/h/nav-github.svg" alt="GitHub"></a>
+      <a class="button small" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><img class="hl" src="media/h/nav-download.svg" alt="Download"></a>
+    </nav>
+  </header>
 
-<header class="bar" id="bar">
-  <a class="brand" href="#top"><span class="gem" aria-hidden="true"></span>Redemption Gate</a>
-  <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
-  <nav id="links">
-    <a href="#turns">Turns</a>
-    <a href="#screen">Screen</a>
-    <a href="#road">The road</a>
-    <a href="#features">Features</a>
-    <a href="#gallery">Gallery</a>
-    <a href="#install">Install</a>
-    <a href="#faq">FAQ</a>
-    <a href="https://github.com/SepTheDevy/Redemption-gate">GitHub</a>
-    <a class="button small" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download</a>
-  </nav>
-</header>
+  <main id="main">
 
-<main id="main">
+    <section class="hero">
+      <div class="slides" aria-hidden="true">
+        <div class="slide on" data-place="Prague, the Prince's hall" style="background-image: url(media/t/hall.jpg)"></div>
+        <div class="slide" data-place="Prague by moonlight" data-src="media/w/prague-statue.jpg"></div>
+        <div class="slide" data-place="Vienna in the snow" data-src="media/w/vienna-fire.jpg"></div>
+        <div class="slide" data-place="London in the rain" data-src="media/w/london-bus.jpg"></div>
+        <div class="slide" data-place="New York after dark" data-src="media/w/newyork-guns.jpg"></div>
+        <div class="slide" data-place="London, Club Tenebrae" data-src="media/w/london-club.jpg"></div>
+      </div>
+      <canvas class="embers" aria-hidden="true"></canvas>
+      <div class="hero-inner">
+        <h1><img src="media/logo.png" width="846" height="284" alt="Dark Ages: Redemption Gate, Prague to New York"></h1>
+        <p class="lead">A turn-based mod for <em>Vampire: The Masquerade – Redemption</em>.<br>Dice you can read, a hotbar you build, and the whole story played one turn at a time.</p>
+        <p class="actions">
+          <a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><img class="hl" src="media/h/btn-windows.svg" alt="Download for Windows"></a>
+          <a class="button ghost" href="vision.html"><img class="hl" src="media/h/btn-plays.svg" alt="See how it plays"></a>
+          <a class="button ghost" href="roadmap.html"><img class="hl" src="media/h/btn-roadmap.svg" alt="Read the roadmap"></a>
+        </p>
+        <p class="fine">Free fan mod · Windows 10 and 11 · You need your own copy of the game</p>
+      </div>
+      <div class="dots" id="dots"></div>
+      <p class="place" id="place">Prague, the Prince's hall</p>
+    </section>
 
-<section class="hero" id="top">
-  <div class="slides" aria-hidden="true">
-    <div class="slide on" data-place="Vienna" style="background-image:url(media/hero-vienna.jpg)"></div>
-    <div class="slide" data-place="Prague, Old Town" data-src="media/hero-oldtown.jpg"></div>
-    <div class="slide" data-place="New York, Uptown" data-src="media/hero-uptown.jpg"></div>
-    <div class="slide" data-place="Prague, St. Thomas" data-src="media/hero-church.jpg"></div>
-    <div class="slide" data-place="London, Club Tenebrae" data-src="media/hero-club.jpg"></div>
-  </div>
-  <div class="hero-inner">
-    <h1><img src="media/logo.png" width="846" height="284" alt="Dark Ages: Redemption Gate, Prague to New York"></h1>
-    <p class="lead">A turn-based mod for <em>Vampire: The Masquerade – Redemption</em>.<br>Dice you can read, a hotbar you build, and the whole story played one turn at a time.</p>
-    <p class="actions">
-      <a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download for Windows</a>
-      <a class="button ghost" href="#turns">See how it plays</a>
-    </p>
-    <p class="fine">Free fan mod · Windows 10 and 11 · You need your own copy of the game</p>
-  </div>
-  <p class="place" id="place">Vienna</p>
-</section>
-
-<section class="wrap intro">
-  <h2>The same night, played at the table</h2>
-  <p class="big"><em>Redemption</em> came out in 2000 as a real-time action role-playing game. Redemption Gate plays it like a night at the table instead. Fights run in turns, every swing is a pool of ten-sided dice, and the screen is rebuilt around that, in the manner of Baldur's Gate.</p>
-  <div class="three">
-    <article>
-      <h3>Turns</h3>
-      <p>Take your time. Walk, strike, aim, parry or wait, then end the turn when you are ready.</p>
-    </article>
-    <article>
-      <h3>Dice</h3>
-      <p>Pools of ten-sided dice in the style of the tabletop Dark Ages rules. Hover any result to see every die.</p>
-    </article>
-    <article>
-      <h3>One EXE</h3>
-      <p>Point it at your game and press <strong>Set up &amp; play</strong>. Your original files are only read, never changed.</p>
-    </article>
-  </div>
-</section>
-
-<section class="band" id="turns">
-  <div class="wrap split">
-    <div>
-      <h2>How a turn works</h2>
-      <ol class="steps">
-        <li><strong>Initiative</strong> is rolled each round. The order sits at the top of the screen.</li>
-        <li><strong>Act.</strong> Click a foe to walk up and strike, or right-click for other attacks. Aim at a body part, or through a gap in the armour.</li>
-        <li><strong>Answer attacks.</strong> When a foe swings at you, parry, dodge or block, or keep your turn and trust your soak.</li>
-        <li><strong>Push your luck.</strong> Combine up to four moves. Each added one costs dice and raises the difficulty.</li>
-        <li><strong>End the turn</strong> with <kbd>Space</kbd>. <kbd>F5</kbd> saves that exact turn and <kbd>F8</kbd> brings it back.</li>
-      </ol>
+    <div class="ticker">
+      <div class="wrap">
+        <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><b>Latest release</b><span id="sum-release">Version 1.1.0 is out: one EXE sets it up from your own copy of the game.</span></a>
+        <a href="roadmap.html"><b>Working on now</b><span id="sum-now">Playing the newest build and writing down what breaks. Opening the project up so you can report what you find.</span></a>
+        <a href="roadmap.html#pieces"><b>Next on the roadmap</b><span id="sum-next">Finishing the new screen: the bag, character, map, journal, trade and menu windows. It is paused right now.</span></a>
+      </div>
     </div>
-    <figure class="framed">
-      <a class="zoom" href="media/shot-combat.jpg" data-caption="Your turn: the order on top, the foe's health under it, the dice in the log."><img src="media/shot-combat.jpg" width="1600" height="1000" loading="lazy" alt="A turn in progress, with the turn order, the foe's health and the dice in the combat log"></a>
-      <figcaption>Your turn: the order on top, the foe's health under it, the dice in the log.</figcaption>
-    </figure>
-  </div>
-  <div class="wrap">
-    <div class="keys">
-      <p><span><kbd>Left-click</kbd></span>Walk, or attack a foe</p>
-      <p><span><kbd>Shift</kbd> + click</span>Only walk</p>
-      <p><span><kbd>Ctrl</kbd> + click</span>Only attack</p>
-      <p><span><kbd>Right-click</kbd></span>See attacks and chances</p>
-      <p><span><kbd>Space</kbd></span>End your turn, or hurry the enemy's</p>
-      <p><span><kbd>I</kbd> <kbd>M</kbd> <kbd>J</kbd></span>Inventory, map, journal</p>
-      <p><span><kbd>F7</kbd></span>Edit the lighting</p>
-      <p><span><kbd>F11</kbd></span>Change any key</p>
-    </div>
-    <p class="more"><a href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/docs/CONTROLS.md">Read the full controls guide</a></p>
-  </div>
-</section>
 
-<section class="wrap" id="screen">
-  <h2>A screen built for turns</h2>
-  <p class="big">Party on the left, turn order at the top, a round map, a target plate with your chance to hit, the combat log and a hotbar you fill yourself.</p>
+    <section class="wrap">
+      <h2><img class="hl" src="media/h/tabletop.svg" alt="The same night, played at the table"></h2>
+      <p class="big"><em>Redemption</em> came out in 2000 as a real-time action role-playing game. Redemption Gate plays it like a night at the table instead. Fights run in turns, every swing is a pool of ten-sided dice, and the screen is rebuilt around that, in the manner of Baldur's Gate.</p>
+      <div class="three">
+        <article>
+          <h3><img class="hl" src="media/h/h-turns.svg" alt="Turns"></h3>
+          <p>Take your time. Walk, strike, aim, parry or wait, then end the turn when you are ready.</p>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/h-dice.svg" alt="Dice"></h3>
+          <p>Pools of ten-sided dice in the style of the tabletop Dark Ages rules. Hover any result to see every die.</p>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/h-exe.svg" alt="One EXE"></h3>
+          <p>Point it at your game and press <strong>Set up &amp; play</strong>. Your original files are only read, never changed.</p>
+        </article>
+      </div>
+    </section>
 
-  <div class="row">
-    <figure class="framed">
-      <a class="zoom" href="media/shot-old-town.jpg" data-caption="Old Town by night. You walk freely until a fight starts."><img src="media/shot-old-town.jpg" width="1600" height="1000" loading="lazy" alt="Christof in the rain in Old Town, with the hotbar, party panel and round map"></a>
-    </figure>
-    <div>
-      <h3>Your hotbar</h3>
-      <p>Two to four rows, sections you can resize and a lock. Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.</p>
-    </div>
-  </div>
+    <section class="throne" id="throne">
+      <div class="back" data-drift="0.18" aria-hidden="true"></div>
+      <div class="wrap">
+        <h2><img class="hl" src="media/h/chair.svg" alt="The Prince's chair"></h2>
+        <p class="big">Prague, 1141. In the story this chair belongs to the Prince. We sat Christof in it for the camera.</p>
+        <div class="throne-grid">
+          <a class="zoom throne-main" href="media/t/seated.jpg" data-caption="Christof on the Prince's chair"><img src="media/t/seated.jpg" width="1920" height="1200" loading="lazy" alt="Christof in armour, leaning back in the Prince's carved chair by firelight"></a>
+          <div class="throne-side">
+            <a class="zoom" href="media/t/portrait.jpg" data-caption="Close on the chair"><img src="media/t/portrait-small.jpg" width="900" height="562" loading="lazy" alt="Christof on the chair, one fist raised, seen from close by"></a>
+            <a class="zoom" href="media/t/profile.jpg" data-caption="From the side"><img src="media/t/profile-small.jpg" width="900" height="562" loading="lazy" alt="The carved side of the chair with Christof sitting in it"></a>
+          </div>
+        </div>
+        <div class="throne-strip">
+          <a class="zoom" href="media/t/low.jpg" data-caption="From the floor"><img src="media/t/low-small.jpg" width="900" height="562" loading="lazy" alt="Christof on the chair seen from the floor"></a>
+          <a class="zoom" href="media/t/view.jpg" data-caption="The hall as seen from the chair"><img src="media/t/view-small.jpg" width="900" height="562" loading="lazy" alt="The hall and its red carpet, seen over the arm of the chair"></a>
+          <a class="zoom" href="media/t/modern.jpg" data-caption="Eight centuries later, the same chair"><img src="media/t/modern-small.jpg" width="900" height="562" loading="lazy" alt="Christof in modern clothes sitting on the same chair"></a>
+          <a class="zoom" href="media/t/hall.jpg" data-caption="The Prince's hall, Prague"><img src="media/t/hall-small.jpg" width="900" height="562" loading="lazy" alt="A red carpet with a golden lion leading up to the Prince's chair"></a>
+        </div>
+        <p class="more">Staged for this site: free camera, the black-and-white filter off, posed, with light and contrast lightly adjusted.</p>
+      </div>
+    </section>
 
-  <div class="row flip">
-    <figure class="framed">
-      <a class="zoom" href="media/shot-right-click.jpg" data-caption="Right-click a foe: each attack with its chance, or the reason you cannot."><img src="media/shot-right-click.jpg" width="1600" height="1000" loading="lazy" alt="The right-click menu on a foe, listing attacks with hit chances"></a>
-    </figure>
-    <div>
-      <h3>Know your odds</h3>
-      <p>Right-click a foe for each attack with its chance, or the reason you cannot. One click walks up and strikes.</p>
-    </div>
-  </div>
+    <section class="band" id="turns">
+      <div class="wrap split">
+        <div>
+          <h2><img class="hl" src="media/h/turns.svg" alt="How a turn works"></h2>
+          <ol class="steps">
+            <li><strong>Initiative</strong> is rolled each round. The order sits at the top of the screen.</li>
+            <li><strong>Act.</strong> Click a foe to walk up and strike, or right-click for other attacks. Aim at a body part, or through a gap in the armour.</li>
+            <li><strong>Answer attacks.</strong> When a foe swings at you, parry, dodge or block, or keep your turn and trust your soak.</li>
+            <li><strong>Push your luck.</strong> Combine up to four moves. Each added one costs dice and raises the difficulty.</li>
+            <li><strong>End the turn</strong> with <kbd>Space</kbd>. <kbd>F5</kbd> saves that exact turn and <kbd>F8</kbd> brings it back.</li>
+          </ol>
+        </div>
+        <figure class="framed">
+          <a class="zoom" href="media/shot-combat.jpg" data-caption="Your turn: the order on top, the foe's health under it, the dice in the log."><img src="media/shot-combat.jpg" width="1600" height="1000" loading="lazy" alt="A turn in progress, with the turn order, the foe's health and the dice in the combat log"></a>
+          <figcaption>Your turn: the order on top, the foe's health under it, the dice in the log.</figcaption>
+        </figure>
+      </div>
+      <div class="wrap">
+        <div class="keys">
+          <p><span><kbd>Left-click</kbd></span>Walk, or attack a foe</p>
+          <p><span><kbd>Shift</kbd> + click</span>Only walk</p>
+          <p><span><kbd>Ctrl</kbd> + click</span>Only attack</p>
+          <p><span><kbd>Right-click</kbd></span>See attacks and chances</p>
+          <p><span><kbd>Space</kbd></span>End your turn, or hurry the enemy's</p>
+          <p><span><kbd>I</kbd> <kbd>M</kbd> <kbd>J</kbd></span>Inventory, map, journal</p>
+          <p><span><kbd>F7</kbd></span>Edit the lighting</p>
+          <p><span><kbd>F11</kbd></span>Change any key</p>
+        </div>
+        <p class="more"><a href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/docs/CONTROLS.md">Read the full controls guide</a></p>
+      </div>
+    </section>
 
-  <div class="row">
-    <figure class="framed">
-      <a class="zoom" href="media/shot-inventory.jpg" data-caption="Equipment, the model you can turn, and a searchable bag."><img src="media/shot-inventory.jpg" width="1600" height="1000" loading="lazy" alt="The character screen with equipment, the character model and the inventory"></a>
-    </figure>
-    <div>
-      <h3>Your character</h3>
-      <p>Equipment around the model, which you can turn, beside a bag you can search.</p>
-    </div>
-  </div>
+    <section class="wrap" id="screen">
+      <h2><img class="hl" src="media/h/screen.svg" alt="A screen built for turns"></h2>
+      <p class="big">Party on the left, turn order at the top, a round map, a target plate with your chance to hit, the combat log and a hotbar you fill yourself.</p>
 
-  <div class="row flip">
-    <figure class="framed">
-      <a class="zoom" href="media/shot-armoury.jpg" data-caption="The Armoury: sockets, gems, and a comparison before you commit."><img src="media/shot-armoury.jpg" width="1600" height="1000" loading="lazy" alt="The Armoury with a pair of boots, their sockets and a loose gem"></a>
-    </figure>
-    <div>
-      <h3>The Armoury</h3>
-      <p>Fit, pair and recut gems, and compare a change over five rounds before you commit to it.</p>
-    </div>
-  </div>
+      <div class="row">
+        <figure class="framed">
+          <a class="zoom" href="media/shot-old-town.jpg" data-caption="Old Town by night. You walk freely until a fight starts."><img src="media/shot-old-town.jpg" width="1600" height="1000" loading="lazy" alt="Christof in the rain in Old Town, with the hotbar, party panel and round map"></a>
+        </figure>
+        <div>
+          <h3><img class="hl" src="media/h/h-hotbar.svg" alt="Your hotbar"></h3>
+          <p>Two to four rows, sections you can resize and a lock. Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.</p>
+        </div>
+      </div>
 
-  <div class="row">
-    <figure class="framed">
-      <a class="zoom" href="media/shot-dialogue.jpg" data-caption="The story and its choices, with the original voices."><img src="media/shot-dialogue.jpg" width="1600" height="900" loading="lazy" alt="A conversation with Ecaterina and three replies to choose from"></a>
-    </figure>
-    <div>
-      <h3>The story stays</h3>
-      <p>Conversations, merchants, quests, traps, locked doors, havens, a map and a journal, with the original voices and animations.</p>
-    </div>
-  </div>
-</section>
+      <div class="row flip">
+        <figure class="framed">
+          <a class="zoom" href="media/shot-right-click.jpg" data-caption="Right-click a foe: each attack with its chance, or the reason you cannot."><img src="media/shot-right-click.jpg" width="1600" height="1000" loading="lazy" alt="The right-click menu on a foe, listing attacks with hit chances"></a>
+        </figure>
+        <div>
+          <h3><img class="hl" src="media/h/h-odds.svg" alt="Know your odds"></h3>
+          <p>Right-click a foe for each attack with its chance, or the reason you cannot. One click walks up and strikes.</p>
+        </div>
+      </div>
 
-<section class="band" id="road">
-  <div class="wrap">
-    <h2>One long road</h2>
-    <p class="big">Redemption's campaign on its original maps, from the Dark Ages to the present day. There are three endings, and you can play through to any of them.</p>
-    <ol class="road">
-      <li><img src="media/city-prague.jpg" width="960" height="540" loading="lazy" alt="Rain on the cobbles of Prague"><h3>Prague</h3><p>A wounded crusader, a convent, and the night that changes everything.</p></li>
-      <li><img src="media/city-mines.jpg" width="960" height="540" loading="lazy" alt="A tunnel in the silver mines, with figures waiting"><h3>The Silver Mines</h3><p>Down into the dark, where something is already waiting.</p></li>
-      <li><img src="media/city-vienna.jpg" width="960" height="540" loading="lazy" alt="Guards in the snow in Vienna"><h3>Vienna</h3><p>Snow on the streets and secrets behind the doors.</p></li>
-      <li><img src="media/city-london.jpg" width="960" height="540" loading="lazy" alt="A wet London garden path by an iron fence"><h3>London</h3><p>Centuries later: rain, the Tower, and firearms.</p></li>
-      <li><img src="media/city-newyork.jpg" width="960" height="540" loading="lazy" alt="Rain on the New York docks"><h3>New York</h3><p>The end of the road, under the docks' floodlights.</p></li>
-    </ol>
-  </div>
-</section>
+      <div class="row">
+        <figure class="framed">
+          <a class="zoom" href="media/shot-inventory.jpg" data-caption="Equipment, the model you can turn, and a searchable bag."><img src="media/shot-inventory.jpg" width="1600" height="1000" loading="lazy" alt="The character screen with equipment, the character model and the inventory"></a>
+        </figure>
+        <div>
+          <h3><img class="hl" src="media/h/h-character.svg" alt="Your character"></h3>
+          <p>Equipment around the model, which you can turn, beside a bag you can search.</p>
+        </div>
+      </div>
 
-<section class="wrap" id="features">
-  <h2>Everything in it</h2>
-  <div class="grid">
-    <article>
-      <h3>The story, turn by turn</h3>
-      <ul>
-        <li>Torches, the waterwheel, the grate puzzle and the other set pieces work as part of the turns.</li>
-        <li>Walk about freely between fights, or explore in turns to creep, set an ambush or slip past.</li>
-        <li>Traps, locked doors, merchants, quests and havens.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Dice and rules</h3>
-      <ul>
-        <li>Attack, defence, damage and soak, with bashing, lethal and aggravated wounds.</li>
-        <li>Delay your turn, aim at seven body parts, or string up to four moves together.</li>
-        <li>Choose whether every ten is rolled again, and normal or doubled health.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Powers and firearms</h3>
-      <ul>
-        <li>Potence, Celerity, Awe, Lure of Flames, Shambling Hordes and more, paid for in blood and Willpower.</li>
-        <li>Learn from scrolls and train at your haven.</li>
-        <li>In London and New York: aimed shots, reloading, bursts, automatic fire and strafing.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Gear, gems and relics</h3>
-      <ul>
-        <li>Five grades from Common to Relic, each with its own bonuses and sockets.</li>
-        <li>Eight named relics, each found once, each changing how one move works.</li>
-        <li>Rare effects, cursed links, and finds that differ from one campaign to the next.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Enemies that think</h3>
-      <ul>
-        <li>They flank, use doorways and cover, plan as a group and shout their orders.</li>
-        <li>They lose their nerve: they run, give up or go wild.</li>
-        <li>Story, Standard or Ruthless changes how cleverly they play, never their numbers.</li>
-      </ul>
-    </article>
-    <article>
-      <h3>Looks and sound</h3>
-      <ul>
-        <li>Weather and lighting set for fifteen places, with your own editor on <kbd>F7</kbd>.</li>
-        <li>Ray tracing from Off to Ultra, NVIDIA DLSS, and optional HD textures.</li>
-        <li>Sound that comes from where things are, muffled by walls, echoing underground.</li>
-      </ul>
-    </article>
-  </div>
-</section>
+      <div class="row flip">
+        <figure class="framed">
+          <a class="zoom" href="media/shot-armoury.jpg" data-caption="The Armoury: sockets, gems, and a comparison before you commit."><img src="media/shot-armoury.jpg" width="1600" height="1000" loading="lazy" alt="The Armoury with a pair of boots, their sockets and a loose gem"></a>
+        </figure>
+        <div>
+          <h3><img class="hl" src="media/h/h-armoury.svg" alt="The Armoury"></h3>
+          <p>Fit, pair and recut gems, and compare a change over five rounds before you commit to it.</p>
+        </div>
+      </div>
 
-<section class="wrap" id="gallery">
-  <h2>Gallery</h2>
-  <p class="big">Straight from the game with the interface hidden. Click any picture to see it large.</p>
-  <div class="shots">
-    <a class="zoom" href="media/gallery-church.jpg" data-caption="St. Thomas, Prague"><img src="media/gallery-church-small.jpg" width="640" height="360" loading="lazy" alt="Coloured light from a rose window in St. Thomas"><span>St. Thomas</span></a>
-    <a class="zoom" href="media/gallery-inn.jpg" data-caption="The Four Stags Inn, Prague"><img src="media/gallery-inn-small.jpg" width="640" height="360" loading="lazy" alt="Firelight across the floor of the Four Stags Inn"><span>The Four Stags</span></a>
-    <a class="zoom" href="media/gallery-vysehrad.jpg" data-caption="Vyšehrad"><img src="media/gallery-vysehrad-small.jpg" width="640" height="360" loading="lazy" alt="A torchlit courtyard at Vyšehrad"><span>Vyšehrad</span></a>
-    <a class="zoom" href="media/gallery-tower.jpg" data-caption="The Tower of London"><img src="media/gallery-tower-small.jpg" width="640" height="360" loading="lazy" alt="A lamp above a stair in the Tower of London"><span>Tower of London</span></a>
-    <a class="zoom" href="media/gallery-club.jpg" data-caption="Club Tenebrae, London"><img src="media/gallery-club-small.jpg" width="640" height="360" loading="lazy" alt="Pink and blue club lights in Club Tenebrae"><span>Club Tenebrae</span></a>
-    <a class="zoom" href="media/gallery-temple.jpg" data-caption="The Setite temple"><img src="media/gallery-temple-small.jpg" width="640" height="360" loading="lazy" alt="Gold light over the green floor of the Setite temple"><span>Setite temple</span></a>
-    <a class="zoom" href="media/gallery-docks.jpg" data-caption="The New York docks"><img src="media/gallery-docks-small.jpg" width="640" height="360" loading="lazy" alt="Rain and floodlights on the New York docks"><span>The docks</span></a>
-    <a class="zoom" href="media/gallery-uptown.jpg" data-caption="Uptown New York"><img src="media/gallery-uptown-small.jpg" width="640" height="360" loading="lazy" alt="A yellow cab on a wet New York street"><span>Uptown</span></a>
-    <a class="zoom" href="media/gallery-flesh.jpg" data-caption="The Cathedral of Flesh"><img src="media/gallery-flesh-small.jpg" width="640" height="360" loading="lazy" alt="Red light in the Cathedral of Flesh"><span>Cathedral of Flesh</span></a>
-  </div>
-  <p class="more">The pictures use the optional HD textures and DLSS.</p>
-</section>
+      <div class="row">
+        <figure class="framed">
+          <a class="zoom" href="media/shot-dialogue.jpg" data-caption="The story and its choices, with the original voices."><img src="media/shot-dialogue.jpg" width="1600" height="900" loading="lazy" alt="A conversation with Ecaterina and three replies to choose from"></a>
+        </figure>
+        <div>
+          <h3><img class="hl" src="media/h/h-story.svg" alt="The story stays"></h3>
+          <p>Conversations, merchants, quests, traps, locked doors, havens, a map and a journal, with the original voices and animations.</p>
+        </div>
+      </div>
+    </section>
 
-<section class="band" id="install">
-  <div class="wrap split">
-    <div>
-      <h2>Install</h2>
-      <ol class="steps">
-        <li><strong>Install the original game</strong> from Steam or GOG, in English.</li>
-        <li><strong>Download</strong> the ZIP from the <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">latest release</a> and extract it anywhere.</li>
-        <li><strong>Run Redemption Gate.exe.</strong> It looks for your game by itself.</li>
-        <li><strong>Not found?</strong> Press <strong>Browse</strong> and pick <code>Vampire.exe</code>, or drag your game folder onto the window.</li>
-        <li><strong>Press Set up &amp; play.</strong> The first setup takes a few minutes. Nothing else to install.</li>
-      </ol>
-      <p><a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download for Windows</a></p>
-    </div>
-    <div>
-      <h3>What you need</h3>
-      <dl class="need">
-        <dt>The game</dt><dd>Your own English copy of <em>Vampire: The Masquerade – Redemption</em></dd>
-        <dt>System</dt><dd>Windows 10 or 11, 64-bit, with .NET Framework 4.8</dd>
-        <dt>Graphics</dt><dd>A current driver with Vulkan. An RTX card only for DLSS</dd>
-        <dt>Disk</dt><dd>3 GB free, or 5 GB with HD textures</dd>
-      </dl>
-      <h3>HD textures (optional)</h3>
-      <p>Get the <em>Neural Redemption</em> v1.0 ZIP yourself and leave it in Downloads or in the game folder. Setup finds it.</p>
-      <h3>If Windows warns you</h3>
-      <p>The EXE is an unsigned fan build, so SmartScreen may stop it. Download it only from the Releases page, then choose <strong>More info → Run anyway</strong>. A <code>.sha256</code> file is published beside each download.</p>
-    </div>
-  </div>
-</section>
+    <section id="road">
+      <div class="wrap" style="padding-top: 4rem">
+        <h2><img class="hl" src="media/h/road.svg" alt="One long road"></h2>
+        <p class="big">Redemption's campaign on its original maps, from the Dark Ages to the present day. There are three endings, and you can play through to any of them.</p>
+      </div>
 
-<section class="wrap narrow" id="faq">
-  <h2>Questions</h2>
-  <details><summary>Is this official?</summary><p>No. It is a fan project.</p></details>
-  <details><summary>Is the game included?</summary><p>No. You need your own copy. No game files are included, and your original game is only read, never changed.</p></details>
-  <details><summary>Why does my game look softer than these pictures?</summary><p>The pictures use the optional HD textures. Put the Neural Redemption ZIP where setup can find it.</p></details>
-  <details><summary>Does it run on Mac or Linux?</summary><p>The installer is for Windows. The turn-based game has only been played on Windows.</p></details>
-  <details><summary>How do I update or uninstall?</summary><p>To update, close the game and run the EXE from the newer release; your saves stay. To uninstall, back up your saves, delete the two shortcuts, then delete <code>%LOCALAPPDATA%\Redemption Gate</code>.</p></details>
-  <details><summary>Something went wrong.</summary><p>Press <strong>Repair</strong> in the launcher to rebuild the game files, and <strong>Setup log</strong> to see which step failed. The log can contain folder names from your PC, so read it before you share it.</p></details>
-  <details><summary>Can I change the keys?</summary><p>Yes. Press <kbd>F11</kbd> in the game.</p></details>
-</section>
+      <div class="chapter">
+        <div class="back" data-drift="0.18" style="background-image: url(media/w/prague-rain-christof.jpg)" aria-hidden="true"></div>
+        <div class="wrap">
+          <div class="text">
+            <p class="when">1141 · Where it begins</p>
+            <h3><img class="hl" src="media/h/prague.svg" alt="Prague"></h3>
+            <p>A wounded crusader, a convent, and the night that changes everything.</p>
+            <div class="thumbs">
+              <a class="zoom" href="media/w/prague-bridge.jpg" data-caption="Mist at the bridge gate"><img src="media/w/prague-bridge-small.jpg" width="800" height="450" loading="lazy" alt="Christof before the bridge gate in thick mist"></a>
+              <a class="zoom" href="media/w/prague-arch.jpg" data-caption="Under the arch"><img src="media/w/prague-arch-small.jpg" width="800" height="450" loading="lazy" alt="A lit archway, a woman and Christof with his sword"></a>
+              <a class="zoom" href="media/w/prague-mist.jpg" data-caption="Mist and lanterns"><img src="media/w/prague-mist-small.jpg" width="800" height="450" loading="lazy" alt="A misty night street with a bare tree and lanterns"></a>
+            </div>
+          </div>
+        </div>
+      </div>
 
-<section class="last">
-  <div class="wrap">
-    <h2>The night is waiting</h2>
-    <p><a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download for Windows</a></p>
-  </div>
-</section>
+      <div class="chapter right">
+        <div class="back" data-drift="0.18" style="background-image: url(media/w/mines-shaft.jpg)" aria-hidden="true"></div>
+        <div class="wrap">
+          <div class="text">
+            <p class="when">Under the ground</p>
+            <h3><img class="hl" src="media/h/mines.svg" alt="The Silver Mines"></h3>
+            <p>Down into the dark, where something is already waiting.</p>
+            <div class="thumbs">
+              <a class="zoom" href="media/w/mines-rats.jpg" data-caption="Rats in the dark"><img src="media/w/mines-rats-small.jpg" width="800" height="450" loading="lazy" alt="A large rat at Christof's feet in a mine tunnel"></a>
+              <a class="zoom" href="media/w/mines-stair.jpg" data-caption="On the stair"><img src="media/w/mines-stair-small.jpg" width="800" height="450" loading="lazy" alt="Christof and a red-haired woman on a stair in pale light"></a>
+              <a class="zoom" href="media/w/mines-cart.jpg" data-caption="Deep in the workings"><img src="media/w/mines-cart-small.jpg" width="800" height="450" loading="lazy" alt="Shafts of light falling into a mine cavern"></a>
+            </div>
+          </div>
+        </div>
+      </div>
 
-</main>
+      <div class="chapter">
+        <div class="back" data-drift="0.18" style="background-image: url(media/w/vienna-fire.jpg)" aria-hidden="true"></div>
+        <div class="wrap">
+          <div class="text">
+            <p class="when">Winter</p>
+            <h3><img class="hl" src="media/h/vienna.svg" alt="Vienna"></h3>
+            <p>Snow on the streets and secrets behind the doors.</p>
+            <div class="thumbs">
+              <a class="zoom" href="media/w/vienna-street.jpg" data-caption="A Vienna side street"><img src="media/w/vienna-street-small.jpg" width="800" height="450" loading="lazy" alt="Christof with his sword in a snowy side street"></a>
+              <a class="zoom" href="media/w/vienna-walk.jpg" data-caption="Walking through the snow"><img src="media/w/vienna-walk-small.jpg" width="800" height="450" loading="lazy" alt="Christof walking away down a snowy street"></a>
+              <a class="zoom" href="media/w/vienna-snow.jpg" data-caption="Snowfall in Vienna"><img src="media/w/vienna-snow-small.jpg" width="800" height="450" loading="lazy" alt="Snow falling on a lamplit street"></a>
+            </div>
+          </div>
+        </div>
+      </div>
 
-<footer>
-  <div class="wrap">
+      <div class="chapter right">
+        <div class="back" data-drift="0.18" style="background-image: url(media/w/london-bus.jpg)" aria-hidden="true"></div>
+        <div class="wrap">
+          <div class="text">
+            <p class="when">Centuries later</p>
+            <h3><img class="hl" src="media/h/london.svg" alt="London"></h3>
+            <p>Rain, the Tower, and firearms.</p>
+            <div class="thumbs">
+              <a class="zoom" href="media/w/london-phone.jpg" data-caption="A red phone box"><img src="media/w/london-phone-small.jpg" width="800" height="450" loading="lazy" alt="A red phone box on a wet London pavement"></a>
+              <a class="zoom" href="media/w/london-club.jpg" data-caption="Club Tenebrae"><img src="media/w/london-club-small.jpg" width="800" height="450" loading="lazy" alt="Pink and blue light inside Club Tenebrae"></a>
+              <a class="zoom" href="media/w/london-barrel.jpg" data-caption="By the fire barrel"><img src="media/w/london-barrel-small.jpg" width="800" height="450" loading="lazy" alt="Christof in modern clothes beside a burning barrel"></a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chapter">
+        <div class="back" data-drift="0.18" style="background-image: url(media/w/newyork-guns.jpg)" aria-hidden="true"></div>
+        <div class="wrap">
+          <div class="text">
+            <p class="when">The end of the road</p>
+            <h3><img class="hl" src="media/h/newyork.svg" alt="New York"></h3>
+            <p>Neon, rain and gunfire.</p>
+            <div class="thumbs">
+              <a class="zoom" href="media/w/newyork-billboard.jpg" data-caption="Under the billboard"><img src="media/w/newyork-billboard-small.jpg" width="800" height="450" loading="lazy" alt="Christof in the rain under a huge painted billboard"></a>
+              <a class="zoom" href="media/w/newyork-lobby.jpg" data-caption="A quiet lobby"><img src="media/w/newyork-lobby-small.jpg" width="800" height="450" loading="lazy" alt="Light through blinds across a hotel lobby"></a>
+              <a class="zoom" href="media/w/newyork-phone.jpg" data-caption="Under the street lamp"><img src="media/w/newyork-phone-small.jpg" width="800" height="450" loading="lazy" alt="Christof under a street lamp in the rain"></a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" id="features">
+      <h2><img class="hl" src="media/h/everything.svg" alt="Everything in it"></h2>
+      <div class="grid">
+        <article>
+          <h3><img class="hl" src="media/h/f-story.svg" alt="The story, turn by turn"></h3>
+          <ul>
+            <li>Torches, the waterwheel, the grate puzzle and the other set pieces work as part of the turns.</li>
+            <li>Walk about freely between fights, or explore in turns to creep, set an ambush or slip past.</li>
+            <li>Traps, locked doors, merchants, quests and havens.</li>
+          </ul>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/f-dice.svg" alt="Dice and rules"></h3>
+          <ul>
+            <li>Attack, defence, damage and soak, with bashing, lethal and aggravated wounds.</li>
+            <li>Delay your turn, aim at seven body parts, or string up to four moves together.</li>
+            <li>Choose whether every ten is rolled again, and normal or doubled health.</li>
+          </ul>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/f-powers.svg" alt="Powers and firearms"></h3>
+          <ul>
+            <li>Potence, Celerity, Awe, Lure of Flames, Shambling Hordes and more, paid for in blood and Willpower.</li>
+            <li>Learn from scrolls and train at your haven.</li>
+            <li>In London and New York: aimed shots, reloading, bursts, automatic fire and strafing.</li>
+          </ul>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/f-gear.svg" alt="Gear, gems and relics"></h3>
+          <ul>
+            <li>Five grades from Common to Relic, each with its own bonuses and sockets.</li>
+            <li>Eight named relics, each found once, each changing how one move works.</li>
+            <li>Rare effects, cursed links, and finds that differ from one campaign to the next.</li>
+          </ul>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/f-enemies.svg" alt="Enemies that think"></h3>
+          <ul>
+            <li>They flank, use doorways and cover, plan as a group and shout their orders.</li>
+            <li>They lose their nerve: they run, give up or go wild.</li>
+            <li>Story, Standard or Ruthless changes how cleverly they play, never their numbers.</li>
+          </ul>
+        </article>
+        <article>
+          <h3><img class="hl" src="media/h/f-looks.svg" alt="Looks and sound"></h3>
+          <ul>
+            <li>Weather and lighting set for fifteen places, with your own editor on <kbd>F7</kbd>.</li>
+            <li>Ray tracing from Off to Ultra, NVIDIA DLSS, and optional HD textures.</li>
+            <li>Sound that comes from where things are, muffled by walls, echoing underground.</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section class="wrap" id="gallery">
+      <h2><img class="hl" src="media/h/gallery.svg" alt="Gallery"></h2>
+      <p class="big">Taken in the game with the interface hidden. Click any picture to see it large.</p>
+      <div class="filters" role="group" aria-label="Choose which pictures to show">
+        <button type="button" data-filter="all" aria-pressed="true">All</button>
+        <button type="button" data-filter="prague" aria-pressed="false">Prague</button>
+        <button type="button" data-filter="mines" aria-pressed="false">Silver Mines</button>
+        <button type="button" data-filter="vienna" aria-pressed="false">Vienna</button>
+        <button type="button" data-filter="london" aria-pressed="false">London</button>
+        <button type="button" data-filter="newyork" aria-pressed="false">New York</button>
+        <button type="button" data-filter="throne" aria-pressed="false">The throne</button>
+      </div>
+      <div class="shots">
+        <a class="zoom" data-city="prague" href="media/w/prague-statue.jpg" data-caption="The horseman under the moon, Prague"><img src="media/w/prague-statue-small.jpg" width="800" height="450" loading="lazy" alt="A statue of a rider under the moon, with Christof below it"><span>The horseman</span></a>
+        <a class="zoom" data-city="throne" href="media/t/seated.jpg" data-caption="Christof on the Prince's chair"><img src="media/t/seated-small.jpg" width="900" height="562" loading="lazy" alt="Christof in armour on the Prince's chair"><span>The Prince's chair</span></a>
+        <a class="zoom" data-city="london" href="media/w/london-bus.jpg" data-caption="The 44 in the rain, London"><img src="media/w/london-bus-small.jpg" width="800" height="450" loading="lazy" alt="A red double-decker bus and a man with an umbrella in heavy rain"><span>The 44</span></a>
+        <a class="zoom" data-city="vienna" href="media/w/vienna-fire.jpg" data-caption="A fire in the snow, Vienna"><img src="media/w/vienna-fire-small.jpg" width="800" height="450" loading="lazy" alt="Christof beside a fire in falling snow"><span>Fire in the snow</span></a>
+        <a class="zoom" data-city="mines" href="media/w/mines-shaft.jpg" data-caption="A shaft of light in the Silver Mines"><img src="media/w/mines-shaft-small.jpg" width="800" height="450" loading="lazy" alt="Pale light falling down a mine shaft past Christof"><span>The shaft</span></a>
+        <a class="zoom" data-city="newyork" href="media/w/newyork-guns.jpg" data-caption="The gun shop, New York"><img src="media/w/newyork-guns-small.jpg" width="800" height="450" loading="lazy" alt="Police on a wet street under a red GUNS sign"><span>The gun shop</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-alchemy.jpg" data-caption="The alchemist's green fire, Prague"><img src="media/w/prague-alchemy-small.jpg" width="800" height="450" loading="lazy" alt="Green light in an alchemist's workshop"><span>Green fire</span></a>
+        <a class="zoom" data-city="london" href="media/w/london-club.jpg" data-caption="Club Tenebrae, London"><img src="media/w/london-club-small.jpg" width="800" height="450" loading="lazy" alt="Pink and blue light inside Club Tenebrae"><span>Club Tenebrae</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-bridge.jpg" data-caption="Mist at the bridge gate, Prague"><img src="media/w/prague-bridge-small.jpg" width="800" height="450" loading="lazy" alt="Christof before the bridge gate in thick mist"><span>The bridge gate</span></a>
+        <a class="zoom" data-city="vienna" href="media/w/vienna-street.jpg" data-caption="A Vienna side street"><img src="media/w/vienna-street-small.jpg" width="800" height="450" loading="lazy" alt="Christof with his sword in a snowy side street"><span>Side street</span></a>
+        <a class="zoom" data-city="throne" href="media/t/hall.jpg" data-caption="The Prince's hall, Prague"><img src="media/t/hall-small.jpg" width="900" height="562" loading="lazy" alt="A red carpet with a golden lion leading up to the Prince's chair"><span>The hall</span></a>
+        <a class="zoom" data-city="newyork" href="media/w/newyork-billboard.jpg" data-caption="Under the billboard, New York"><img src="media/w/newyork-billboard-small.jpg" width="800" height="450" loading="lazy" alt="Christof in the rain under a huge painted billboard"><span>The billboard</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-arch.jpg" data-caption="Under the arch, Prague"><img src="media/w/prague-arch-small.jpg" width="800" height="450" loading="lazy" alt="A lit archway, a woman and Christof with his sword"><span>The arch</span></a>
+        <a class="zoom" data-city="mines" href="media/w/mines-rats.jpg" data-caption="Rats in the dark, the Silver Mines"><img src="media/w/mines-rats-small.jpg" width="800" height="450" loading="lazy" alt="A large rat at Christof's feet in a mine tunnel"><span>Rats</span></a>
+        <a class="zoom" data-city="london" href="media/w/london-phone.jpg" data-caption="A red phone box, London"><img src="media/w/london-phone-small.jpg" width="800" height="450" loading="lazy" alt="A red phone box on a wet London pavement"><span>Phone box</span></a>
+        <a class="zoom" data-city="throne" href="media/t/portrait.jpg" data-caption="Close on the chair"><img src="media/t/portrait-small.jpg" width="900" height="562" loading="lazy" alt="Christof on the chair, one fist raised"><span>Close on the chair</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-rain.jpg" data-caption="Rain over Prague"><img src="media/w/prague-rain-small.jpg" width="800" height="450" loading="lazy" alt="Christof walking a rainy street with lit windows"><span>Rain</span></a>
+        <a class="zoom" data-city="vienna" href="media/w/vienna-walk.jpg" data-caption="Walking through the snow, Vienna"><img src="media/w/vienna-walk-small.jpg" width="800" height="450" loading="lazy" alt="Christof walking away down a snowy street"><span>Snow walk</span></a>
+        <a class="zoom" data-city="newyork" href="media/w/newyork-lobby.jpg" data-caption="A quiet lobby, New York"><img src="media/w/newyork-lobby-small.jpg" width="800" height="450" loading="lazy" alt="Light through blinds across a hotel lobby"><span>The lobby</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-mist.jpg" data-caption="Mist and lanterns, Prague"><img src="media/w/prague-mist-small.jpg" width="800" height="450" loading="lazy" alt="A misty night street with a bare tree and lanterns"><span>Lanterns</span></a>
+        <a class="zoom" data-city="mines" href="media/w/mines-stair.jpg" data-caption="On the stair, the Silver Mines"><img src="media/w/mines-stair-small.jpg" width="800" height="450" loading="lazy" alt="Christof and a red-haired woman on a stair in pale light"><span>The stair</span></a>
+        <a class="zoom" data-city="throne" href="media/t/view.jpg" data-caption="The hall as seen from the chair"><img src="media/t/view-small.jpg" width="900" height="562" loading="lazy" alt="The hall and its red carpet, seen over the arm of the chair"><span>From the chair</span></a>
+        <a class="zoom" data-city="london" href="media/w/london-barrel.jpg" data-caption="By the fire barrel, London"><img src="media/w/london-barrel-small.jpg" width="800" height="450" loading="lazy" alt="Christof in modern clothes beside a burning barrel"><span>Fire barrel</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-golden-lane.jpg" data-caption="Golden Lane, Prague"><img src="media/w/prague-golden-lane-small.jpg" width="800" height="450" loading="lazy" alt="Christof in a narrow lane with a warm lamp"><span>Golden Lane</span></a>
+        <a class="zoom" data-city="vienna" href="media/w/vienna-snow.jpg" data-caption="Snowfall in Vienna"><img src="media/w/vienna-snow-small.jpg" width="800" height="450" loading="lazy" alt="Snow falling on a lamplit street"><span>Snowfall</span></a>
+        <a class="zoom" data-city="newyork" href="media/w/newyork-phone.jpg" data-caption="Under the street lamp, New York"><img src="media/w/newyork-phone-small.jpg" width="800" height="450" loading="lazy" alt="Christof under a street lamp in the rain"><span>Street lamp</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-moonbeam.jpg" data-caption="Moonlight in the old streets, Prague"><img src="media/w/prague-moonbeam-small.jpg" width="800" height="450" loading="lazy" alt="A beam of light across a dark stone passage"><span>Moonbeam</span></a>
+        <a class="zoom" data-city="mines" href="media/w/mines-cart.jpg" data-caption="Deep in the workings, the Silver Mines"><img src="media/w/mines-cart-small.jpg" width="800" height="450" loading="lazy" alt="Shafts of light falling into a mine cavern"><span>The workings</span></a>
+        <a class="zoom" data-city="throne" href="media/t/profile.jpg" data-caption="The chair from the side"><img src="media/t/profile-small.jpg" width="900" height="562" loading="lazy" alt="The carved side of the chair with Christof sitting in it"><span>From the side</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-inn.jpg" data-caption="At the inn, Prague"><img src="media/w/prague-inn-small.jpg" width="800" height="450" loading="lazy" alt="Christof at the counter of a firelit tavern"><span>The inn</span></a>
+        <a class="zoom" data-city="newyork" href="media/w/newyork-stop.jpg" data-caption="Stop, New York"><img src="media/w/newyork-stop-small.jpg" width="800" height="450" loading="lazy" alt="Christof at a stop sign in purple rain"><span>Stop</span></a>
+        <a class="zoom" data-city="throne" href="media/t/low.jpg" data-caption="The chair from the floor"><img src="media/t/low-small.jpg" width="900" height="562" loading="lazy" alt="Christof on the chair seen from the floor"><span>From the floor</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-rain-christof.jpg" data-caption="Christof in the rain, Prague"><img src="media/w/prague-rain-christof-small.jpg" width="800" height="450" loading="lazy" alt="Christof facing the camera in heavy rain"><span>Christof</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-market.jpg" data-caption="Market street, Prague"><img src="media/w/prague-market-small.jpg" width="800" height="450" loading="lazy" alt="Christof and townsfolk on a cobbled street by day"><span>Market street</span></a>
+        <a class="zoom" data-city="throne" href="media/t/modern.jpg" data-caption="Eight centuries later, the same chair"><img src="media/t/modern-small.jpg" width="900" height="562" loading="lazy" alt="Christof in modern clothes on the Prince's chair"><span>Modern clothes</span></a>
+        <a class="zoom" data-city="prague" href="media/w/prague-gardens.jpg" data-caption="By the garden wall, Prague"><img src="media/w/prague-gardens-small.jpg" width="800" height="450" loading="lazy" alt="Christof by a garden wall under a pale sky"><span>Garden wall</span></a>
+      </div>
+      <p class="more">Some are posed. They were taken with a free camera and the black-and-white filter off, with light and contrast lightly adjusted, using the optional HD textures and DLSS.</p>
+    </section>
+
+    <section class="band" id="going">
+      <div class="wrap">
+        <h2><img class="hl" src="media/h/going.svg" alt="Where this is going"></h2>
+        <p class="big">This is not finished, and we would rather show you that than hide it. Read how we want it to play, see what is half done, and tell us when it breaks.</p>
+        <div class="three">
+          <article>
+            <h3><img class="hl" src="media/h/plays.svg" alt="How it plays"></h3>
+            <p>A night in the game from start to end, how hard it is meant to be, and the rules we build by.</p>
+            <p><a href="vision.html">Read how it plays</a></p>
+          </article>
+          <article>
+            <h3><img class="hl" src="media/h/roadmap.svg" alt="Roadmap"></h3>
+            <p>Six areas of work with every step marked done, partly done or not started, and the known problems.</p>
+            <p><a href="roadmap.html">Open the roadmap</a></p>
+          </article>
+          <article>
+            <h3><img class="hl" src="media/h/report.svg" alt="Report a bug"></h3>
+            <p>Something broke, felt wrong or could be better? Write it down here and it goes on the public list.</p>
+            <p><a href="bugs.html">Report a problem</a></p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap" id="install">
+      <div class="split">
+        <div>
+          <h2><img class="hl" src="media/h/install.svg" alt="Install"></h2>
+          <ol class="steps">
+            <li><strong>Install the original game</strong> from Steam or GOG, in English.</li>
+            <li><strong>Download</strong> the ZIP from the <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">latest release</a> and extract it anywhere.</li>
+            <li><strong>Run Redemption Gate.exe.</strong> It looks for your game by itself.</li>
+            <li><strong>Not found?</strong> Press <strong>Browse</strong> and pick <code>Vampire.exe</code>, or drag your game folder onto the window.</li>
+            <li><strong>Press Set up &amp; play.</strong> The first setup takes a few minutes. Nothing else to install.</li>
+          </ol>
+          <p><a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><img class="hl" src="media/h/btn-windows.svg" alt="Download for Windows"></a></p>
+        </div>
+        <div>
+          <h3><img class="hl" src="media/h/h-need.svg" alt="What you need"></h3>
+          <dl class="need">
+            <dt>The game</dt><dd>Your own English copy of <em>Vampire: The Masquerade – Redemption</em></dd>
+            <dt>System</dt><dd>Windows 10 or 11, 64-bit, with .NET Framework 4.8</dd>
+            <dt>Graphics</dt><dd>A current driver with Vulkan. An RTX card only for DLSS</dd>
+            <dt>Disk</dt><dd>3 GB free, or 5 GB with HD textures</dd>
+          </dl>
+          <h3><img class="hl" src="media/h/h-hd.svg" alt="HD textures"></h3>
+          <p>Optional. Get the <em>Neural Redemption</em> v1.0 ZIP yourself and leave it in Downloads or in the game folder. Setup finds it.</p>
+          <h3><img class="hl" src="media/h/h-warn.svg" alt="If Windows warns you"></h3>
+          <p>The EXE is an unsigned fan build, so SmartScreen may stop it. Download it only from the Releases page, then choose <strong>More info → Run anyway</strong>. A <code>.sha256</code> file is published beside each download.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap narrow" id="faq">
+      <h2><img class="hl" src="media/h/questions.svg" alt="Questions"></h2>
+      <details class="ask"><summary>Is this official?</summary><p>No. It is a fan project.</p></details>
+      <details class="ask"><summary>Is the game included?</summary><p>No. You need your own copy. No game files are included, and your original game is only read, never changed.</p></details>
+      <details class="ask"><summary>Is it finished?</summary><p>You can play through to all three endings, but parts are still half done and some things break. The <a href="roadmap.html">roadmap</a> says which.</p></details>
+      <details class="ask"><summary>Why does my game look different from these pictures?</summary><p>The scenery pictures were staged: free camera, black-and-white filter off, optional HD textures. In play you see the game from your own camera, and what you have not seen stays dark.</p></details>
+      <details class="ask"><summary>Does it run on Mac or Linux?</summary><p>The installer is for Windows. The turn-based game has only been played on Windows.</p></details>
+      <details class="ask"><summary>How do I update or uninstall?</summary><p>To update, close the game and run the EXE from the newer release; your saves stay. To uninstall, back up your saves, delete the two shortcuts, then delete <code>%LOCALAPPDATA%\Redemption Gate</code>.</p></details>
+      <details class="ask"><summary>Something went wrong.</summary><p>Press <strong>Repair</strong> in the launcher to rebuild the game files, and <strong>Setup log</strong> to see which step failed. Then <a href="bugs.html">report it</a>. The log can contain folder names from your PC, so read it before you share it.</p></details>
+      <details class="ask"><summary>Can I change the keys?</summary><p>Yes. Press <kbd>F11</kbd> in the game.</p></details>
+    </section>
+
+    <section class="last">
+      <canvas class="embers" aria-hidden="true"></canvas>
+      <div class="wrap">
+        <h2><img class="hl" src="media/h/night.svg" alt="The night is waiting"></h2>
+        <p><a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest"><img class="hl" src="media/h/btn-windows.svg" alt="Download for Windows"></a></p>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="wrap">
     <p class="foot-links">
       <a href="https://github.com/SepTheDevy/Redemption-gate">Source on GitHub</a>
       <a href="https://github.com/SepTheDevy/Redemption-gate/releases">All releases</a>
@@ -313,15 +482,6 @@
     <p>Redemption Gate is an unofficial fork of <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption">VTM Redemption</a>, the open-source Rust engine that brought the 2000 game to modern PCs. This mod would not exist without its authors' work.</p>
     <p>Licensed under MIT or Apache 2.0. NVIDIA RTX™. Uses the NVIDIA DLSS SDK.</p>
     <p><em>Vampire: The Masquerade</em> and related names are trademarks of Paradox Interactive AB. <em>Redemption</em> was made by Nihilistic Software and published by Activision. This project is not affiliated with or endorsed by any of them, and ships none of the game's files.</p>
-  </div>
-</footer>
-
-<dialog class="viewer" id="viewer" aria-label="Picture viewer">
-  <button type="button" class="close" aria-label="Close">×</button>
-  <button type="button" class="prev" aria-label="Previous picture">‹</button>
-  <figure><img alt=""><figcaption></figcaption></figure>
-  <button type="button" class="next" aria-label="Next picture">›</button>
-</dialog>
-
+  </footer>
 </body>
 </html>
