@@ -3,7 +3,7 @@ name: Deploy GitHub Pages
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [redemption-gate]
     paths:
       - 'site/**'
       - '.github/workflows/pages.yml'
@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/main'
+    if: github.event.repository.visibility == 'public' && github.ref == 'refs/heads/redemption-gate'
     runs-on: ubuntu-latest
     environment:
       name: github-pages

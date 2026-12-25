@@ -3,161 +3,324 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vampire: The Masquerade – Redemption | Open-source game engine</title>
-  <meta name="description" content="Play Vampire: The Masquerade – Redemption (2000) with an open-source Rust engine for Windows, Linux and macOS. Compare HD textures, see features and learn how to install.">
-  <link rel="canonical" href="https://vampire-the-masquerade.github.io/VTM-Redemption/">
-  <link rel="icon" href="media/emblem.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  <meta name="theme-color" content="#100d16">
-  <meta name="robots" content="index,follow,max-image-preview:large">
+  <title>Redemption Gate · a turn-based mod for Vampire: The Masquerade – Redemption</title>
+  <meta name="description" content="A free fan mod that turns Vampire: The Masquerade – Redemption into a turn-based game with dice you can read and a screen built in the manner of Baldur's Gate. One EXE installs it.">
+  <meta name="theme-color" content="#0e090d">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Vampire: The Masquerade – Redemption">
-  <meta property="og:description" content="An open-source Rust engine for the original 2000 RPG. Explore the graphics and installation guide for Windows, Linux and macOS.">
-  <meta property="og:url" content="https://vampire-the-masquerade.github.io/VTM-Redemption/">
-  <meta property="og:image" content="https://vampire-the-masquerade.github.io/VTM-Redemption/media/vtm-redemption.png">
-  <meta property="og:image:width" content="1280">
-  <meta property="og:image:height" content="640">
-  <meta property="og:image:alt" content="Vampire: The Masquerade – Redemption project emblem over a Gothic skyline">
+  <meta property="og:title" content="Redemption Gate">
+  <meta property="og:description" content="A turn-based mod for Vampire: The Masquerade – Redemption. Prague to New York, one turn at a time.">
+  <meta property="og:image" content="https://septhedevy.github.io/Redemption-gate/media/social.jpg">
+  <meta property="og:url" content="https://septhedevy.github.io/Redemption-gate/">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareSourceCode",
-    "name": "Vampire: The Masquerade – Redemption",
-    "alternateName": ["VTM Redemption", "VTMR"],
-    "description": "Independent open-source engine for the 2000 PC role-playing game. Requires the original game data.",
-    "url": "https://vampire-the-masquerade.github.io/VTM-Redemption/",
-    "image": "https://vampire-the-masquerade.github.io/VTM-Redemption/media/vtm-redemption.png",
-    "codeRepository": "https://github.com/Vampire-The-Masquerade/VTM-Redemption",
-    "programmingLanguage": "Rust",
-    "runtimePlatform": ["Windows x64", "Linux x64", "macOS Apple Silicon"],
-    "license": ["https://opensource.org/license/mit", "https://www.apache.org/licenses/LICENSE-2.0"]
-  }
-  </script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:ital,wght@0,400;0,500;0,700;1,400&family=Cinzel:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="site.js" defer></script>
 </head>
 <body>
-  <a class="skip" href="#install">Skip to installation</a>
-  <header>
-    <nav aria-label="Main">
-      <a class="brand" href="./" aria-label="VTMR home"><img src="media/emblem.svg" width="34" height="34" alt=""> VTMR</a>
-      <a href="#video">Video</a>
-      <a href="#graphics">Graphics</a>
-      <a href="#install">Install</a>
-      <a href="#faq">FAQ</a>
-      <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption">GitHub ↗</a>
-    </nav>
-  </header>
-  <main>
-    <div class="hero">
-      <div class="ornament"><img src="media/emblem.svg" width="142" height="142" alt=""></div>
-      <h1>Vampire: The Masquerade <span>Redemption</span></h1>
-      <p>An open-source Rust engine for the 2000 RPG.<br>Native builds target Windows, Linux and macOS.</p>
-      <div class="actions">
-        <a class="button" href="#install">Installation guide</a>
-        <a class="button secondary" href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#build-from-source">Build from source ↗</a>
-      </div>
-      <small>Requires the original PC game files.</small>
-    </div>
 
-    <section id="video" class="showcase">
-      <div>
-        <p class="label">Gameplay video · 35 seconds</p>
-        <h2 id="video-title">Graphics in motion</h2>
-        <p>Watch Christof cross Judith Bridge and explore the monastery with graphics enhancements off and on. Compare the cobblestones, shadows and edges of his armor.</p>
-        <p>The final seven seconds compare native 1920&nbsp;×&nbsp;1440 with NVIDIA DLSS Quality. Both views use Ultra ray tracing.</p>
-        <a href="media/VTM-Redemption-with-DLSS-1920x1440.mp4" download>Download the video (MP4, 84 MB)</a>
-      </div>
-      <video controls playsinline preload="none" width="1920" height="1440"
-             aria-labelledby="video-title" poster="media/graphics-comparison.jpg">
-        <source src="media/VTM-Redemption-with-DLSS-1920x1440.mp4" type="video/mp4">
-        <track kind="captions" src="media/graphics-comparison.vtt" srclang="en" label="English">
-      </video>
-    </section>
+<a class="skip" href="#main">Skip to content</a>
 
-    <section id="graphics" class="showcase">
-      <div>
-        <p class="label">Graphics comparison</p>
-        <h2>Monastery by torchlight</h2>
-        <p>Move the divider over Christof’s shield, the archer’s armor and the stonework beside the flame.</p>
-        <p>Both views show the same frame in Monastery 3 on Linux with the interface hidden. The higher-resolution view adds HD textures, 16× anisotropic filtering, sharpening and Ultra ray tracing.</p>
-        <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#highlights">Explore all improvements ↗</a>
-      </div>
-      <figure>
-        <div class="compare">
-          <div class="view"><img src="media/monastery-enhanced.png" alt="Christof and an archer in the torchlit monastery with HD textures and Ultra ray tracing" width="1600" height="1200"></div>
-          <div class="view classic"><img src="media/monastery-classic.png" alt="The same monastery scene with original textures and ray tracing off" width="640" height="480"></div>
-          <div class="divider" aria-hidden="true"></div>
-          <input type="range" min="0" max="100" value="42" aria-label="Percentage of original view visible" hidden>
-          <button type="button" aria-pressed="false" hidden>2× zoom</button>
-        </div>
-        <figcaption><a href="media/monastery-classic.png">640 × 480 · Original</a><a href="media/monastery-enhanced.png">1600 × 1200 · HD</a></figcaption>
-        <script>
-          const comparison = document.querySelector('.compare')
-          const slider = comparison.querySelector('input')
-          const zoom = comparison.querySelector('button')
-          slider.hidden = zoom.hidden = false
-          slider.addEventListener('input', () => {
-            comparison.style.setProperty('--split', slider.value + '%')
-          })
-          zoom.addEventListener('click', () => {
-            zoom.setAttribute('aria-pressed', comparison.classList.toggle('zoomed'))
-          })
-        </script>
-      </figure>
-    </section>
+<header class="bar" id="bar">
+  <a class="brand" href="#top"><span class="gem" aria-hidden="true"></span>Redemption Gate</a>
+  <button class="menu" id="menu" type="button" aria-expanded="false" aria-controls="links">Menu</button>
+  <nav id="links">
+    <a href="#turns">Turns</a>
+    <a href="#screen">Screen</a>
+    <a href="#road">The road</a>
+    <a href="#features">Features</a>
+    <a href="#gallery">Gallery</a>
+    <a href="#install">Install</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/SepTheDevy/Redemption-gate">GitHub</a>
+    <a class="button small" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download</a>
+  </nav>
+</header>
 
-    <section id="features" aria-label="Engine features">
-      <div><h3>Display</h3><p>Play at native resolution or keep the classic 4:3 view. On supported Windows and Linux GPUs, use <kbd>F9</kbd> for ray tracing and <kbd>F11</kbd> for NVIDIA DLSS.</p></div>
-      <div><h3>Pathfinding</h3><p>Turn on <strong>Improved movement</strong> under Options → Controls to steer around obstacles and keep your original destination.</p></div>
-      <div><h3>LAN multiplayer</h3><p>Host or join a local game under Multiplayer → LAN. Storyteller sessions are supported.</p></div>
-    </section>
+<main id="main">
 
-    <section id="install">
-      <p class="label">Get started</p>
-      <h2>Install VTM Redemption</h2>
-      <p>Check <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption/releases">GitHub Releases ↗</a> for packages. If no release is listed, <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption#build-from-source">build from source</a> to create your archive.</p>
-      <ol>
-        <li>Make a writable copy of the original PC game. Back up <code>SaveGames</code> and <code>Crypt</code>.</li>
-        <li>Choose the archive for your system. Extract its contents beside <code>Resource.nob</code>, <code>Codex.nob</code> and <code>classes.zip</code>.</li>
-        <li>Start the engine from that folder using the command below.</li>
+<section class="hero" id="top">
+  <div class="slides" aria-hidden="true">
+    <div class="slide on" data-place="Vienna" style="background-image:url(media/hero-vienna.jpg)"></div>
+    <div class="slide" data-place="Prague, Old Town" data-src="media/hero-oldtown.jpg"></div>
+    <div class="slide" data-place="New York, Uptown" data-src="media/hero-uptown.jpg"></div>
+    <div class="slide" data-place="Prague, St. Thomas" data-src="media/hero-church.jpg"></div>
+    <div class="slide" data-place="London, Club Tenebrae" data-src="media/hero-club.jpg"></div>
+  </div>
+  <div class="hero-inner">
+    <h1><img src="media/logo.png" width="846" height="284" alt="Dark Ages: Redemption Gate, Prague to New York"></h1>
+    <p class="lead">A turn-based mod for <em>Vampire: The Masquerade – Redemption</em>.<br>Dice you can read, a hotbar you build, and the whole story played one turn at a time.</p>
+    <p class="actions">
+      <a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download for Windows</a>
+      <a class="button ghost" href="#turns">See how it plays</a>
+    </p>
+    <p class="fine">Free fan mod · Windows 10 and 11 · You need your own copy of the game</p>
+  </div>
+  <p class="place" id="place">Vienna</p>
+</section>
+
+<section class="wrap intro">
+  <h2>The same night, played at the table</h2>
+  <p class="big"><em>Redemption</em> came out in 2000 as a real-time action role-playing game. Redemption Gate plays it like a night at the table instead. Fights run in turns, every swing is a pool of ten-sided dice, and the screen is rebuilt around that, in the manner of Baldur's Gate.</p>
+  <div class="three">
+    <article>
+      <h3>Turns</h3>
+      <p>Take your time. Walk, strike, aim, parry or wait, then end the turn when you are ready.</p>
+    </article>
+    <article>
+      <h3>Dice</h3>
+      <p>Pools of ten-sided dice in the style of the tabletop Dark Ages rules. Hover any result to see every die.</p>
+    </article>
+    <article>
+      <h3>One EXE</h3>
+      <p>Point it at your game and press <strong>Set up &amp; play</strong>. Your original files are only read, never changed.</p>
+    </article>
+  </div>
+</section>
+
+<section class="band" id="turns">
+  <div class="wrap split">
+    <div>
+      <h2>How a turn works</h2>
+      <ol class="steps">
+        <li><strong>Initiative</strong> is rolled each round. The order sits at the top of the screen.</li>
+        <li><strong>Act.</strong> Click a foe to walk up and strike, or right-click for other attacks. Aim at a body part, or through a gap in the armour.</li>
+        <li><strong>Answer attacks.</strong> When a foe swings at you, parry, dodge or block, or keep your turn and trust your soak.</li>
+        <li><strong>Push your luck.</strong> Combine up to four moves. Each added one costs dice and raises the difficulty.</li>
+        <li><strong>End the turn</strong> with <kbd>Space</kbd>. <kbd>F5</kbd> saves that exact turn and <kbd>F8</kbd> brings it back.</li>
       </ol>
-      <table>
-        <thead><tr><th>System</th><th>Archive ending</th><th>Launch</th></tr></thead>
-        <tbody>
-          <tr><th>Windows x64</th><td>windows-x86_64.zip</td><td><code>start-vtm.cmd</code></td></tr>
-          <tr><th>Linux x64</th><td>linux-x86_64.tar.gz</td><td><code>./vtm</code></td></tr>
-          <tr><th>macOS <span>Apple Silicon</span></th><td>macos-arm64.tar.gz</td><td><code>./vtm</code></td></tr>
-        </tbody>
-      </table>
-      <small>The macOS build runs from Terminal and has no Apple notarization.</small>
-    </section>
+    </div>
+    <figure class="framed">
+      <a class="zoom" href="media/shot-combat.jpg" data-caption="Your turn: the order on top, the foe's health under it, the dice in the log."><img src="media/shot-combat.jpg" width="1600" height="1000" loading="lazy" alt="A turn in progress, with the turn order, the foe's health and the dice in the combat log"></a>
+      <figcaption>Your turn: the order on top, the foe's health under it, the dice in the log.</figcaption>
+    </figure>
+  </div>
+  <div class="wrap">
+    <div class="keys">
+      <p><span><kbd>Left-click</kbd></span>Walk, or attack a foe</p>
+      <p><span><kbd>Shift</kbd> + click</span>Only walk</p>
+      <p><span><kbd>Ctrl</kbd> + click</span>Only attack</p>
+      <p><span><kbd>Right-click</kbd></span>See attacks and chances</p>
+      <p><span><kbd>Space</kbd></span>End your turn, or hurry the enemy's</p>
+      <p><span><kbd>I</kbd> <kbd>M</kbd> <kbd>J</kbd></span>Inventory, map, journal</p>
+      <p><span><kbd>F7</kbd></span>Edit the lighting</p>
+      <p><span><kbd>F11</kbd></span>Change any key</p>
+    </div>
+    <p class="more"><a href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/docs/CONTROLS.md">Read the full controls guide</a></p>
+  </div>
+</section>
 
-    <section id="faq">
-      <p class="label">FAQ</p>
-      <h2>Common questions</h2>
-      <details>
-        <summary>Is this an official remaster?</summary>
-        <p>No. VTM Redemption is an independent engine for Vampire: The Masquerade – Redemption (2000). You supply the original levels, artwork, audio and scripts from your installed game.</p>
-      </details>
-      <details>
-        <summary>Do I need Wine or Proton on Linux?</summary>
-        <p>No. The engine runs natively on Linux. Copy your original game data to a writable folder and follow the <a href="#install">installation guide</a>.</p>
-      </details>
-      <details>
-        <summary>How do I enable HD textures?</summary>
-        <p>In the game folder, run <code>./vtm-hd generate --install . --upscaler builtin</code>. In Windows PowerShell, use <code>.\vtm-hd.exe</code> in place of <code>./vtm-hd</code>. The tool writes upscaled textures to <code>HD/</code> and keeps the original archives intact.</p>
-      </details>
-      <details>
-        <summary>Do I need an RTX graphics card?</summary>
-        <p>No. Ray tracing and NVIDIA DLSS are optional. Both can stay off.</p>
-      </details>
-    </section>
-  </main>
-  <footer>
-    <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption">Source code ↗</a>
-    <a href="https://en.wikipedia.org/wiki/Vampire:_The_Masquerade_%E2%80%93_Redemption">Game on Wikipedia ↗</a>
-    <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption/issues">Report a bug ↗</a>
-    <p>Independent project. The original game and artwork belong to their respective owners.</p>
-  </footer>
+<section class="wrap" id="screen">
+  <h2>A screen built for turns</h2>
+  <p class="big">Party on the left, turn order at the top, a round map, a target plate with your chance to hit, the combat log and a hotbar you fill yourself.</p>
+
+  <div class="row">
+    <figure class="framed">
+      <a class="zoom" href="media/shot-old-town.jpg" data-caption="Old Town by night. You walk freely until a fight starts."><img src="media/shot-old-town.jpg" width="1600" height="1000" loading="lazy" alt="Christof in the rain in Old Town, with the hotbar, party panel and round map"></a>
+    </figure>
+    <div>
+      <h3>Your hotbar</h3>
+      <p>Two to four rows, sections you can resize and a lock. Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.</p>
+    </div>
+  </div>
+
+  <div class="row flip">
+    <figure class="framed">
+      <a class="zoom" href="media/shot-right-click.jpg" data-caption="Right-click a foe: each attack with its chance, or the reason you cannot."><img src="media/shot-right-click.jpg" width="1600" height="1000" loading="lazy" alt="The right-click menu on a foe, listing attacks with hit chances"></a>
+    </figure>
+    <div>
+      <h3>Know your odds</h3>
+      <p>Right-click a foe for each attack with its chance, or the reason you cannot. One click walks up and strikes.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <figure class="framed">
+      <a class="zoom" href="media/shot-inventory.jpg" data-caption="Equipment, the model you can turn, and a searchable bag."><img src="media/shot-inventory.jpg" width="1600" height="1000" loading="lazy" alt="The character screen with equipment, the character model and the inventory"></a>
+    </figure>
+    <div>
+      <h3>Your character</h3>
+      <p>Equipment around the model, which you can turn, beside a bag you can search.</p>
+    </div>
+  </div>
+
+  <div class="row flip">
+    <figure class="framed">
+      <a class="zoom" href="media/shot-armoury.jpg" data-caption="The Armoury: sockets, gems, and a comparison before you commit."><img src="media/shot-armoury.jpg" width="1600" height="1000" loading="lazy" alt="The Armoury with a pair of boots, their sockets and a loose gem"></a>
+    </figure>
+    <div>
+      <h3>The Armoury</h3>
+      <p>Fit, pair and recut gems, and compare a change over five rounds before you commit to it.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <figure class="framed">
+      <a class="zoom" href="media/shot-dialogue.jpg" data-caption="The story and its choices, with the original voices."><img src="media/shot-dialogue.jpg" width="1600" height="900" loading="lazy" alt="A conversation with Ecaterina and three replies to choose from"></a>
+    </figure>
+    <div>
+      <h3>The story stays</h3>
+      <p>Conversations, merchants, quests, traps, locked doors, havens, a map and a journal, with the original voices and animations.</p>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="road">
+  <div class="wrap">
+    <h2>One long road</h2>
+    <p class="big">Redemption's campaign on its original maps, from the Dark Ages to the present day. There are three endings, and you can play through to any of them.</p>
+    <ol class="road">
+      <li><img src="media/city-prague.jpg" width="960" height="540" loading="lazy" alt="Rain on the cobbles of Prague"><h3>Prague</h3><p>A wounded crusader, a convent, and the night that changes everything.</p></li>
+      <li><img src="media/city-mines.jpg" width="960" height="540" loading="lazy" alt="A tunnel in the silver mines, with figures waiting"><h3>The Silver Mines</h3><p>Down into the dark, where something is already waiting.</p></li>
+      <li><img src="media/city-vienna.jpg" width="960" height="540" loading="lazy" alt="Guards in the snow in Vienna"><h3>Vienna</h3><p>Snow on the streets and secrets behind the doors.</p></li>
+      <li><img src="media/city-london.jpg" width="960" height="540" loading="lazy" alt="A wet London garden path by an iron fence"><h3>London</h3><p>Centuries later: rain, the Tower, and firearms.</p></li>
+      <li><img src="media/city-newyork.jpg" width="960" height="540" loading="lazy" alt="Rain on the New York docks"><h3>New York</h3><p>The end of the road, under the docks' floodlights.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="wrap" id="features">
+  <h2>Everything in it</h2>
+  <div class="grid">
+    <article>
+      <h3>The story, turn by turn</h3>
+      <ul>
+        <li>Torches, the waterwheel, the grate puzzle and the other set pieces work as part of the turns.</li>
+        <li>Walk about freely between fights, or explore in turns to creep, set an ambush or slip past.</li>
+        <li>Traps, locked doors, merchants, quests and havens.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Dice and rules</h3>
+      <ul>
+        <li>Attack, defence, damage and soak, with bashing, lethal and aggravated wounds.</li>
+        <li>Delay your turn, aim at seven body parts, or string up to four moves together.</li>
+        <li>Choose whether every ten is rolled again, and normal or doubled health.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Powers and firearms</h3>
+      <ul>
+        <li>Potence, Celerity, Awe, Lure of Flames, Shambling Hordes and more, paid for in blood and Willpower.</li>
+        <li>Learn from scrolls and train at your haven.</li>
+        <li>In London and New York: aimed shots, reloading, bursts, automatic fire and strafing.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Gear, gems and relics</h3>
+      <ul>
+        <li>Five grades from Common to Relic, each with its own bonuses and sockets.</li>
+        <li>Eight named relics, each found once, each changing how one move works.</li>
+        <li>Rare effects, cursed links, and finds that differ from one campaign to the next.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Enemies that think</h3>
+      <ul>
+        <li>They flank, use doorways and cover, plan as a group and shout their orders.</li>
+        <li>They lose their nerve: they run, give up or go wild.</li>
+        <li>Story, Standard or Ruthless changes how cleverly they play, never their numbers.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Looks and sound</h3>
+      <ul>
+        <li>Weather and lighting set for fifteen places, with your own editor on <kbd>F7</kbd>.</li>
+        <li>Ray tracing from Off to Ultra, NVIDIA DLSS, and optional HD textures.</li>
+        <li>Sound that comes from where things are, muffled by walls, echoing underground.</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section class="wrap" id="gallery">
+  <h2>Gallery</h2>
+  <p class="big">Straight from the game with the interface hidden. Click any picture to see it large.</p>
+  <div class="shots">
+    <a class="zoom" href="media/gallery-church.jpg" data-caption="St. Thomas, Prague"><img src="media/gallery-church-small.jpg" width="640" height="360" loading="lazy" alt="Coloured light from a rose window in St. Thomas"><span>St. Thomas</span></a>
+    <a class="zoom" href="media/gallery-inn.jpg" data-caption="The Four Stags Inn, Prague"><img src="media/gallery-inn-small.jpg" width="640" height="360" loading="lazy" alt="Firelight across the floor of the Four Stags Inn"><span>The Four Stags</span></a>
+    <a class="zoom" href="media/gallery-vysehrad.jpg" data-caption="Vyšehrad"><img src="media/gallery-vysehrad-small.jpg" width="640" height="360" loading="lazy" alt="A torchlit courtyard at Vyšehrad"><span>Vyšehrad</span></a>
+    <a class="zoom" href="media/gallery-tower.jpg" data-caption="The Tower of London"><img src="media/gallery-tower-small.jpg" width="640" height="360" loading="lazy" alt="A lamp above a stair in the Tower of London"><span>Tower of London</span></a>
+    <a class="zoom" href="media/gallery-club.jpg" data-caption="Club Tenebrae, London"><img src="media/gallery-club-small.jpg" width="640" height="360" loading="lazy" alt="Pink and blue club lights in Club Tenebrae"><span>Club Tenebrae</span></a>
+    <a class="zoom" href="media/gallery-temple.jpg" data-caption="The Setite temple"><img src="media/gallery-temple-small.jpg" width="640" height="360" loading="lazy" alt="Gold light over the green floor of the Setite temple"><span>Setite temple</span></a>
+    <a class="zoom" href="media/gallery-docks.jpg" data-caption="The New York docks"><img src="media/gallery-docks-small.jpg" width="640" height="360" loading="lazy" alt="Rain and floodlights on the New York docks"><span>The docks</span></a>
+    <a class="zoom" href="media/gallery-uptown.jpg" data-caption="Uptown New York"><img src="media/gallery-uptown-small.jpg" width="640" height="360" loading="lazy" alt="A yellow cab on a wet New York street"><span>Uptown</span></a>
+    <a class="zoom" href="media/gallery-flesh.jpg" data-caption="The Cathedral of Flesh"><img src="media/gallery-flesh-small.jpg" width="640" height="360" loading="lazy" alt="Red light in the Cathedral of Flesh"><span>Cathedral of Flesh</span></a>
+  </div>
+  <p class="more">The pictures use the optional HD textures and DLSS.</p>
+</section>
+
+<section class="band" id="install">
+  <div class="wrap split">
+    <div>
+      <h2>Install</h2>
+      <ol class="steps">
+        <li><strong>Install the original game</strong> from Steam or GOG, in English.</li>
+        <li><strong>Download</strong> the ZIP from the <a href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">latest release</a> and extract it anywhere.</li>
+        <li><strong>Run Redemption Gate.exe.</strong> It looks for your game by itself.</li>
+        <li><strong>Not found?</strong> Press <strong>Browse</strong> and pick <code>Vampire.exe</code>, or drag your game folder onto the window.</li>
+        <li><strong>Press Set up &amp; play.</strong> The first setup takes a few minutes. Nothing else to install.</li>
+      </ol>
+      <p><a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download for Windows</a></p>
+    </div>
+    <div>
+      <h3>What you need</h3>
+      <dl class="need">
+        <dt>The game</dt><dd>Your own English copy of <em>Vampire: The Masquerade – Redemption</em></dd>
+        <dt>System</dt><dd>Windows 10 or 11, 64-bit, with .NET Framework 4.8</dd>
+        <dt>Graphics</dt><dd>A current driver with Vulkan. An RTX card only for DLSS</dd>
+        <dt>Disk</dt><dd>3 GB free, or 5 GB with HD textures</dd>
+      </dl>
+      <h3>HD textures (optional)</h3>
+      <p>Get the <em>Neural Redemption</em> v1.0 ZIP yourself and leave it in Downloads or in the game folder. Setup finds it.</p>
+      <h3>If Windows warns you</h3>
+      <p>The EXE is an unsigned fan build, so SmartScreen may stop it. Download it only from the Releases page, then choose <strong>More info → Run anyway</strong>. A <code>.sha256</code> file is published beside each download.</p>
+    </div>
+  </div>
+</section>
+
+<section class="wrap narrow" id="faq">
+  <h2>Questions</h2>
+  <details><summary>Is this official?</summary><p>No. It is a fan project.</p></details>
+  <details><summary>Is the game included?</summary><p>No. You need your own copy. No game files are included, and your original game is only read, never changed.</p></details>
+  <details><summary>Why does my game look softer than these pictures?</summary><p>The pictures use the optional HD textures. Put the Neural Redemption ZIP where setup can find it.</p></details>
+  <details><summary>Does it run on Mac or Linux?</summary><p>The installer is for Windows. The turn-based game has only been played on Windows.</p></details>
+  <details><summary>How do I update or uninstall?</summary><p>To update, close the game and run the EXE from the newer release; your saves stay. To uninstall, back up your saves, delete the two shortcuts, then delete <code>%LOCALAPPDATA%\Redemption Gate</code>.</p></details>
+  <details><summary>Something went wrong.</summary><p>Press <strong>Repair</strong> in the launcher to rebuild the game files, and <strong>Setup log</strong> to see which step failed. The log can contain folder names from your PC, so read it before you share it.</p></details>
+  <details><summary>Can I change the keys?</summary><p>Yes. Press <kbd>F11</kbd> in the game.</p></details>
+</section>
+
+<section class="last">
+  <div class="wrap">
+    <h2>The night is waiting</h2>
+    <p><a class="button" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest">Download for Windows</a></p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p class="foot-links">
+      <a href="https://github.com/SepTheDevy/Redemption-gate">Source on GitHub</a>
+      <a href="https://github.com/SepTheDevy/Redemption-gate/releases">All releases</a>
+      <a href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/docs/CONTROLS.md">Controls</a>
+      <a href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/THIRD_PARTY.txt">Third-party notices</a>
+    </p>
+    <p>Redemption Gate is an unofficial fork of <a href="https://github.com/Vampire-The-Masquerade/VTM-Redemption">VTM Redemption</a>, the open-source Rust engine that brought the 2000 game to modern PCs. This mod would not exist without its authors' work.</p>
+    <p>Licensed under MIT or Apache 2.0. NVIDIA RTX™. Uses the NVIDIA DLSS SDK.</p>
+    <p><em>Vampire: The Masquerade</em> and related names are trademarks of Paradox Interactive AB. <em>Redemption</em> was made by Nihilistic Software and published by Activision. This project is not affiliated with or endorsed by any of them, and ships none of the game's files.</p>
+  </div>
+</footer>
+
+<dialog class="viewer" id="viewer" aria-label="Picture viewer">
+  <button type="button" class="close" aria-label="Close">×</button>
+  <button type="button" class="prev" aria-label="Previous picture">‹</button>
+  <figure><img alt=""><figcaption></figcaption></figure>
+  <button type="button" class="next" aria-label="Next picture">›</button>
+</dialog>
+
 </body>
 </html>

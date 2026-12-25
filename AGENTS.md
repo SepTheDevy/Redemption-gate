@@ -16,6 +16,4 @@
 
 Preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open http://127.0.0.1:8000/.
 
-After the repository is public, select **Settings → Pages → Source → GitHub Actions**. Run **Deploy GitHub Pages** on `main`. Later changes to `site/` deploy automatically. The job skips private repositories.
-
-Verify https://vampire-the-masquerade.github.io/VTM-Redemption/ before adding it to **About → Website** and the README. Upload `site/media/vtm-redemption.png` under **Settings → Social preview**. Update the README status when the first release ships.
+The **Deploy GitHub Pages** workflow publishes `site/` to https://septhedevy.github.io/Redemption-gate/ when changes to it are pushed to `redemption-gate`. Upload `site/media/social.jpg` under **Settings → Social preview**.
