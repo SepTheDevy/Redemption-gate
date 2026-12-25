@@ -16,4 +16,4 @@
 
 Preview with `python3 -m http.server 8000 --bind 127.0.0.1 --directory site` and open http://127.0.0.1:8000/.
 
-The **Deploy GitHub Pages** workflow publishes `site/` to https://septhedevy.github.io/Redemption-gate/ when changes to it are pushed to `redemption-gate`. Upload `site/media/social.jpg` under **Settings → Social preview**.
+The **Deploy GitHub Pages** workflow publishes `site/` from `redemption-gate` to https://septhedevy.github.io/Redemption-gate/. A push has not started it by itself on this fork, so run it from the **Actions** tab after changing `site/`. Upload `site/media/social.jpg` under **Settings → Social preview**.
