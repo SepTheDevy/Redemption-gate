@@ -36,16 +36,20 @@ impl Story {
     }
     pub fn sealed(&self, i: u8, to: u8) -> Option<&'static str> {
         match (i, to) {
-            (106, 107) if !self.iris_open() => Some("Iris / Kill the Vozhd in the north chamber."),
+            (106, 107) if !self.iris_open() => {
+                Some("The iris is shut. Kill the Vozhd in the north chamber.")
+            }
             (107, 106) if self.cathedral.duel => Some("Vukodlak blocks the way."),
             (108, 106) if !self.cathedral.help => Some("Seek Libussa."),
             (106, 94 | 107) if self.cathedral.help => Some("Face Vukodlak."),
-            (94, 106) if self.factory.answer == 0 => Some("Cathedral / No entrance in sight."),
-            (94, 98) if !self.factory.permit => Some("Factory / Invitation required."),
-            (113, 110) if !self.factory.fred => Some("Penthouse / Ask the desk."),
-            (94, 114) if !self.factory.palette => Some("Storage / Find the artist’s trail."),
+            (94, 106) if self.factory.answer == 0 => {
+                Some("No entrance to the Cathedral is in sight.")
+            }
+            (94, 98) if !self.factory.permit => Some("The factory guards want an invitation."),
+            (113, 110) if !self.factory.fred => Some("Ask at the desk for the penthouse."),
+            (94, 114) if !self.factory.palette => Some("Find the trail of the artist first."),
             (103, 105) | (105, 103) if !self.warehouse.exposed => {
-                Some("Service lift / Locked from the office.")
+                Some("The service lift is locked from the office.")
             }
             (93, 103) if !self.sewer.codes => Some("Warehouse locked. Access codes required."),
             (93, 99) if !self.sewer.device => Some("Ask Dev Null about the sewers."),
@@ -186,7 +190,7 @@ impl Gate {
                     CombatWorld::remove(h, s.id);
                 }
                 self.note = self.campaign.objective().into();
-                self.log("Quest item   /   Reliquary of St. George".into());
+                self.log("You have the reliquary of St. George.".into());
                 self.save(false);
             }
             _ => (),

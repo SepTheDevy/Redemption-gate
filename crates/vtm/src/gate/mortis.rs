@@ -5,7 +5,7 @@ use super::*;
 use prague::Room::Place;
 use serde::{Deserialize, Serialize};
 use vitae::{Power, Vitae};
-const RADIUS: f32 = 6. * METRE;
+pub(super) const RADIUS: f32 = 6. * METRE;
 const REACH: f32 = 1.5 * METRE;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(super) struct Corpse {

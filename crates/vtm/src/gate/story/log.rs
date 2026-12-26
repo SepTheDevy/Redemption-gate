@@ -442,7 +442,10 @@ mod tests {
         g.log("The gate is shut.".into());
         g.log("The gate is broken.".into());
         assert_eq!(g.log_book().len(), 3);
+        g.hud.new_screen = true;
+        g.note = "Saved as Mine.".into();
         resume::tests::lines_back(&mut g, saved);
+        assert_eq!(g.note, "", "a word about the save is not news");
         assert_eq!((g.log_book().len(), g.feed.len()), (1, 1));
         g.log("The gate is shut.".into());
         assert_eq!(g.log_book().len(), 2);

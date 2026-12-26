@@ -518,8 +518,12 @@ pub(super) fn slot_label(i: usize) -> String {
         9 => "Vyšehrad".into(),
         10 => "London".into(),
         11 => "Finale".into(),
-        _ => format!("Slot {}", i - 1),
+        _ => format!("Slot {}", own_number(i)),
     }
+}
+/// The first four saves of the player lie before the others, see `slots`.
+pub(super) fn own_number(slot: usize) -> usize {
+    if slot < PREVIOUS { slot - 1 } else { slot - 7 }
 }
 pub(super) fn slot_detail(c: &Campaign, q: Option<&Quick>) -> String {
     let when = match q {
@@ -553,6 +557,11 @@ impl Gate {
     // The preview is a separate profile. Loading a copy never points
     // autosaves, quicksaves or manual writes at the running preview.
     pub(super) fn open_slots(&mut self) {
+        self.find_preview();
+        self.list_slots();
+    }
+    /// The new window reads its list beside the game and needs only this.
+    pub(super) fn find_preview(&mut self) {
         self.hud.slot_message.clear();
         self.hud.browsing_playtest = false;
         self.hud.playtest = self
@@ -562,7 +571,6 @@ impl Gate {
             .and_then(|dir| dir.parent())
             .map(|root| root.join("Playtest/PragueSaves"))
             .filter(|dir| SLOTS.iter().any(|name| dir.join(name).is_file()));
-        self.list_slots();
     }
 
     pub(super) fn slot_directory(&self) -> Option<&std::path::Path> {
@@ -672,7 +680,9 @@ impl Gate {
     }
     pub(super) fn report_slot(&mut self, n: usize, error: Option<String>) {
         let label = slot_label(n);
+        let named = self.desk.slots.get(n).map(|s| s.title());
         let line = match &error {
+            None if self.panel != Panel::Saves => format!("Saved as {}.", named.unwrap_or(label)),
             None => format!("{label} saved. Your quicksave is unchanged."),
             Some(e) => format!("Could not save {label}. {e}"),
         };
@@ -685,8 +695,13 @@ impl Gate {
         }
         self.hud.slot_message = line;
     }
+    /// A talk or a film runs, which no save can hold.
+    pub(super) fn mid_scene(&self) -> bool {
+        self.story.talk.is_some() || self.story.film.is_some()
+    }
     pub(super) fn can_save_turn(&self) -> bool {
         !self.startup
+            && !self.mid_scene()
             && (self.ready() || self.rules.loading.is_some())
             && matches!(self.phase, Phase::Explore | Phase::Player | Phase::React)
     }
@@ -695,6 +710,9 @@ impl Gate {
         saver::now(path, self.capture_turn()?.prepared(path))
     }
     pub(super) fn capture_turn(&self) -> Result<Quick, String> {
+        if self.mid_scene() {
+            return Err("You can save when this scene is over.".into());
+        }
         if !self.can_save_turn() {
             return Err("Finish moving or wait for the next decision to save.".into());
         }
@@ -1046,7 +1064,8 @@ impl Gate {
         };
         self.book = Default::default();
         self.history = history;
-        self.note = note;
+        // The new screen shows a line for a moment, and that moment is over.
+        self.note = if self.new_screen() { "".into() } else { note };
         self.log("Saved turn restored.".into());
     }
 }

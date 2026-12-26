@@ -1231,6 +1231,11 @@ pub trait RenderDevice {
     ) -> bool {
         false
     }
+    /// Draws the line around `frame`'s objects into the finished picture, after DLSS and the world's resolve and
+    /// below the interface. The world's depth is only read. `false`: this device cannot.
+    fn draw_outlines(&mut self, _frame: &crate::outline::OutlineFrame) -> bool {
+        false
+    }
     /// Makes a texture of [`crate::ui2d::UiTextures::target`] the output, cleared to a straight `0xAARRGGBB` colour,
     /// until [`RenderDevice::end_ui_target`]. `false`: nothing happened (unknown texture, or one is open already).
     fn begin_ui_target(
@@ -1280,6 +1285,14 @@ pub trait RenderDevice {
     /// The GPU times of the frames whose timestamps came back since the last call, never waiting for the GPU; `None`
     /// while timing is off or not possible (no timestamp queries: the overlay shows `n/a`).
     fn gpu_times(&mut self) -> Option<GpuTimes> {
+        None
+    }
+    /// Orders a copy of the back buffer that is read in a later frame. False when none was ordered.
+    fn ask_scene(&mut self) -> bool {
+        false
+    }
+    /// The ordered copy once it has arrived. Never waits.
+    fn take_scene(&mut self) -> Option<RgbImage> {
         None
     }
     /// The back buffer as it is now (what a shot records; never through the gamma ramp).

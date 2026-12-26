@@ -1,0 +1,46 @@
+// Several moves in one turn, chosen on the foes themselves. The first comes at
+// once, the others when everyone has acted.
+new-screen
+mine
+skip scene
+stand 3 foe 1
+click foe 1
+until fight on 8000
+until note contains "End your turn" 12000
+click End
+wait 1000
+until turn of player 30000
+until action End ready 3000
+
+// A foe chosen by key is the one that Enter would strike, although the pointer
+// rests elsewhere.
+key RBRACKET
+wait 200
+shot by-key
+
+// The button left above the bar. Nothing happens before the choice is started.
+click spot Button(Other(1301))
+wait 200
+click foe 1
+wait 100
+click foe 1
+wait 200
+expect action End ready
+expect turn of Christof
+shot two-moves
+regions
+
+// ESC takes the last move back, a further click puts it there again.
+key ESC
+wait 200
+shot one-move
+click foe 1
+wait 200
+key RETURN
+until not action End ready 3000
+wait 200
+shot first-blow
+// The second blow comes by itself at the end of the round.
+until turn of player 30000
+until action End ready 8000
+shot next-round

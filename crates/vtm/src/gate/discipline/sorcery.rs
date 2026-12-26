@@ -30,6 +30,10 @@ impl Sorcery {
         self.bent = self.bent.saturating_sub(1);
         self.wither = self.wither.saturating_sub(1);
     }
+    /// Warped wood stops neither a blade nor a fist.
+    pub fn bars(&self, d: Defense) -> bool {
+        self.bent > 0 && !matches!(d, Defense::Dodge(_))
+    }
     pub fn apply(&self, f: &mut Fighter) {
         f.mods.add(Cause::Bent, self.bent.min(1));
         f.mods.add(Cause::Withered, (self.wither > 0).into());
@@ -231,6 +235,16 @@ impl Gate {
             a.discipline().1
         }
     }
+    /// What a body rolls against its withering, at difficulty 8.
+    pub(in crate::gate) fn withstand(&self, i: usize, a: Art) -> [(&'static str, u8); 2] {
+        let f = self.profile(i);
+        let skill = if a == Atrophy {
+            ("Athletics", f.athletics)
+        } else {
+            ("Courage", self.units[i].courage())
+        };
+        [("Stamina", f.stamina), skill]
+    }
     pub(in crate::gate) fn flame_scale(n: u8) -> (u8, u8) {
         [(1, 3), (1, 4), (2, 5), (2, 7), (3, 9)][usize::from(n.clamp(1, 5) - 1)]
     }
@@ -320,12 +334,8 @@ impl Gate {
                 "Wood twists   /   −1 attack die, no parry or block for 2 turns"
             }
             Atrophy | Dust => {
-                let (skill, value) = if a == Atrophy {
-                    ("Athletics", f.athletics)
-                } else {
-                    ("Courage", self.units[i].courage())
-                };
-                let d = self.action_roll(i, f.stamina + value, 8);
+                let [(_, stamina), (skill, value)] = self.withstand(i, a);
+                let d = self.action_roll(i, stamina + value, 8);
                 let won = if a == Atrophy {
                     d.successes < 3
                 } else {

@@ -35,6 +35,15 @@ impl View {
     }
 }
 
+/// The left button and the key that does the same, for one line of a tip.
+pub(super) fn click_or(key: &str) -> String {
+    if key.is_empty() {
+        "Click".into()
+    } else {
+        format!("Click, {key}")
+    }
+}
+
 pub fn view(g: &Gate) -> View {
     let c = &g.campaign;
     let done = c.mine_results();
@@ -55,11 +64,14 @@ pub fn view(g: &Gate) -> View {
             "Current goal"
         }
         .into(),
-        kind: g.keys.name(Bind::Journal),
         rows: vec![
             Row::Text(format!("{}, {}", c.title(), c.progress_label())),
             Row::Key(
-                "Click".into(),
+                click_or(&if results {
+                    String::new()
+                } else {
+                    g.keys.name(Bind::Journal)
+                }),
                 if results {
                     "Review the expedition"
                 } else {
@@ -85,11 +97,11 @@ pub fn view(g: &Gate) -> View {
         let says: &[&str] = match target {
             Some((_, _, "Crypt chest")) => &[
                 "The chest holds a blessed sword.",
-                "Take it, then equip it in Inventory.",
+                "Take it, then equip it from the bag.",
             ],
             Some(_) => &[
                 "Walk toward the gold ring on the map.",
-                "Enemies can interrupt you. Right-click to stop.",
+                "Foes can interrupt you. Right-click to stop.",
             ],
             None => &[],
         };

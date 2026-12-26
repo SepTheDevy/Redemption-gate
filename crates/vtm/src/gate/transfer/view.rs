@@ -10,15 +10,24 @@ pub(in crate::gate) enum Sort {
     Value,
     Weight,
     Newest,
+    /// As the player laid them out by hand.
+    Own,
 }
 impl Sort {
-    pub const ALL: [Self; 4] = [Self::Kind, Self::Value, Self::Weight, Self::Newest];
+    pub const ALL: [Self; 5] = [
+        Self::Kind,
+        Self::Value,
+        Self::Weight,
+        Self::Newest,
+        Self::Own,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Self::Kind => "Kind",
             Self::Value => "Value",
             Self::Weight => "Weight",
             Self::Newest => "Newest",
+            Self::Own => "By hand",
         }
     }
 }
@@ -99,6 +108,14 @@ impl Cell {
     /// Tenths of a kilogram for the whole field.
     pub fn weight(&self) -> u32 {
         u32::from(self.item.weight()) * u32::from(self.n)
+    }
+    /// What the whole field is good for in silver, coins as well.
+    pub fn value(&self) -> u32 {
+        match (self.item, self.price) {
+            (Item::Silver | Item::Gold, _) => self.worth() / 100 * u32::from(self.n),
+            (_, Some(p)) => u32::from(p.paid(self.n)),
+            (_, None) => 0,
+        }
     }
     fn worth(&self) -> u32 {
         match (self.item, self.price) {
@@ -192,7 +209,13 @@ fn words(i: Item) -> &'static str {
 }
 
 impl Campaign {
-    pub(super) fn cell(&self, pick: Pick, item: Item, piece: Option<Piece>, worn: bool) -> Cell {
+    pub(in crate::gate) fn cell(
+        &self,
+        pick: Pick,
+        item: Item,
+        piece: Option<Piece>,
+        worn: bool,
+    ) -> Cell {
         let key = pick.into();
         let modern = self.modern_prices();
         Cell {
@@ -241,6 +264,9 @@ impl Campaign {
         let mut v = self.cells(h);
         v.retain(|c| filter.shows(c.item) && c.found(query));
         sort(&mut v, self.tags.sort);
+        if self.tags.sort == Sort::Own {
+            v.sort_by_cached_key(|c| self.tags.place(c.key()));
+        }
         v
     }
 }
@@ -254,7 +280,8 @@ pub(in crate::gate) fn sort(v: &mut [Cell], by: Sort) {
         (group, slot, c.item as usize, Reverse(quality), c.number)
     });
     match by {
-        Sort::Kind => (),
+        // What nobody has laid out yet follows by kind.
+        Sort::Kind | Sort::Own => (),
         Sort::Value => v.sort_by_key(|c| Reverse(c.worth())),
         Sort::Weight => v.sort_by_key(|c| Reverse(c.weight())),
         Sort::Newest => v.sort_by_key(|c| Reverse(c.number)),

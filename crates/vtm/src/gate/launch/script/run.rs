@@ -41,6 +41,8 @@ pub(super) enum Op {
     Follow(Vec<Op>),
     Random(u32),
     Sane,
+    /// Presses ESC until nothing is open any more, at most this often.
+    Home(u32),
 }
 /// How long a response may take before it counts as none, in game time.
 const PATIENCE: u32 = 2000;
@@ -216,6 +218,11 @@ impl Run {
             } => drag_ops(from.clone(), to.clone(), if *slow { 12 } else { 4 }, mods),
             Command::Key(c) => chord_ops(c, 0),
             Command::Hold(c, ms) => chord_ops(c, *ms),
+            Command::Stay(c, down) => {
+                let mut ops = if *down { down_ops(c) } else { up_ops(c) };
+                ops.push(Op::Frame);
+                ops
+            }
             Command::Type(s) => s.chars().flat_map(typed).collect(),
             Command::Wheel(n, at) => at
                 .iter()
@@ -228,6 +235,11 @@ impl Run {
             Command::Shot(n) => vec![Op::Shot(n.clone()), Op::Frame],
             Command::Response(p) => response(p),
             Command::SkipScene => vec![Op::Skip(200)],
+            Command::Crowd(n) => {
+                let now = d.g.ui.now;
+                d.g.open_crowd(*n, now);
+                vec![Op::Frame]
+            }
             Command::Random(n, seed) => {
                 self.careless = Some(Careless {
                     dice: Dice::new(*seed),
@@ -262,12 +274,16 @@ impl Run {
             }
             Command::Regions => {
                 regions(&zones(d.g)).iter().for_each(|l| r.say(l));
+                for s in d.g.ui.spots.iter().filter(|_| d.g.new_screen()) {
+                    r.say(&format!("spot {:?} {:?}", s.id, d.g.hud.units(s.rect)));
+                }
                 vec![]
             }
             // The script itself answers these before a run begins.
             Command::Start(_)
             | Command::Company(_)
             | Command::Seed(_)
+            | Command::Learned(_)
             | Command::NewScreen
             | Command::Settings(_)
             | Command::Step(_)
@@ -386,6 +402,7 @@ impl Run {
             }
             Op::Random(left) => self.careless_step(left, d, r),
             Op::Sane => self.sane(d.g)?,
+            Op::Home(left) => self.home(left, d.g)?,
         }
         Ok(false)
     }
@@ -408,8 +425,7 @@ impl Run {
     }
     fn button(&mut self, d: &mut Desk, button: MouseButton, down: bool) {
         if down {
-            let hit = d.g.hud.hit(self.seen.pointer);
-            if self.careless.is_some() && hit.is_some_and(random::harmful) {
+            if self.careless.is_some() && random::harms(d.g, self.seen.pointer) {
                 return;
             }
             self.buttons.push(button);
@@ -491,17 +507,40 @@ impl Run {
                 c.count
             ));
             self.careless = None;
+            if d.g.new_screen() {
+                self.front(vec![Op::Home(12)]);
+            }
             return;
         }
         let mut ops = random::next(d.g, &mut c.dice);
         ops.extend([Op::Sane, Op::Random(left - 1)]);
         self.front(ops);
     }
+    /// ESC has to lead back to the world from everywhere.
+    fn home(&mut self, left: u32, g: &Gate) -> Result<(), String> {
+        let Some(open) = random::left_open(g) else {
+            return Ok(());
+        };
+        if left == 0 {
+            return Err(format!("ESC does not close {open}"));
+        }
+        let esc = Chord {
+            mods: vec![],
+            key: Dik::ESCAPE,
+        };
+        let mut ops = chord_ops(&esc, 200);
+        ops.push(Op::Home(left - 1));
+        self.front(ops);
+        Ok(())
+    }
     /// The rules that hold after any input whatsoever.
     fn sane(&mut self, g: &Gate) -> Result<(), String> {
         let Some(c) = &mut self.careless else {
             return Ok(());
         };
+        if g.new_screen() {
+            random::tidy(g)?;
+        }
         let stuck = [
             ("a carried item", g.hud.drag.is_some()),
             ("a carried square", g.hud.moving.is_some()),
@@ -556,6 +595,7 @@ fn touches(c: &Command) -> bool {
             | Command::Key(_)
             | Command::Wheel(..)
             | Command::Hold(..)
+            | Command::Stay(..)
             | Command::Button(..)
             | Command::Response(_)
             | Command::Random(..)
@@ -589,8 +629,7 @@ fn response(p: &Probe) -> Vec<Op> {
 /// fresh profile has no save that already stands in front of a foe.
 fn stand(d: &mut Desk, metres: f32, to: &Target) -> Result<(), String> {
     let h = d.h.ok_or("no level is loaded")?;
-    let i = to.unit(d.g)?;
-    let there = d.g.units[i].at;
+    let (there, name) = to.place(d.g)?;
     let tree = d.g.map.tree(there);
     let far = metres * METRE;
     let spot = (0..32)
@@ -610,7 +649,7 @@ fn stand(d: &mut Desk, metres: f32, to: &Target) -> Result<(), String> {
         })
         .min_by(|a, b| a.0.total_cmp(&b.0))
         .filter(|s| s.0 < far * 1.5 + METRE)
-        .ok_or_else(|| format!("no free ground {metres} m from {}", d.g.units[i].name()))?;
+        .ok_or_else(|| format!("no free ground {metres} m from {name}"))?;
     for u in 0..d.g.team() {
         // The others stand behind the leader, a step apart.
         let back = u as f32 * METRE;

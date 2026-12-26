@@ -12,8 +12,12 @@ pub(in crate::gate) struct Head<'t> {
     pub title: &'t str,
     /// Quiet words beside the title.
     pub sub: &'t str,
+    /// Another count there instead, with its word.
+    pub tally: Option<(u32, &'t str)>,
     /// Coins at the right end of the title bar.
     pub purse: Option<u32>,
+    /// Their name: the money of the time. Empty for silver.
+    pub money: &'t str,
     pub tabs: &'t [Tab<'t>],
     /// Room at the right end of the tabs, for the faces.
     pub side: f32,
@@ -99,11 +103,15 @@ impl Paint<'_, '_> {
         };
         let result = self.within(scope, |p| {
             p.put(r, Id::Block(Surface::Win(win)), Traits::NONE);
-            let inside = p.frame(r, win, head, covered);
+            let (main, wing) = p.ui.windows.frames(win);
+            let inside = p.frame(main, win, head, covered);
             let result = body(p, inside);
             p.grip(r, win);
             if covered {
-                p.behind(r, strong_frame(win, head));
+                p.behind(main, strong_frame(win, head));
+                if let Some(wing) = wing {
+                    p.behind(wing, false);
+                }
             }
             result
         });
@@ -113,6 +121,80 @@ impl Paint<'_, '_> {
         }
         self.spots.on(Surface::Screen);
         Some(result)
+    }
+    /// The quiet second frame of a window that has one (`Windows::want`), to
+    /// be drawn from the window's body: title, a cross with the given id and an
+    /// empty foot. Returns the boxes of its body and its foot.
+    pub fn wing(&mut self, win: Win, name: &str, cross: Id) -> Option<(Rect, Rect)> {
+        let r = self.ui.windows.frames(win).1?;
+        let front = !self.ui.windows.covered(win);
+        self.shade(r, 16., 40., 0.7);
+        self.around(r, 0., 1., NIGHT);
+        self.around(r, 1., 1., RIM);
+        self.around(r, 2., 1., NIGHT);
+        self.stone(r, 0x4d09080e);
+        let [x, y, w, h] = r;
+        let stops: &[(f32, u32)] = if front {
+            &[(0., 0x8068162e), (0.55, 0x48280e18), (1., 0x0014111a)]
+        } else {
+            &[(0., 0xb022202a), (1., 0x6610080f)]
+        };
+        self.run([x + 3., y + 3., w - 6., 44.], stops);
+        let close = [x + w - 3. - 8. - 34., y + 8., 34., 34.];
+        self.cross(close, cross);
+        let ink = title(23.5, if front { IVORY } else { LABEL });
+        self.say([x + 20., y + 3., close[0] - 14. - x - 20., 44.], name, ink);
+        self.double([x + 8., y + 47., w - 16., 5.], false);
+        let foot = [x + 3., y + h - 41., w - 6., 38.];
+        self.fall(foot, &[(0., 0x5914111a), (1., 0x9908070c)]);
+        self.fill([foot[0], foot[1], foot[2], 1.], 0xff4f4d5b);
+        self.engraving(r, 26.);
+        let body = [x + 17., y + 64., w - 34., (foot[1] - 12. - y - 64.).max(0.)];
+        Some((body, foot))
+    }
+    /// The frame of a menu: no bar and no cross, darker marble and the seal on
+    /// its upper edge. The world behind it goes dark and takes no click. Draws
+    /// nothing if the window is closed.
+    pub fn menu_window(&mut self, win: Win, body: impl FnOnce(&mut Paint<'_, '_>, Rect)) {
+        let Some(window) = self.ui.windows.drawn().iter().find(|w| w.win == win) else {
+            return;
+        };
+        let (by, rise) = window.look(self.now, self.ui.motion);
+        let dies = window.dies.is_some();
+        let r = self.ui.windows.place(win);
+        let before = self.spots.list.len();
+        let fade = Scope {
+            fade: (by < 1.).then_some(by),
+            ..Scope::default()
+        };
+        self.within(fade, |p| {
+            let [w, h] = p.c.room();
+            p.put([0., 0., w, h], Id::Block(Surface::Screen), Traits::NONE);
+            p.fill([0., 0., w, h], 0xb805_0409);
+        });
+        self.spots.on(Surface::Win(win));
+        let scope = Scope {
+            fade: (by < 1.).then_some(by),
+            shift: [0., rise],
+            ..Scope::default()
+        };
+        self.within(scope, |p| {
+            p.put(r, Id::Block(Surface::Win(win)), Traits::NONE);
+            p.shade(r, 24., 60., 0.72);
+            p.shade(r, 6., 16., 0.6);
+            p.moulding(r);
+            p.stone(r, 0x8009070d);
+            p.engraving(r, 42.);
+            body(p, r);
+            // A window that fills the screen has no room above it for the seal.
+            if r[1] >= 40. {
+                p.c.medallion(r[0] + r[2] / 2., r[1], false, false);
+            }
+        });
+        if dies {
+            self.spots.list.truncate(before);
+        }
+        self.spots.on(Surface::Screen);
     }
     /// The frame alone. Returns the box for the body.
     fn frame(&mut self, r: Rect, win: Win, head: &Head, covered: bool) -> Rect {
@@ -165,6 +247,15 @@ impl Paint<'_, '_> {
         let (left, up) = (x + e + a, top + b);
         [left, up, w - 2. * (e + a), (foot - b - up).max(0.)]
     }
+    /// A long title is written smaller before anything of it is cut.
+    fn title_size(&self, text: &str, strong_: bool, room: f32) -> f32 {
+        let size = if strong_ { 31. } else { 23.5 };
+        let long = self.wide(text, title(size, IVORY));
+        if long <= room {
+            return size;
+        }
+        (size * room / long * 0.99).max(17.)
+    }
     fn title_bar(&mut self, r: Rect, win: Win, head: &Head, front: bool, strong_: bool) {
         self.put(r, Id::Title(win), Traits::LIFT);
         let [x, y, w, h] = r;
@@ -183,22 +274,32 @@ impl Paint<'_, '_> {
         let cross = [x + w - close - 34., y + (h - 34.) / 2., 34., 34.];
         self.cross(cross, Id::Close(win));
         let mut right = cross[0] - 14.;
+        if let Some((count, word)) = head.tally {
+            let text = format!("{count} {word}");
+            let ink = strong(18., IVORY);
+            let long = self.wide(&text, ink);
+            self.say([right - long - 0.5, y, long + 1., h], &text, ink);
+            right -= long + 14.;
+        }
         if let Some(coins) = head.purse {
             let text = Digits::new(coins);
             let ink = strong(18., IVORY);
-            let coins = self.wide(&text, ink);
-            let long = coins + self.wide(" silver", ink);
+            let money = if head.money.is_empty() {
+                "silver"
+            } else {
+                head.money
+            };
+            let coins = self.wide(&text, ink) + self.wide(" ", ink);
+            let long = coins + self.wide(money, ink);
             let from = right - long - 0.5;
             self.say([from, y, coins + 1., h], &text, ink);
-            self.say([from + coins, y, long - coins + 1., h], " silver", ink);
+            self.say([from + coins, y, long - coins + 1., h], money, ink);
             let coin = [right - long - 23., y + h / 2. - 7.5, 15., 15.];
             self.c.stud(Stud::Coin, coin);
             right = coin[0] - 14.;
         }
-        let ink = title(
-            if strong_ { 31. } else { 23.5 },
-            if front { IVORY } else { LABEL },
-        );
+        let size = self.title_size(head.title, strong_, right - x - pad);
+        let ink = title(size, if front { IVORY } else { LABEL });
         let end = self.say([x + pad, y, right - x - pad, h], head.title, ink);
         if !head.sub.is_empty() && end + 40. < right {
             let ink = strong(16., LABEL);
@@ -230,6 +331,11 @@ impl Paint<'_, '_> {
         let mut at = x + 19.;
         for (key, does) in foot.keys {
             let long = self.wide(does, ink);
+            // A word alone, how many or why not, may be cut.
+            if key.is_empty() {
+                at = self.say([at, y, (right - at).clamp(0., long + 0.5), h], does, ink) + 22.;
+                continue;
+            }
             let need = self.cap_wide(key) + 8. + long;
             // A key without its word would be a riddle.
             if at + need > right {

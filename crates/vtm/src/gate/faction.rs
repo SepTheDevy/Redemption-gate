@@ -62,11 +62,11 @@ impl Faction {
     pub(super) fn hint(self, torch: bool) -> &'static str {
         use Faction::*;
         match self {
-            Beasts if !torch => "Beasts pick off strays. Stay close together.",
+            Beasts if !torch => "They pick off strays. Stay close together.",
             Nosferatu if !torch => "They strike, then slip behind you. Hold one and it can't.",
             Lasombra if !torch => "Shadows spoil your aim from afar. Fight them hand to hand.",
             Setites if !torch => "Their gaze freezes one hero. Keep the others ready.",
-            Beasts => "Beasts pick off strays and keep away from a lit torch.",
+            Beasts => "They pick off strays and keep away from a lit torch.",
             Tzimisce => "Kill the master and its creatures strike at whatever is closest.",
             Nosferatu => "They strike, then slip behind you. Torchlight stops both.",
             Cappadocians => "Bring down their last master and the risen dead crumble.",

@@ -1,5 +1,6 @@
 //! Scene binding, original floor geometry, level travel and field interactions.
 use super::*;
+use crate::gate::ui::sounds::{Sound as Heard, Stuff};
 
 /// Decorative models only. Fading a model never changes its collider.
 #[derive(Clone, Copy)]
@@ -715,6 +716,8 @@ impl Gate {
         }
     }
     pub(crate) fn style(&self, r: &mut Running, p: usize) {
+        self.lay_marks(r);
+        self.outline(r);
         let leaves = self.map.doors.iter().map(|d| (d.lo, d.hi));
         if !r.scene.shutters.iter().copied().eq(leaves.clone()) {
             r.scene.shutters.clear();
@@ -1004,7 +1007,10 @@ impl Gate {
         if who == HERO && !self.movable() || self.stamina() <= 0.5 {
             return None;
         }
-        let tree = self.map.tree(at);
+        let tree = match goal {
+            Goal::Climb => self.map.climbing_tree(at),
+            _ => self.map.tree(at),
+        };
         let route = self
             .approach(h, &tree, who, goal)
             .or_else(|| self.map.route(&tree, at, to))?;
@@ -1038,6 +1044,7 @@ impl Gate {
             goal: way.goal,
             stride,
             tow: None,
+            then: None,
         };
         loop {
             let (at, _) = w.walk_sample();
@@ -1154,6 +1161,7 @@ impl Gate {
             goal,
             stride: Stride::new(at, 0., self.pace(HERO, goal)),
             tow: None,
+            then: None,
         };
         w.stride.credit = f64::INFINITY;
         let end = loop {
@@ -1214,6 +1222,7 @@ impl Gate {
             begun: self.units[who].condition.moved,
             stride: Stride::new(at, self.units[who].condition.moved, speed),
             tow,
+            then: None,
         });
         true
     }
@@ -1345,7 +1354,10 @@ impl Gate {
         } else if let Goal::Strike(i, kind) = w.goal {
             if self.phase == Phase::Player && self.target == Some(i) && self.can_hit(h, 0, i, kind)
             {
-                self.attack(h, kind);
+                match w.then {
+                    Some(plan) => self.declare(h, plan),
+                    None => self.attack(h, kind),
+                }
             } else {
                 self.note = "Out of reach   /   Try a ranged attack".into();
             }
@@ -1440,7 +1452,12 @@ impl Gate {
         if let Some(dest) = self.site_way(h, i) {
             let label = self.sites[i].name;
             self.note = if self.walk_to(h, HERO, dest, Goal::Site(i)) {
-                format!("Approaching {label}")
+                // The mark on the ground says it on the new screen.
+                if self.new_screen() {
+                    String::new()
+                } else {
+                    format!("Approaching {label}")
+                }
             } else {
                 self.no_route().into()
             };
@@ -1525,7 +1542,9 @@ impl Gate {
                 self.hud.loot_page = 0;
                 self.shelf.open(i);
                 self.panel = Panel::Loot(i);
-                if !s.container {
+                if !s.container && self.new_screen() {
+                    self.pick_up(h, i);
+                } else if !s.container {
                     self.take_loot(h, None);
                 }
                 return;
@@ -1579,6 +1598,7 @@ impl Gate {
             format!("Found  {}", notes.join(", "))
         };
         self.message(found);
+        self.hear(choice.map_or(Heard::Many, |i| Heard::Pick(Stuff::of(i))));
         self.units[0].acted = self.rules.stepping;
         self.auto_store(h);
         self.save(false);
@@ -1671,7 +1691,7 @@ impl Gate {
                 }
                 self.note = format!("Approaching {}. Right-click to stop.", self.units[i].name());
                 if !self.walk_to(h, HERO, at, Goal::Enemy(i)) {
-                    self.note = "No path to this enemy.".into();
+                    self.note = "There is no way to this foe.".into();
                 }
             }
             Some((Action::Target(_), _, _)) => self.guide(h),
@@ -1715,7 +1735,7 @@ impl Gate {
             }
             self.note = format!("Approaching {}. Right-click to stop.", self.units[i].name());
             if !self.walk_to(h, HERO, self.units[i].at, Goal::Enemy(i)) {
-                self.note = "No path to this enemy.".into();
+                self.note = "There is no way to this foe.".into();
             }
             return;
         }

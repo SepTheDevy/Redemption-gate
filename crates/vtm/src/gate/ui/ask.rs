@@ -70,6 +70,8 @@ pub struct Ask {
     pub icon: Option<&'static str>,
     pub what: What,
     pub then: Then,
+    /// What the n-th number costs or brings, where money is at stake.
+    pub worth: Vec<String>,
     /// Parts of a notch from a smooth wheel.
     pub(super) spare: f32,
 }
@@ -85,6 +87,7 @@ impl Ask {
                 entry: Entry::number((most / 2).max(1)),
             },
             then,
+            worth: Vec::new(),
             spare: 0.,
         }
     }
@@ -102,6 +105,7 @@ impl Ask {
             icon: None,
             what: What::Confirm { text, yes, no },
             then,
+            worth: Vec::new(),
             spare: 0.,
         }
     }
@@ -112,6 +116,7 @@ impl Ask {
             icon: None,
             what: What::Capture,
             then,
+            worth: Vec::new(),
             spare: 0.,
         }
     }
@@ -124,6 +129,7 @@ impl Ask {
                 entry: Entry::new(now, 40),
             },
             then,
+            worth: Vec::new(),
             spare: 0.,
         }
     }

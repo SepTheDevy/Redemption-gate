@@ -245,7 +245,7 @@ impl Gate {
             (112, Coffin) => {
                 self.campaign.journey.story.coffin = true;
                 self.panel = Panel::Training;
-                self.note = "Dev Null’s haven / Training".into();
+                self.note = "Dev Null’s haven. You can train here.".into();
                 self.save(false);
             }
             (112, Event(28)) => {

@@ -83,8 +83,10 @@ impl Line {
         self.strong = true;
         self
     }
+    /// Stands small below the name of the row, so one sentence has no full stop.
     pub fn off(mut self, reason: &str) -> Self {
-        self.off = Some(reason.to_owned());
+        let bare = reason.strip_suffix('.').filter(|s| !s.contains(". "));
+        self.off = Some(bare.unwrap_or(reason).to_owned());
         self
     }
 }

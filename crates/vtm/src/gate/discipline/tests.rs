@@ -1108,7 +1108,7 @@ fn short_cards_identify_the_foe_and_never_name_a_hidden_target() {
     for more in [false, true] {
         let blocked = card(&g, p, more);
         assert!(!blocked.iter().any(|l| l.contains(&enemy)));
-        assert!(blocked.iter().any(|l| l.contains("visible enemy")));
+        assert!(blocked.iter().any(|l| l.contains("visible foe")));
     }
 }
 

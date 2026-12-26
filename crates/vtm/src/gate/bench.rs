@@ -367,7 +367,7 @@ impl Gate {
         if self.phase != Phase::Explore {
             Some((
                 "Combat",
-                "Change equipment, fit gems and read scrolls between encounters.",
+                "Change equipment, fit gems and read scrolls between fights.",
             ))
         } else if self.rules.stepping {
             Some((

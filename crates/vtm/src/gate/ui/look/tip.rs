@@ -1,8 +1,9 @@
 //! The tooltip: what a thing is, what it does, and how it compares.
 use super::super::super::canvas::Scope;
 use super::super::{
-    spot::{Point, Rect},
+    spot::{Id, Point, Rect, Spot, Surface, meet},
     tip::{self, Row, Tip, Tone},
+    window::Win,
 };
 use super::{Digits, Ink, Paint, hue::*, lean, plain, sign::Sign, strong, stud::Stud};
 
@@ -34,6 +35,52 @@ impl Paint<'_, '_> {
             return r.map(|v| v * k);
         }
         self.tip_placed(tip, high, spot, free, by)
+    }
+    /// The things of the character window keep their grid free: the tooltip
+    /// stands at the right of the window if there is room, and goes without
+    /// its twin if there is only room for one. `spot` is in real pixels; what
+    /// comes back is the window in units, at the best height.
+    pub(super) fn beside_window(
+        &mut self,
+        tip: &mut Tip,
+        spot: Rect,
+        free: &[Rect],
+    ) -> Option<Rect> {
+        let on = Surface::Win(Win::Character);
+        let thing =
+            |s: &&Spot| s.on == on && s.rect == spot && matches!(s.id, Id::Cell(..) | Id::Worn(..));
+        let found = self.ui.spots.iter().any(|s| thing(&s));
+        let spot = self.ui.unit.design_rect(spot);
+        if !found {
+            return None;
+        }
+        let area = self.c.room();
+        let [x, _, w, _] = self.ui.windows.place(Win::Character);
+        let left = x + w + tip::GAP;
+        if left + WIDE > area[0] {
+            return None;
+        }
+        let both = WIDE + tip::GAP + TWIN;
+        tip.twin.take_if(|_| left + both > area[0]);
+        let wide = if tip.twin.is_some() { both } else { WIDE };
+        let mut high = self.tip_sheet([0., 0.], WIDE, tip, [false, false]);
+        if let Some(t) = tip.twin.as_deref() {
+            high = high.max(self.tip_sheet([0., 0.], TWIN, t, [true, false]));
+        }
+        // Level with the thing, else below or above what should stay free, or
+        // where it covers the least of it.
+        let last = (area[1] - high).max(0.);
+        let below = free.iter().map(|f| f[1] + f[3] + tip::GAP);
+        let above = free.iter().map(|f| f[1] - tip::GAP - high);
+        let covers = |y: f32| {
+            let r = [left, y, wide, high];
+            let part = free.iter().map(|f| meet(*f, r));
+            part.map(|m| m[2].max(0.) * m[3].max(0.)).sum::<f32>()
+        };
+        let all = [spot[1]].into_iter().chain(below).chain(above);
+        let all = all.map(|y| y.clamp(0., last));
+        let y = all.min_by(|a, b| covers(*a).total_cmp(&covers(*b)))?;
+        Some([x, y, w, spot[3]])
     }
     fn tip_placed(
         &mut self,
@@ -88,7 +135,7 @@ impl Paint<'_, '_> {
         let quiet = strong(15., LABEL);
         let mut at = y;
         let place = match tip.place.as_str() {
-            "" if worn => "Worn now",
+            "" if worn => "Equipped",
             place => place,
         };
         if !place.is_empty() {
@@ -289,7 +336,8 @@ impl Paint<'_, '_> {
             }
         }
     }
-    fn compare(&mut self, r: Rect, label: &str, now: &str, then: &str, better: Option<bool>) {
+    /// A name, what it is now and what it would be, with arrow and colour.
+    pub fn compare(&mut self, r: Rect, label: &str, now: &str, then: &str, better: Option<bool>) {
         let [x, y, w, h] = r;
         let (tint, sign) = match better {
             Some(true) => (MINT, Sign::Rise),

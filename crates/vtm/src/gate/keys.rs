@@ -9,6 +9,7 @@ const PAGE: usize = 10;
 #[allow(dead_code)] // the settings window draws it
 mod book;
 mod gestures;
+pub(super) mod kinds;
 mod saved;
 #[allow(unused_imports)] // the window of the settings draws them
 pub(super) use book::{Clash, Gap, Gesture, Kept, Line, Press, Settle};
@@ -54,19 +55,19 @@ bind! {
     End:("World","End turn / take all / hurry foes","SPACE","","SPACE"),
     Step:("World","Toggle exploration turns","SHIFT+SPACE","","SHIFT+SPACE"),
     Party:("World","Link or detach follow camera","G","","SHIFT+G"),
-    Sheet:("Panels","Character sheet","N","","SHIFT+N"),
-    Inventory:("Panels","Inventory and equipment","I","","I"),
-    PartyView:("Panels","Party overview","TAB","","SHIFT+TAB"),
+    Sheet:("Panels","Character","N","","SHIFT+N"),
+    Inventory:("Panels","Bag","I","","I"),
+    PartyView:("Panels","Party","TAB","","SHIFT+TAB"),
     Skills:("Panels","Moves","SHIFT+K","","K"),
     Powers:("Panels","Powers","K","B","SHIFT+B"),
     Reactions:("Panels","Defenses","L","","SHIFT+L"),
-    PlanRound:("Panels","Combine actions","CTRL+K","","SHIFT+K"),
+    PlanRound:("Panels","Combine moves","CTRL+K","","SHIFT+K"),
     Journal:("Panels","Journal","J","","J"),
     Map:("Panels","Map","M","","M"),
     Resolve:("Panels","Willpower and resources","P","","SHIFT+P"),
-    History:("Panels","Combat log","SHIFT+L","","L"),
-    Camp:("Panels","Equipment storage","SHIFT+I","","SHIFT+I"),
-    Keys:("Panels","Keyboard and mouse","F11","","F11"),
+    History:("Panels","Log","SHIFT+L","","L"),
+    Camp:("Panels","Storage","SHIFT+I","","SHIFT+I"),
+    Keys:("Panels","Controls","F11","","F11"),
     QuickSave:("Interface","Quicksave","F5","","F5"),
     QuickLoad:("Interface","Quickload","F8","F9","F9"),
     Examine:("Interface","Examine / pin tooltip","T","","N"),
@@ -78,8 +79,8 @@ bind! {
     Belt1:("Interface","Use the first belt item","SHIFT+F2","","F2"),
     Belt2:("Interface","Use the second belt item","SHIFT+F3","","F3"),
     Belt3:("Interface","Use the third belt item","SHIFT+F4","","F4"),
-    Previous:("Interface","Previous enemy","LBRACKET","","LBRACKET"),
-    Next:("Interface","Next enemy","RBRACKET","","TAB"),
+    Previous:("Interface","Previous foe","LBRACKET","","LBRACKET"),
+    Next:("Interface","Next foe","RBRACKET","","TAB"),
     HideUi:("Interface","Toggle interface","F10","","F10"),
     Slot1:("Hotbar","Slot 1    Strike","1","NUMPAD1","A"),
     Slot2:("Hotbar","Slot 2    Head strike","2","NUMPAD2","H"),
@@ -90,7 +91,7 @@ bind! {
     Slot7:("Hotbar","Slot 7    Parry","7","NUMPAD7","P"),
     Slot8:("Hotbar","Slot 8    Dodge","8","NUMPAD8","D"),
     Slot9:("Hotbar","Slot 9    Scout or approach","9","NUMPAD9","W"),
-    Slot10:("Hotbar","Slot 10   Next enemy","0","NUMPAD0","0"),
+    Slot10:("Hotbar","Slot 10   Next foe","0","NUMPAD0","0"),
     Slot11:("Hotbar","Slot 11   Heal","MINUS","","Q"),
     Slot12:("Hotbar","Slot 12   Interact","EQUALS","","F"),
     Slot13:("Hotbar","Slot 13","","",""),
@@ -109,7 +110,7 @@ bind! {
     Run:("Mines","Full run","SHIFT+S","","S"),
     Delay:("Mines","Delay turn","SHIFT+E","","E"),
     Retry:("Mines","Retry checkpoint","CTRL+R","","R"),
-    Help:("Mines","Show controls","F12","","F1"),
+    Help:("Mines","Help","F12","","F1"),
     Block:("Mines","Full block","SHIFT+D","","SHIFT+D"),
     Proceed:("Mines","Use primary / follow-up","ENTER","NUMPADENTER","ENTER"),
     Multi:("Mines","Parry and strike","SHIFT+1","","SHIFT+1"),
@@ -152,11 +153,14 @@ fn label(c: u16) -> String {
     if c & SHIFT != 0 {
         name.push_str("Shift+");
     }
+    if let Some(sign) = Dik(c as u8).sign() {
+        name.push(sign);
+        return name;
+    }
     let key = match Dik(c as u8) {
         Dik::SPACE => "Space",
         Dik::RETURN => "Enter",
         Dik::TAB => "Tab",
-        Dik::GRAVE => "`",
         Dik::LCONTROL => "Ctrl",
         Dik::RCONTROL => "R Ctrl",
         Dik::LSHIFT => "Shift",
@@ -165,17 +169,29 @@ fn label(c: u16) -> String {
         Dik::RMENU => "R Alt",
         Dik::PRIOR => "PgUp",
         Dik::NEXT => "PgDn",
-        Dik::MINUS => "-",
-        Dik::EQUALS => "=",
-        Dik::LBRACKET => "[",
-        Dik::RBRACKET => "]",
         Dik::HOME => "Home",
+        Dik::UP => "Up",
+        Dik::DOWN => "Down",
+        Dik::LEFT => "Left",
+        Dik::RIGHT => "Right",
         Dik::DELETE => "Del",
         Dik::END => "End",
         Dik::NUMPADENTER => "Num Enter",
-        k => k.name().unwrap_or("?").trim_start_matches("KEY"),
+        Dik::BACK => "Backspace",
+        Dik::CAPITAL => "Caps Lock",
+        Dik::NUMLOCK => "Num Lock",
+        k => k.name().unwrap_or("?"),
     };
-    name.push_str(key);
+    if let Some(n) = key.strip_prefix("NUMPAD") {
+        name.push_str("Num ");
+        name.push_str(n);
+    } else if (key.len() > 3 || key == "UP") && !key.contains(|c: char| c.is_ascii_lowercase()) {
+        // "PAUSE" is how the file calls it. On a key stands "Pause".
+        name.push_str(&key[..1]);
+        name.push_str(&key[1..].to_ascii_lowercase());
+    } else {
+        name.push_str(key);
+    }
     name
 }
 /// How many places of the bar a key can press, the upper row.
@@ -246,6 +262,8 @@ pub(super) struct Keys {
     pub modifiers: u16,
     /// A text field has the keyboard, so held keys mean nothing to the game.
     pub quiet: bool,
+    /// Keys the interface has used. Held on, they mean nothing to the game.
+    pub taken: Vec<Dik>,
     /// Set by the new screen. The number keys then press the places of the new
     /// bar; until then they drive the old one.
     pub places: bool,
@@ -282,6 +300,7 @@ impl Keys {
         if self.profile.reaction != Reaction::Ask {
             self.profile.usual = self.profile.reaction;
         }
+        self.profile.kinds = [None; 4];
     }
     pub fn override_plan(&self, b: Bind) -> Option<Plan> {
         if self.places_live() {
@@ -325,6 +344,8 @@ impl Keys {
             format!("Slot {}    {}", b.slot().unwrap() + 1, series.name())
         } else if let Some((_, name, _, _)) = self.override_plan(b).and_then(maneuvers::entry) {
             format!("Slot {}    {name}", b.slot().unwrap() + 1)
+        } else if let Some(name) = book::plain(b).filter(|_| self.places) {
+            name.to_owned()
         } else {
             b.info().1.to_owned()
         }
@@ -384,6 +405,7 @@ impl Keys {
             let key = Dik(v as u8);
             v != 0
                 && !self.quiet
+                && !self.taken.contains(&key)
                 && i.key_down(key)
                 && (self.chord(key) == v
                     || (v < 256 && matches!(b, Bind::Labels | Bind::Cones | Bind::Prepare)))

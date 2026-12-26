@@ -1,5 +1,6 @@
 use super::super::super::ui::check::stage::{AWAY, Fill, Stage, scene};
 use super::*;
+use crate::gate::story::quickest;
 
 /// Two rooms with an opening between them, and a third one without a way in.
 fn level() -> Gate {
@@ -64,6 +65,73 @@ fn names(g: &mut Gate) -> Vec<String> {
     v
 }
 
+#[test]
+fn story_the_small_map_keeps_the_same_secrets() {
+    use crate::gate::ui::view::map::Sign as On;
+    let mut g = level();
+    g.map.doors.clear();
+    // Only the goal may be told before anybody has seen it.
+    g.settings.objective = false;
+    let signs = |g: &Gate| {
+        let v = crate::gate::ui::view::map::view(g, &Default::default());
+        let all = v.marks.iter().filter(|m| !m.goal);
+        let of = |s| all.clone().filter(|m| m.sign == s).count();
+        (of(On::Chest), of(On::Lever), v.seen.count())
+    };
+    assert_eq!(signs(&g), (0, 0, 0));
+    look(&mut g, 3, |_| false);
+    assert_eq!(signs(&g), (1, 0, 1));
+    look(&mut g, 100, |to| to[0] < 950.);
+    g.units[0].at = [250., 0., 0.];
+    look(&mut g, 100, |to| to[0] < 950.);
+    assert_eq!(signs(&g), (1, 1, 2));
+}
+#[test]
+fn story_the_map_ends_where_the_eyes_ended() {
+    let mut g = level();
+    look(&mut g, 3, |_| false);
+    g.map_measure();
+    let f = g.map_frame([600., 600.]);
+    let end = f.hi[0];
+    assert!(end < 900., "nothing tells of the rooms ahead: {f:?}");
+    let v = f.on([0., 0.], 0.);
+    assert_eq!(v.centre, [0., 0.], "what is known stands in the middle");
+    // Another room comes into view, and the map grows with it.
+    g.units[0].at = [50., 0., 0.];
+    look(&mut g, 3, |to| to[0] < 950.);
+    g.map_measure();
+    let f = g.map_frame([600., 600.]);
+    assert!(f.hi[0] >= 900. && f.hi[0] < 1000. && f.hi[0] > end);
+}
+#[test]
+fn story_every_place_of_the_story_has_its_sign() {
+    let of = |room: u8, key: usize| {
+        let all = crate::gate::chronicle::visits(room);
+        let (_, _, v, name) = *all.iter().find(|p| p.0 == key).unwrap();
+        let s = Site {
+            stand: None,
+            container: false,
+            key,
+            id: 0,
+            at: [0.; 3],
+            cell: 0,
+            kind: SiteKind::Prague(v),
+            name,
+            loot: vec![],
+            used: false,
+        };
+        sign(Room::Place(room), &s)
+    };
+    assert_eq!(of(54, 43), Sign::Person);
+    assert_eq!(of(85, 108), Sign::Person);
+    assert_eq!(of(111, 33), Sign::Merchant);
+    assert_eq!(of(95, 86), Sign::Chest);
+    assert_eq!(of(75, 36), Sign::Thing);
+    assert_eq!(of(85, 19), Sign::Exit);
+    assert_eq!(of(49, 302), Sign::Lever);
+    assert_eq!(of(41, 9), Sign::Door);
+    assert_eq!(of(51, 203), Sign::Place);
+}
 #[test]
 fn story_the_map_never_shows_an_unseen_place() {
     let mut g = level();
@@ -176,6 +244,25 @@ fn story_a_closed_way_names_only_a_lever_that_was_seen() {
     g.units[0].at = [600., 0., 0.];
     look(&mut g, 1, |_| false);
     assert_eq!(note(&mut g).unwrap(), "Closed. Use this first: Mine lift.");
+}
+#[test]
+fn story_out_of_reach_is_not_locked() {
+    let mut g = level();
+    look(&mut g, 1, |_| false);
+    let chest = |g: &mut Gate| {
+        let all = g.map_places();
+        all.into_iter().find(|s| s.name == "Chest").unwrap()
+    };
+    // Nobody walks there during a fight, and still it is open.
+    g.phase = Phase::Player;
+    g.sites[0].container = false;
+    g.sites[0].loot.clear();
+    let page = chest(&mut g);
+    assert_eq!(page.note.as_deref(), Some("Something to read."));
+    assert!(page.walk.is_err() && !page.locked);
+    // Something else opens it.
+    g.map.control_links.insert(0, 1);
+    assert!(chest(&mut g).locked);
 }
 #[test]
 fn story_a_closed_chest_does_not_say_what_it_holds() {
@@ -345,12 +432,12 @@ fn story_the_list_of_places_costs_little() {
         s.cell = n % 2;
         g.sites.push(s);
     }
-    let one = super::super::quickest(|| assert!(g.map_places().len() > 60));
+    let one = quickest(|| assert!(g.map_places().len() > 60));
     println!("60 places: {one:?} a picture");
     assert!(one < Duration::from_millis(1), "{one:?}");
 }
 /// The floors of the old map window and of the new sheet, pixel by pixel. Only
-/// places count where both are of one colour all round, because the old window
+/// places count where both are the same all round, because the old window
 /// moves every corner to a whole pixel. Returns how many were compared and how
 /// many are different.
 fn beside_the_old_map(g: &mut Gate, stage: &mut Stage) -> (usize, usize) {
@@ -381,7 +468,8 @@ fn beside_the_old_map(g: &mut Gate, stage: &mut Stage) -> (usize, usize) {
     p.step(&g.map, Some(&seen), hero[2], size, || true);
     let sheet = p.sheet().unwrap();
     let span = [hi[0] - lo[0], hi[1] - lo[1]];
-    let scale = (638. / span[0]).min(445. / span[1]);
+    let (min, max) = (g.map.min, g.map.max);
+    let scale = (638. / (max[0] - min[0])).min(445. / (max[1] - min[1]));
     let new = |x: i32, y: i32| {
         let part = [
             0.5 + (x - 451) as f32 / scale / span[0],
@@ -391,7 +479,8 @@ fn beside_the_old_map(g: &mut Gate, stage: &mut Stage) -> (usize, usize) {
         if (0..2).any(|k| at[k] < 0 || at[k] >= size[k] as i32) {
             return 0;
         }
-        sheet.pixels[at[1] as usize * size[0] as usize + at[0] as usize]
+        // The new one has colours of its own: what counts is where floor is.
+        sheet.pixels[at[1] as usize * size[0] as usize + at[0] as usize] >> 24
     };
     let one = |f: &dyn Fn(i32, i32) -> u32, x, y| {
         let all = (-1..=1).flat_map(|b| (-1..=1).map(move |a| (a, b)));
@@ -416,13 +505,13 @@ fn beside_the_old_map(g: &mut Gate, stage: &mut Stage) -> (usize, usize) {
             continue;
         };
         // Ground outside the level: the old window has its background there.
-        let b = if b == 0 { 0xff12_1117 } else { b };
+        let (a, b) = (a != 0xff12_1117, b == 0xff);
         (all, other) = (all + 1, other + usize::from(a != b));
     }
     (all, other)
 }
 #[test]
-fn story_the_map_picture_has_the_colours_of_the_old_map() {
+fn story_the_map_picture_has_the_floors_of_the_old_map() {
     let mut g = level();
     let mut stage = Stage::bare();
     // Floors over each other, one under water and one a little higher.

@@ -104,17 +104,19 @@ impl Entry {
             && amount.parse::<u32>().is_ok()
         {
             row.finish(Tone::Reward, format!("+{amount} XP"));
-            actor.to_string()
+            // "The convent is safe / +30 XP" ends with a stroke here.
+            actor.trim_end_matches(" /").to_string()
         } else if let Some(n) = text
-            .strip_prefix("Combat begins. ")
+            .strip_prefix("The fight begins. ")
+            .or_else(|| text.strip_prefix("Combat begins. "))
             .and_then(|s| s.split_once(' '))
             .and_then(|(first, _)| first.parse::<usize>().ok())
         {
             row.finish(
                 Tone::Danger,
-                format!("{n} {}", if n == 1 { "enemy" } else { "enemies" }),
+                format!("{n} {}", if n == 1 { "foe" } else { "foes" }),
             );
-            "Combat begins".into()
+            "The fight begins".into()
         } else if let Some(loot) = text
             .strip_prefix("Cleared. ")
             .and_then(|s| s.split_once(" / "))
@@ -134,8 +136,10 @@ impl Entry {
             row.finish(Tone::Danger, "Stumbled");
             name.to_string()
         } else if let Some(plan) = text.strip_prefix("Declared ") {
-            row.finish(Tone::Guard, "Declared");
-            plan.trim_end_matches('.').to_string()
+            // As older saves have it.
+            let moves = plan.trim_end_matches('.').replace(" / ", ", then ");
+            row.finish(Tone::Guard, "");
+            format!("Plans {moves}")
         } else if let Some((guard, _)) = text.split_once(" / full defense") {
             row.finish(Tone::Guard, "Full defense");
             guard
@@ -143,14 +147,18 @@ impl Entry {
                 .or_else(|| guard.strip_prefix("In response "))
                 .unwrap_or(guard)
                 .to_string()
+        } else if let Some((guard, _)) = text.split_once(". Full defense.") {
+            row.finish(Tone::Guard, "Full defense");
+            guard.to_string()
         } else if let Some((action, detail)) = text.split_once(" / ") {
-            row.finish(Tone::Note, detail.split(" / ").next().unwrap_or_default());
+            let detail = detail.split(" / ").next().unwrap_or_default();
+            row.finish(Tone::Note, detail.trim_end_matches('.'));
             action.to_string()
         } else {
             text.trim_end_matches('.').to_string()
         };
         row.action = title;
-        row.notes.push(text);
+        row.notes.push(crate::gate::ui::view::line::plain(&text));
         row
     }
 }

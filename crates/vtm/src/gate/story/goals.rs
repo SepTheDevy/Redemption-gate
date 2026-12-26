@@ -211,7 +211,11 @@ fn first_nights(c: &Campaign) -> Vec<Entry> {
         let crossed = j.guards || bitten;
         if j.oath.is_some() || crossed {
             let e = goal("Cross Prague", "Prague").done(crossed);
-            let e = e.line("Old Town / East Gate");
+            let e = e.line(if crossed {
+                "You left through the East Gate of Old Town."
+            } else {
+                "Old Town, East Gate"
+            });
             all.push(now(c, e));
         }
         let sworn = j.oath.is_some() || bitten;
@@ -221,14 +225,22 @@ fn first_nights(c: &Campaign) -> Vec<Entry> {
             all.push(now(
                 c,
                 e.line(match j.oath {
-                    Some(true) => "Humanity +1 / 5 XP",
-                    Some(false) => "Humanity -1 / 5 XP",
+                    Some(true) => "You spoke to Anezka. Humanity +1, 5 XP.",
+                    Some(false) => "You spoke to Anezka. Humanity -1, 5 XP.",
+                    None if sworn => "You spoke to Anezka.",
                     None => "Speak to Anezka.",
                 }),
             ));
         }
         let e = goal("The night attack", "Prague").done(saved);
-        all.push(now(c, e.line("Take up the sword and save Anezka.")));
+        all.push(now(
+            c,
+            e.line(if saved {
+                "You took up the sword and saved Anezka."
+            } else {
+                "Take up the sword and save Anezka."
+            }),
+        ));
         later(&mut all);
     }
     all
@@ -237,7 +249,7 @@ fn first_nights(c: &Campaign) -> Vec<Entry> {
 fn later(all: &mut [Entry]) {
     let road = [
         ("At the convent", "Speak to Anezka."),
-        ("Cross Prague", "Old Town / East Gate"),
+        ("Cross Prague", "Old Town, East Gate"),
         ("The Silver Mines", "Descend through the three levels."),
     ];
     let rest: Vec<_> = road
@@ -265,33 +277,40 @@ fn now(c: &Campaign, mut e: Entry) -> Entry {
 fn mines(c: &Campaign) -> Entry {
     let done = c.done() || c.vitae().is_some();
     let mut e = Entry::new(Section::Goals, "The Silver Mines", "Silver Mines").done(done);
-    e = e.head("The three levels");
+    e = match (c.journey.saint_jude, done) {
+        (true, _) => e.line("Recovered the Amulet of Saint Jude."),
+        (_, true) => e.line("Ahzra is defeated."),
+        _ => e.line("Descend through the three levels."),
+    };
+    if c.lever {
+        if !done {
+            e = e.head("So far");
+        }
+        e = e.line("The wheel is turning. The west crossing is open.");
+    } else if !done {
+        e = e.line("Find the lever near the waterwheel on level II.");
+    }
     for (k, f) in c.floors.iter().enumerate() {
-        e = e.line(format!(
-            "{}: {} / {} defeated, {} encounters, {} caches and finds",
-            MINES[k],
+        let (fights, chests) = (f.fights, f.opened.len());
+        e = e.head(MINES[k]).line(format!(
+            "{} of {} {} defeated in {fights} {}. {chests} {} opened.",
             f.defeated.len(),
             campaign::ROSTER[k],
-            f.fights,
-            f.opened.len()
+            if campaign::ROSTER[k] == 1 {
+                "foe"
+            } else {
+                "foes"
+            },
+            if fights == 1 { "fight" } else { "fights" },
+            if chests == 1 { "find" } else { "finds" },
         ));
     }
     if c.loot_seed != 0 {
-        e = e.line(format!(
-            "{} / 12 teal finds. Hands, neck and ring.",
+        e = e.head("Treasures").line(format!(
+            "{} of 12 for hands, neck and ring found.",
             c.finds()
         ));
     }
-    e = e.line(if c.lever {
-        "The wheel is turning. The west crossing is open."
-    } else {
-        "Find the lever near the waterwheel on level II."
-    });
-    e = if c.journey.saint_jude {
-        e.line("Recovered the Amulet of Saint Jude.")
-    } else {
-        e.line("Descend through the three levels.")
-    };
     if !done {
         e = e
             .head("Advice")
@@ -313,7 +332,11 @@ fn errands(c: &Campaign) -> Vec<Entry> {
     vec![
         goal(
             "The smithy",
-            "Find Jiri at the smithy and trade for armor. Come back to Anezka if you are hurt.",
+            if j.golden || j.unorna {
+                "Jiri trades in armour. Anezka heals you at the convent."
+            } else {
+                "Find Jiri at the smithy and trade for armour. Come back to Anezka if you are hurt."
+            },
             j.golden || j.unorna,
             Room::Smithy,
         ),
@@ -330,7 +353,7 @@ fn errands(c: &Campaign) -> Vec<Entry> {
         goal(
             "Golden Lane",
             if j.unorna {
-                "Return to Unorna for remedies."
+                "Unorna sells remedies in Golden Lane."
             } else if j.golden {
                 "Jiri mentioned Unorna. Cross Judith Bridge."
             } else {
@@ -382,6 +405,8 @@ fn returning(c: &Campaign) -> Vec<Entry> {
         "Return to the convent",
         if w.reunion {
             "Reunited with Anezka. +15 XP"
+        } else if bitten {
+            "The Embrace came before you could return."
         } else {
             "Visit Anezka after speaking with Geza."
         }
@@ -399,6 +424,8 @@ fn returning(c: &Campaign) -> Vec<Entry> {
             "Archbishop Geza",
             if j.reported {
                 "Report delivered. +10 XP"
+            } else if bitten {
+                "The Embrace came before your report."
             } else {
                 "Take the road to St. Thomas from Old Town."
             }
@@ -435,16 +462,22 @@ impl Gate {
         if let Some(v) = s.vitae() {
             let mut e = note("Yourself")
                 .head(self.hero().name())
-                .line(s.identity())
+                .line(
+                    s.identity()
+                        .split('/')
+                        .map(str::trim)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                )
                 .line(format!(
-                    "Humanity {} / Conscience {} / Self-Control {}",
+                    "Humanity {}, Conscience {}, Self-Control {}",
                     v.humanity, v.conscience, v.control
                 ))
                 .line(format!(
-                    "Courage {} / Willpower {} of 6",
+                    "Courage {}, Willpower {} of 6",
                     v.courage, s.willpower
                 ))
-                .line(self.journal_note())
+                .line(ui::view::line::plain(self.journal_note()))
                 .head("Disciplines");
             for (path, name, _, dots) in s.discipline_list() {
                 e = e.line(format!(
@@ -456,7 +489,7 @@ impl Gate {
             all.push(
                 note("Blood")
                     .line(format!(
-                        "{} of {} / {} per turn",
+                        "{} of {} blood, {} per turn",
                         v.pool,
                         v.limits().0,
                         v.limits().1
@@ -468,7 +501,7 @@ impl Gate {
                 all.push(
                     note("Coterie")
                         .line("Choose a portrait to change character.")
-                        .line("Advance at the haven sarcophagus."),
+                        .line("Learn at the sarcophagus in the haven."),
                 );
             } else {
                 all.push(note("Ecaterina’s offer").line(if v.accepted {
@@ -487,12 +520,12 @@ impl Gate {
             "Each further defense in a round rolls one less die.",
             "A superior parry can wound an unarmed attacker.",
             if s.double_health {
-                "At fourteen wounds Christof falls. Retry the encounter."
+                "At fourteen wounds Christof falls. Then try again."
             } else {
-                "At seven wounds Christof falls. Retry the encounter."
+                "At seven wounds Christof falls. Then try again."
             },
         ];
-        all.push(fight.into_iter().fold(note("Combat"), Entry::line));
+        all.push(fight.into_iter().fold(note("Fight"), Entry::line));
         let keys = [
             (Bind::Slot9, "Scout"),
             (Bind::Supplies, "Supplies"),
@@ -503,19 +536,19 @@ impl Gate {
             (Bind::Slot7, "Parry"),
             (Bind::Slot8, "Dodge"),
             (Bind::Slot11, "Heal"),
-            (Bind::Skills, "Maneuvers"),
+            (Bind::Skills, "Moves"),
             (Bind::Reactions, "Defense"),
             (Bind::End, "End turn"),
             (Bind::Step, "Explore in turns"),
             (Bind::Sneak, "Hide"),
             (Bind::Run, "Full run"),
-            (Bind::Inventory, "Inventory"),
+            (Bind::Inventory, "Bag"),
             (Bind::Map, "Map"),
             (Bind::Resolve, "Willpower"),
             (Bind::Camera, "Camera"),
         ];
         all.push(keys.into_iter().fold(note("Controls"), |e, (key, what)| {
-            e.line(format!("{} / {what}", self.keys.hint(key)))
+            e.line(format!("{}: {what}", self.keys.hint(key)))
         }));
         all
     }

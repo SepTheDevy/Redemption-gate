@@ -157,6 +157,7 @@ pub mod holds;
 pub mod loads;
 pub mod location;
 pub mod materials;
+pub(crate) mod outline;
 pub mod queued;
 pub(crate) mod reuse;
 mod surfaces;
@@ -610,6 +611,8 @@ pub struct SceneState {
     pub scouting_range: f32,
     /// Door slabs which are still closed, in world coordinates.
     pub shutters: Vec<([f32; 3], [f32; 3])>,
+    /// Lines around what the pointer is on. Only the Gate mode asks for them.
+    pub(crate) outlines: outline::Outlines,
     /// Cached observer and door-dependent radial visibility.
     pub horizon: Option<([f32; 3], [f32; 256])>,
     /// How calm the place is: one under the open sky where no enemy is left. The far places lose only their colour
@@ -626,6 +629,8 @@ pub struct SceneState {
     /// Only armed by a Silver Mines attack. A new scene always starts clear.
     pub(crate) sweep: crate::gate::blade::Sweep,
     pub(crate) casting: crate::gate::spells::Stage,
+    /// Rings, ways and areas on the floor. Empty in the original campaign.
+    pub(crate) ground: crate::gate::GroundMarks,
     /// Convent support actor. Only the Silver Mines opening sets this.
     pub(crate) torch_bearer: Option<usize>,
     pub(crate) torch_hit: Option<(u64, [f64; 3])>,
@@ -1020,6 +1025,7 @@ pub struct SceneFrame {
     /// §13.1 chooses, given to the device instead of drawn, while ray tracing traces shadows; empty otherwise.
     pub rt_shadows: Vec<render::device::RtShadow>,
     pub atmosphere: Option<render::atmosphere::Frame>,
+    pub(crate) outlines: outline::Outlines,
 }
 
 /// `detailFlags` value 1: "vertex" lighting.
@@ -1968,6 +1974,8 @@ const GROUP_NO_BACKFACE: u32 = 0x800_0000;
 /// material's alternate mode); the queued effects' particle-class groups have flags 0.
 const PARTICLE_EMITTER_DRAW: u32 = 1;
 const BLADE_DRAW: u32 = 2;
+/// Marks on the floor: drawn over what is there instead of added to it.
+const MARK_DRAW: u32 = 4;
 
 /// The head view of the status bar: the camera at (0, 17, 1.35) looking along −y (orientation (0, 0, 180)).
 fn head_camera() -> CameraFrame {
@@ -4076,6 +4084,17 @@ fn build_world_frame(
         d.flags = PARTICLE_EMITTER_DRAW;
         draws.push(d);
     }
+    if !run.scene.ground.is_empty() {
+        let start = arena.mark();
+        run.scene.ground.draw(&mut arena, &camera);
+        let mut g = GroupDraw::new(
+            Class::Particle,
+            Some(Rc::from(SPLAT_MATERIAL)),
+            arena.since(start),
+        );
+        g.flags = MARK_DRAW;
+        draws.push(g);
+    }
     let effects_start = arena.mark();
     if let Some(tip) = torch_tip {
         crate::gate::blade::torch(
@@ -4169,7 +4188,7 @@ fn build_world_frame(
     sc.in_view = in_view;
     // §8.1 rev 18 "The frame of the first drawing as the target": the target of this frame's UI update is drawn
     // as the target from the next frame on.
-    run.scene.drawn_target = ui_target(run);
+    run.scene.drawn_target = ui_target(run).filter(|_| !run.scene.outlines.instead);
     // §14.2 rev 19: the holds of the running world after this frame's drawing.
     holds::update(run);
 
@@ -4221,6 +4240,7 @@ fn build_world_frame(
         location_world,
         rt_shadows,
         atmosphere: None,
+        outlines: run.scene.outlines.clone(),
     }
 }
 
@@ -4453,6 +4473,7 @@ fn covered_frame(
         location_world: kept.location_world,
         rt_shadows: Vec::new(),
         atmosphere: None,
+        outlines: run.scene.outlines.clone(),
     }
 }
 
@@ -6495,6 +6516,15 @@ impl World3d {
                     // ([`particle_passes`]), a queued effect's in its base mode.
                     let object = g.thing.map(|t| t as u64);
                     let emitter_draw = g.flags & PARTICLE_EMITTER_DRAW != 0;
+                    if g.flags == MARK_DRAW {
+                        particles.push(SceneDraw::new(
+                            Class::Particle,
+                            "blendparticle",
+                            [mat.texture(&self.anim), None],
+                            g.polygons,
+                        ));
+                        continue;
+                    }
                     if g.flags == BLADE_DRAW {
                         // Additive, depth-tested, no depth write or backface culling.
                         particles.push(SceneDraw::new(
@@ -6636,6 +6666,8 @@ impl World3d {
             }
             let vp = output_rect.device_viewport();
             dev.finish_world_image([vp.x, vp.y, vp.w, vp.h]);
+            view.rect = output_rect;
+            outline::draw(dev, frame, &view, arena);
         }
         dev.set_layer(Layer::Ui);
         // §2 step 8, §3.4: the status-bar head view, cleared to colour [0, 0, 0, 1] and depth every frame, with the

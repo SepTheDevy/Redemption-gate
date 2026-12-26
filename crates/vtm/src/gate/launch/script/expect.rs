@@ -1,8 +1,8 @@
 //! What a script may ask about the game. Every answer says what was found
 //! instead, so a failed line can be read without a second run.
 use super::super::*;
-use super::parse::{number, person, split, unquoted};
-use super::target::{hit, named, region, squeezed, zones};
+use super::parse::{filled, number, person, split, unquoted};
+use super::target::{hit, named, place, region, squeezed, zones};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Op {
@@ -63,6 +63,7 @@ pub(super) enum Condition {
     Moved(String),
     Ready(String),
     Region(String),
+    Spot(String),
 }
 /// What the script itself remembers for its questions.
 #[derive(Default)]
@@ -220,6 +221,7 @@ impl Condition {
                     None => Self::Region(action(rest)?),
                 }
             }
+            "spot" => Self::Spot(squeezed(&filled(rest, "a name")?)),
             "" => return Err("a condition is missing".into()),
             _ => return Err(format!("unknown condition \"{word}\"")),
         })
@@ -313,6 +315,7 @@ impl Condition {
                 found(g.usable(act), "the action is blocked".into())
             }
             Self::Region(a) => region(g, a, None).map(|_| ()),
+            Self::Spot(name) => place(g, name).map(|_| ()),
         }
     }
 }

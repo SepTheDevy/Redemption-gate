@@ -3,6 +3,9 @@ use super::super::*;
 use super::parse::Chord;
 use super::run::{Op, chord_ops, click_ops, drag_ops};
 use super::target::{Target, zones};
+use crate::gate::ui::spot::{Id, Surface};
+use crate::gate::ui::windows::parts;
+use crate::gate::ui::{flow::Order, window::Win};
 
 #[derive(Clone, Copy)]
 pub(super) struct Dice(u64);
@@ -33,7 +36,63 @@ pub(super) fn harmful(a: Action) -> bool {
             | Action::Depart
             | Action::Bench(_)
             | Action::Open(Panel::Quit | Panel::ReturnToTitle)
+    ) || matches!(
+        a,
+        Action::Ui(Order::Deed(
+            parts::Deed::Menus(parts::menus::Deed::Load(_))
+                | parts::Deed::Saves(parts::saves::Deed::Load(_) | parts::saves::Deed::Folder(_))
+        ))
     )
+}
+/// Whether a press at this place would do such a thing. The yes of a question
+/// counts, because it can belong to any of them.
+pub(super) fn harms(g: &Gate, at: (i32, i32)) -> bool {
+    if g.new_screen() {
+        let hit = g.ui.hit(g.hud.pixel(at));
+        let yes = hit.on == Surface::Ask && matches!(hit.id, Id::Answer(_));
+        return yes && g.ui.windows.halted() || super::target::hit(g, at).is_some_and(harmful);
+    }
+    g.hud.hit(at).is_some_and(harmful)
+}
+/// What of the interface is still open or in the hand.
+pub(super) fn left_open(g: &Gate) -> Option<String> {
+    // The keys may leave for the title in peace. It is a place of its own.
+    if g.panel != Panel::World && !(g.panel == Panel::Start && g.startup) {
+        return Some(format!("the panel {:?}", g.panel));
+    }
+    if let Some(ask) = &g.ui.ask {
+        return Some(format!("the question \"{}\"", ask.title));
+    }
+    if g.ui.menu.is_some() {
+        return Some("a menu".into());
+    }
+    g.ui.windows.front().map(|w| format!("the window {w:?}"))
+}
+/// The rules of the new screen that hold after any input whatsoever, with no
+/// button held.
+pub(super) fn tidy(g: &Gate) -> Result<(), String> {
+    if g.ui.carry.is_some() || g.ui.gesture.hold().is_some() {
+        return Err("something still hangs on the pointer after the release".into());
+    }
+    let windows = &g.ui.windows;
+    let open = || {
+        windows
+            .drawn()
+            .iter()
+            .map(|w| w.win)
+            .filter(|w| windows.open(*w))
+    };
+    if open().filter(|w| w.large()).count() > 1 {
+        return Err("two large windows are open".into());
+    }
+    let [w, h] = windows.area;
+    for win in open().filter(|w| *w != Win::End) {
+        let [x, y, a, b] = windows.place(win);
+        if x < -0.5 || y < -0.5 || x + a > w + 0.5 || y + b > h + 0.5 {
+            return Err(format!("{win:?} reaches out of the picture"));
+        }
+    }
+    Ok(())
 }
 fn harmless_bind(b: &Bind) -> bool {
     !matches!(
@@ -43,17 +102,21 @@ fn harmless_bind(b: &Bind) -> bool {
             | Bind::Fullscreen
             | Bind::Borderless
             | Bind::LightLab
-            // Return presses the marked line of a menu, which may be Quit.
+            // Return and space press the marked line of a menu, which may be Quit.
             | Bind::Proceed
     )
 }
 /// One careless move, written as the same steps a script line makes.
 pub(super) fn next(g: &Gate, d: &mut Dice) -> Vec<Op> {
     let (w, h) = g.layout().size;
-    let all = zones(g);
+    let mut all: Vec<_> = zones(g).into_iter().map(|z| z.0).collect();
+    if g.new_screen() {
+        // Places that take a drop or only show a tooltip have no command.
+        all.extend(g.ui.spots.iter().map(|s| g.hud.units(s.rect)));
+    }
     let spot = |d: &mut Dice| match all.len() {
         n if n > 0 && d.below(100) < 65 => {
-            let [x, y, w, h] = all[d.below(n)].0;
+            let [x, y, w, h] = all[d.below(n)];
             (x + w / 2, y + h / 2)
         }
         _ => (d.below(w as usize) as i32, d.below(h as usize) as i32),
@@ -83,7 +146,10 @@ pub(super) fn next(g: &Gate, d: &mut Dice) -> Vec<Op> {
         ),
         _ => {
             let binds: Vec<_> = Bind::ALL.iter().filter(|b| harmless_bind(b)).collect();
-            let code = g.keys.primary(*binds[d.below(binds.len())]);
+            let mut code = g.keys.primary(*binds[d.below(binds.len())]);
+            if code == u16::from(Dik::SPACE.0) && g.ui.windows.halted() {
+                code = 0;
+            }
             let mods = [(256, Dik::LSHIFT), (512, Dik::LCONTROL), (1024, Dik::LMENU)];
             let chord = Chord {
                 mods: mods

@@ -121,6 +121,8 @@ fn frame(p: &mut Paint<'_, '_>, _: [f32; 2]) {
         title: "Window",
         sub: "Small line beside the title",
         purse: Some(85),
+        money: "silver",
+        tally: None,
         tabs: &all,
         side: 190.,
         foot,

@@ -1,6 +1,6 @@
 use super::super::ui::settings::tests::{Folder, game};
 use super::*;
-use crate::gate::{Campaign, resume::SLOTS};
+use crate::gate::{Panel, resume::SLOTS};
 use change::{BIN, renamed};
 use std::time::UNIX_EPOCH;
 
@@ -162,8 +162,8 @@ fn two_saves_never_share_a_name() {
     assert_eq!(g.desk.slots.saves.len(), 2);
     assert_eq!(g.suggest_name(), "Silver Mines I");
     save(&mut g, 4, "Silver Mines I");
-    assert_eq!(g.suggest_name(), "Silver Mines I 2");
-    for slot in [0, 1, 6, 11, 12, 99] {
+    assert_eq!(g.suggest_name(), "Silver Mines I (2)");
+    for slot in [0, 1, 6, 11, PLACES, PLACES + 1] {
         assert!(g.save_as(slot, "x").is_err() && g.rename_slot(slot, "x").is_err());
     }
 }
@@ -201,15 +201,64 @@ fn a_deleted_save_waits_when_all_places_are_taken() {
     let mut g = game(&f.0);
     save(&mut g, 2, "Old");
     g.delete_slot(2).unwrap();
-    for n in 2..6 {
-        save(&mut g, n, &format!("New {n}"));
+    save(&mut g, 2, "New");
+    for n in own_places().skip(1) {
+        std::fs::copy(f.0.join(file_name(2)), f.0.join(file_name(n))).unwrap();
     }
+    g.refresh_slots();
+    settled(&mut g);
     let file = g.desk.slots.deleted[0].file.clone();
     let no = g.restore_slot(&file).unwrap_err();
     assert_eq!(no, "All places are taken. Delete another save first.");
     settled(&mut g);
     assert_eq!(g.desk.slots.deleted.len(), 1);
-    assert_eq!(g.desk.slots.saves.len(), 4);
+    assert_eq!(g.desk.slots.saves.len(), OWN);
+}
+
+/// The first four are full, as an older build leaves them. The fifth is a save
+/// like every other.
+#[test]
+fn there_is_room_for_more_than_four_saves() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    for n in 2..6 {
+        save(&mut g, n, &format!("Night {n}"));
+    }
+    let next = g.desk.slots.free().unwrap();
+    assert_eq!(file_name(next), "manual-5.json");
+    assert_eq!(resume::slot_label(next), "Slot 5");
+    g.campaign.willpower = 3;
+    save(&mut g, next, "Night 6");
+    assert_eq!(g.note, "Saved as Night 6.");
+    assert_eq!(g.desk.slots.get(next).unwrap().kind, Kind::Own);
+    assert_ne!(g.desk.slots.free(), Some(next));
+    for n in 2..6 {
+        g.delete_slot(n).unwrap();
+    }
+    settled(&mut g);
+    assert_eq!(g.desk.slots.newest().unwrap().slot, next);
+    g.rename_slot(next, "Night 7").unwrap();
+    g.delete_slot(next).unwrap();
+    settled(&mut g);
+    assert!(!f.0.join("manual-5.json").exists());
+    let file = g.desk.slots.deleted[0].file.clone();
+    g.restore_slot(&file).unwrap();
+    settled(&mut g);
+    assert_eq!(g.desk.slots.get(next).unwrap().title(), "Night 7");
+    g.load_slot(next).unwrap();
+    assert_eq!(g.reload.unwrap().willpower, 3);
+}
+
+#[test]
+fn every_place_has_a_file_of_its_own() {
+    assert_eq!(own_places().count(), OWN);
+    assert_eq!(file_name(PLACES - 1), format!("manual-{OWN}.json"));
+    for n in 0..PLACES {
+        assert_eq!(place_of(&file_name(n)), Some(n));
+    }
+    for strange in ["manual-0.json", "manual-05.json", "manual-100.json", "x"] {
+        assert_eq!(place_of(strange), None, "{strange}");
+    }
 }
 
 /// Everything is ordered at once, while the writer has not even begun.
@@ -295,7 +344,7 @@ fn a_picture_belongs_to_the_save_it_was_taken_for() {
     save(&mut g, 2, "Mine");
     settled(&mut g);
     let shot = g.desk.slots.get(2).unwrap().picture.clone().unwrap();
-    assert_eq!((shot.width, shot.height), (320, 180));
+    assert_eq!((shot.width, shot.height), (640, 360));
     assert_eq!(&shot.rgba[..4], [200, 40, 80, 255]);
     // A quicksave takes the next picture of the world.
     g.panel = Panel::World;
@@ -334,7 +383,7 @@ fn a_bad_picture_does_no_harm() {
     settled(&mut g);
     assert!(picture::shrink(0, 5, &[]).is_none());
     let wide = picture::shrink(3440, 10, &vec![9; 3440 * 30]).unwrap();
-    assert_eq!((wide.width, wide.height), (320, 1));
+    assert_eq!((wide.width, wide.height), (640, 2));
     assert!(wide.rgba.chunks_exact(4).all(|p| p == [9, 9, 9, 255]));
 }
 
@@ -545,7 +594,7 @@ fn a_save_that_comes_back_does_not_share_a_name() {
     settled(&mut g);
     let mut all = titles(&g);
     all.sort();
-    assert_eq!(all, ["Mine", "Mine 2"]);
+    assert_eq!(all, ["Mine", "Mine (2)"]);
     // A place without a name shows its number, which may be a name as well.
     g.rename_slot(2, "Slot 3").unwrap();
     assert!(g.name_problem(4, "").is_some());
@@ -588,6 +637,38 @@ fn a_failure_is_not_covered_by_the_next_success() {
 }
 
 /// The result of a save can arrive in the game that was loaded after it.
+/// In the first moment of a place the hero still glows. The autosave of the
+/// arrival waits for the light, a quicksave does not.
+#[test]
+fn the_autosave_of_an_arrival_waits_for_the_light() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    settled(&mut g);
+    let s = &mut g.desk.slots;
+    s.autosaved = Some(Instant::now());
+    s.seen = Duration::ZERO;
+    s.bare = vec![0];
+    assert!(!g.wants_picture());
+    g.desk.slots.bare.push(1);
+    assert!(g.wants_picture());
+    let s = &mut g.desk.slots;
+    s.bare = vec![0];
+    // Ten slow pictures are a long time, but the light has hardly moved.
+    for _ in 0..10 {
+        g.play_on(Duration::from_secs(1));
+    }
+    assert!(!g.wants_picture());
+    for _ in 0..20 {
+        g.play_on(Duration::from_secs(1));
+    }
+    assert!(g.wants_picture());
+    // What a new save will show is the world of now, not the chosen save.
+    assert!(g.desk.slots.view().is_none());
+    picture(&mut g, 90);
+    settled(&mut g);
+    assert_eq!(g.desk.slots.view().unwrap().rgba[0], 90);
+}
+
 #[test]
 fn a_loaded_game_takes_no_picture_for_the_one_before() {
     let f = Folder::new();
@@ -678,4 +759,29 @@ fn a_protected_file_stays_as_it_is() {
         assert!(kept && titles(&g) == ["Mine"]);
         assert!(g.desk.slots.notice.contains("The previous save is intact."));
     }
+}
+
+#[test]
+fn a_picture_is_ordered_only_when_one_is_wanted() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    g.tend_saves();
+    settled(&mut g);
+    g.panel = Panel::World;
+    let image = || Some((4, 2, vec![90; 24]));
+    assert!(!g.scene_arrived(None), "nothing asks for one");
+    g.quicksave();
+    settled(&mut g);
+    assert!(g.scene_arrived(None), "the quick save has none yet");
+    assert!(g.scene_arrived(None), "still on its way");
+    assert!(!g.scene_arrived(image()));
+    settled(&mut g);
+    assert!(f.0.join(SLOTS[1]).with_extension("png").exists());
+    assert!(!g.scene_arrived(None), "it has its picture");
+    g.ask_picture();
+    assert!(g.scene_arrived(None));
+    g.panel = Panel::Menu;
+    assert!(!g.scene_arrived(image()), "a picture of a menu is none");
+    g.panel = Panel::World;
+    assert!(g.scene_arrived(None), "it is still wanted");
 }

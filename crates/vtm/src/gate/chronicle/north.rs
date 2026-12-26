@@ -129,14 +129,14 @@ impl Gate {
             Cue::Shem | Cue::MendelAgain | Cue::GarinolReturn => (),
             Cue::MendelShem if n.shem == Shem::Carried && !n.blessing => {
                 n.blessing = true;
-                self.log("Mendel’s blessing   /   Shem returned".into());
+                self.log("Mendel gave you the shem with his blessing.".into());
             }
             Cue::GarinolShem if n.shem == Shem::Carried => {
                 n.shem = Shem::Garinol;
                 let mut c = self.snapshot();
                 c.recruit_serena();
                 self.reload = Some(c);
-                self.log("Serena joined   /   Shem delivered".into());
+                self.log("Serena joined you. Garinol has the shem.".into());
                 return true;
             }
             _ => return false,

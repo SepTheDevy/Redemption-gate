@@ -4,7 +4,7 @@ use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, WindowHandle,
 };
 use sdl3::event::{Event, WindowEvent as SdlWindowEvent};
-use sdl3::keyboard::Mod;
+use sdl3::keyboard::{Keycode, Mod, Scancode};
 use sdl3::mouse::{Cursor, MouseButton as SdlButton, MouseWheelDirection};
 use sdl3::pixels::PixelFormat;
 use sdl3::surface::Surface;
@@ -12,7 +12,7 @@ use sdl3::surface::Surface;
 use super::trace::{Subsystem, Trace};
 use super::{Activity, DisplayMode, WindowConfig, WindowEvent};
 use crate::clip::SdlClipboard;
-use crate::input::{DeviceInput, Input, MouseButton, Viewport};
+use crate::input::{DeviceInput, Dik, Input, MouseButton, Viewport, dik, printed};
 
 #[derive(Debug, thiserror::Error)]
 pub enum WindowError {
@@ -73,6 +73,7 @@ impl Window {
             .event_pump()
             .map_err(|e| WindowError::Init(e.to_string()))?;
         video.text_input().start(&window);
+        printed::learn(|key| writes(key.to_scancode()?));
         log::info!(
             "window: SDL {} ({}), {}x{} {:?}",
             sdl3::version::version(),
@@ -139,6 +140,10 @@ impl Window {
                     repeat,
                     ..
                 } => {
+                    let key = dik::from_scancode(sc as u32);
+                    if !repeat && key.is_some_and(|k: Dik| printed::stale(k, writes(sc as u32))) {
+                        printed::learn(|key| writes(key.to_scancode()?));
+                    }
                     input.device(
                         DeviceInput::Key {
                             scancode: sc as u32,
@@ -503,6 +508,17 @@ impl HasDisplayHandle for Window {
     fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
         self.window.display_handle()
     }
+}
+
+/// What a key writes on the player's keyboard, as a capital. `None` for what the
+/// window layer has no name for.
+fn writes(scancode: u32) -> Option<char> {
+    let place = Scancode::from_i32(scancode as i32)?;
+    let none = sdl3::sys::keycode::SDL_KMOD_NONE;
+    let code = Keycode::from_scancode(place, none, true)?.to_ll().0;
+    let c = char::from_u32(code).filter(|c| *c > ' ')?;
+    let mut capital = c.to_uppercase();
+    (capital.len() == 1).then(|| capital.next()).flatten()
 }
 
 fn ctrl(m: Mod) -> bool {

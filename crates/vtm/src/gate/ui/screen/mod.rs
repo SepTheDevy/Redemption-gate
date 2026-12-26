@@ -6,10 +6,12 @@
 //! where a part stands, and only [`dock::lay`] where something stands in the
 //! group at the lower edge.
 use super::{gesture::Ms, look::Paint, tip::DELAYS};
-use crate::gate::Gate;
+use crate::gate::{Gate, Phase};
 use place::{LogSize, Part, Place, Screen, Wish};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeStruct};
 
+pub(in crate::gate) mod called;
+pub(in crate::gate) mod chain;
 pub mod choice;
 pub mod dock;
 pub mod goal;
@@ -103,13 +105,19 @@ impl<'de> Deserialize<'de> for Wishes {
 impl Gate {
     /// Where every part of the main screen stands in a picture of this size.
     pub(in crate::gate) fn arranged(&self, pixels: (u32, u32)) -> Screen {
-        place::lay(&Wish {
+        let screen = place::lay(&Wish {
             size: [pixels.0 as f32, pixels.1 as f32],
             scale: self.settings.interface_size as f32 / 100.,
             heads: self.team().clamp(1, 4) as u8,
             log: self.settings.screen.log,
             rows: self.bar_sight().rows as u8,
-        })
+        });
+        // Outside a fight there is no order of the turns to leave room for.
+        if self.phase == Phase::Explore {
+            screen.without_turns()
+        } else {
+            screen
+        }
     }
 }
 
@@ -119,7 +127,29 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, screen: &Screen) {
     let seen = |part: &Part| g.settings.screen.shows(*part);
     for part in Part::ALL.into_iter().filter(seen) {
         let at = screen.at(part);
-        p.part(at.rect, at.unit, |p| one(part)(g, p, at));
+        if part == Part::Target {
+            p.ui.screen.hover = super::view::bits::pointed(g, p.ui.hot.map(|h| h.0));
+        }
+        let by = below(part).map_or(0., |share| {
+            let place = p.ui.unit.design_rect(at.rect);
+            p.ui.windows.over(place, share, p.now, p.ui.motion)
+        });
+        let whole = |p: &mut Paint<'_, '_>| one(part)(g, p, at);
+        match by {
+            0. => p.part(at.rect, at.unit, whole),
+            by if by < 1. => p.part(at.rect, at.unit, |p| p.faded(1. - by, whole)),
+            _ => {}
+        }
+    }
+}
+/// How much of a part a window may cover before the part goes away, as half a
+/// line looking out below a frame only disturbs. `None` for what stays.
+fn below(part: Part) -> Option<f32> {
+    match part {
+        Part::Target | Part::Goal | Part::Log => Some(0.1),
+        // On a low picture a large window takes the place of the bar too.
+        Part::Turns | Part::Map | Part::Dock => Some(0.25),
+        Part::Party | Part::Word | Part::Choice => None,
     }
 }
 /// A part that draws itself into its place.

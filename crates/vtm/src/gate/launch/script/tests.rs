@@ -76,15 +76,16 @@ fn mistakes_name_the_line_and_the_word() {
 }
 #[test]
 fn starting_points_open_a_run_and_gestures_do_not() {
-    let all =
-        read("chapter 3\ncompany Wilhem, Serena\nseed 7\ncamp\nsave a b.json\ntitle").unwrap();
+    let all = read("chapter 3\ncompany Wilhem, Serena\nseed 7\nxp 200\ncamp\nsave a b.json\ntitle")
+        .unwrap();
     assert!(all.iter().all(|l| l.cmd.opens()));
     assert_eq!(all[0].cmd, Command::Start(Start::Chapter(3)));
     assert_eq!(
         all[1].cmd,
         Command::Company(vec![Person::Wilhem, Person::Serena])
     );
-    assert_eq!(all[4].cmd, Command::Start(Start::Save("a b.json".into())));
+    assert_eq!(all[3].cmd, Command::Learned(200));
+    assert_eq!(all[5].cmd, Command::Start(Start::Save("a b.json".into())));
     for later in ["size 1280x800", "shapes", "wait 1", "key I", "skip scene"] {
         assert!(!one(later).opens(), "{later}");
     }
@@ -133,6 +134,12 @@ fn gestures_take_targets_buttons_and_modifiers() {
         key: Dik::TAB,
     };
     assert_eq!(one("hold shift+Tab 300"), Command::Hold(tab, 300));
+    let alt = Chord {
+        mods: vec![],
+        key: Dik::LMENU,
+    };
+    assert_eq!(one("down alt"), Command::Stay(alt.clone(), true));
+    assert_eq!(one("up alt"), Command::Stay(alt, false));
 }
 #[test]
 fn a_response_tells_keys_from_actions() {
@@ -434,4 +441,54 @@ fn a_folder_with_another_name_is_never_emptied() {
     drop(p);
     assert!(dir.join("autosave.json").exists());
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn careless_hands_know_the_buttons_of_the_new_windows() {
+    use crate::gate::ui::{
+        flow::Order,
+        window::{BAG, Win},
+        windows::parts::{Deed, menus, saves},
+    };
+    let deed = |d| Action::Ui(Order::Deed(d));
+    assert!(random::harmful(deed(Deed::Saves(saves::Deed::Load(0)))));
+    assert!(random::harmful(deed(Deed::Menus(menus::Deed::Load(0)))));
+    assert!(!random::harmful(deed(Deed::Saves(saves::Deed::Cancel))));
+    // What is still open at the end of a storm has a name.
+    let mut g = scene();
+    g.hud.new_screen = true;
+    assert_eq!(random::left_open(&g), None);
+    g.ui.windows.area = [1920., 1080.];
+    g.ui.windows.show(Win::Character, BAG, 0);
+    assert_eq!(
+        random::left_open(&g).as_deref(),
+        Some("the window Character")
+    );
+    assert_eq!(random::tidy(&g), Ok(()));
+}
+#[test]
+fn the_new_screen_holds_for_the_whole_file() {
+    let mut s = Script {
+        lines: read("new-screen\nmine\nseed 5\nwait 1\ncamp\nwait 1").unwrap(),
+        at: 0,
+        shape: None,
+        setup: Default::default(),
+        open: None,
+        size: SIZE,
+        step: STEP,
+        run: Default::default(),
+        report: report::Report::bare(),
+        profile: Profile::default(),
+    };
+    let first = |s: &mut Script| {
+        let (mut c, mut q, mut t, mut n) = (Campaign::default(), None, false, 0);
+        s.first(None, &mut c, &mut q, &mut t, &mut n).unwrap();
+        n
+    };
+    assert_eq!(first(&mut s), 5);
+    assert!(s.new_screen());
+    s.at += 1;
+    // The seed is a wish for one part, the screen is not.
+    assert_ne!(first(&mut s), 5);
+    assert!(s.new_screen());
 }

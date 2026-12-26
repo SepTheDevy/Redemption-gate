@@ -10,7 +10,7 @@ use super::*;
 use hotbar::Edit;
 use interface::Adjust;
 
-const USELESS: &str = "Only things that can be used go on the bar.";
+const USELESS: &str = "Only items that can be used go on the bar.";
 
 /// What a gesture on a spot of the bar means.
 pub fn touch(g: &Gate, s: &mut Screen, t: &Touch) -> Option<Does> {
@@ -98,7 +98,7 @@ fn source(g: &Gate, load: Load, picked: &Picked) -> Option<Result<Source, &'stat
         Load::Power(p) => window(Tile::Blood(p)),
         Load::Items(_) => {
             let [key] = picked.keys[..] else {
-                return Some(Err("Take one thing at a time."));
+                return Some(Err("Take one item at a time."));
             };
             let item = match key {
                 Key::Kind(item) => item,

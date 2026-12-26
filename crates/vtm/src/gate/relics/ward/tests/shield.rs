@@ -194,7 +194,7 @@ fn a_strike_that_cannot_be_made_is_lost_and_the_log_says_why() {
         ),
         (
             |g, _| g.units[2].at = [300., 0., 0.],
-            "No enemy is within reach.",
+            "No foe is within reach.",
         ),
         (
             |g, i| g.units[i].f.wounds = 6,
@@ -265,7 +265,7 @@ fn a_strike_at_one_body_alone_does_not_blame_another_foe() {
             |u| u.f.wounds = u.f.health(),
             "Nobody it may hit is within reach.",
         ),
-        (|u| u.at = [900., 0., 0.], "No enemy is within reach."),
+        (|u| u.at = [900., 0., 0.], "No foe is within reach."),
     ];
     for (gone, why) in cases {
         let (mut g, h) = fight(&[SWORD; 2]);

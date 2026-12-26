@@ -1,6 +1,9 @@
 //! How the game itself behaves.
 use super::{
-    super::super::{keys::Reaction, level::Level},
+    super::super::{
+        keys::{Habit, Reaction},
+        level::Level,
+    },
     Choice, Item, Kind, Source, free,
 };
 
@@ -15,6 +18,7 @@ const ANSWERS: &[Choice] = &[
     ("Parry", "Parry by itself while you can."),
     ("Dodge", "Dodge by itself while you can."),
     ("Block", "Block by itself while you can."),
+    ("Never", "Take every attack without a question."),
 ];
 const HEALTH: &[Choice] = &[
     ("Standard", "As the rules have it."),
@@ -29,7 +33,7 @@ pub(super) const ITEMS: &[Item] = &[
     Item {
         id: "enemies",
         group: "Fight",
-        name: "Enemies",
+        name: "Foes",
         hint: "How well they fight. Their traits and health stay the same.",
         kind: Kind::Choice(LEVELS),
         source: Source::Level,
@@ -50,7 +54,7 @@ pub(super) const ITEMS: &[Item] = &[
         id: "foes",
         group: "Fight",
         name: "Enemy turns",
-        hint: "How fast enemies move and strike. Your own figures keep their pace.",
+        hint: "How fast foes move and strike. Your own figures keep their pace.",
         kind: Kind::Choice(SPEEDS),
         source: Source::Settings(|s| s.foes as i32),
         write: |g, v| g.tune(|s| s.foes = v as usize),
@@ -62,24 +66,27 @@ pub(super) const ITEMS: &[Item] = &[
         name: "When you are attacked",
         hint: "What your people do against an attack.",
         kind: Kind::Choice(ANSWERS),
-        source: Source::Keys(|k| k.reaction() as i32),
+        source: Source::Keys(|k| match k.habit() {
+            Habit::Ask => 0,
+            Habit::Auto(r) => r as i32,
+            Habit::Never => 4,
+        }),
         write: |g, v| {
-            g.set_reaction(
-                [
-                    Reaction::Ask,
-                    Reaction::Parry,
-                    Reaction::Dodge,
-                    Reaction::Block,
-                ][v as usize],
-            );
+            g.set_answer(match v {
+                1 => Habit::Auto(Reaction::Parry),
+                2 => Habit::Auto(Reaction::Dodge),
+                3 => Habit::Auto(Reaction::Block),
+                4 => Habit::Never,
+                _ => Habit::Ask,
+            });
         },
         blocked: free,
     },
     Item {
         id: "pause",
         group: "World",
-        name: "World waits behind windows",
-        hint: "Nobody moves while a window is open. In a fight this is always so.",
+        name: "World waits",
+        hint: "Nobody moves while a window is open. Always so in a fight.",
         kind: Kind::Switch,
         source: Source::Settings(|s| s.taste.pause.into()),
         write: |g, v| g.tune(|s| s.taste.pause = v == 1),
@@ -99,7 +106,7 @@ pub(super) const ITEMS: &[Item] = &[
         id: "hints",
         group: "World",
         name: "Hints",
-        hint: "A line at the lower edge names a key when it helps. Each comes once.",
+        hint: "A line on the screen names a key when it helps. Each comes once.",
         kind: Kind::Switch,
         source: Source::Settings(|s| s.taste.hints.into()),
         write: |g, v| g.tune(|s| s.taste.hints = v == 1),

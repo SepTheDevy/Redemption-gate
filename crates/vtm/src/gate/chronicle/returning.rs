@@ -122,7 +122,7 @@ impl Gate {
                     // treated as a level-seven omission on this Road.
                     self.conscience(sin);
                 }
-                self.log("Fragment of Nod   /   Ecaterina".into());
+                self.log("Ecaterina has the fragment of Nod.".into());
             }
             Cue::TooLate => s.city.too_late = true,
             _ => return false,

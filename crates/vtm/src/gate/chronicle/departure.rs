@@ -156,10 +156,10 @@ impl Gate {
                 if let Some(sin) = sin {
                     // Story flag 107. A conscience check replaces the scripted
                     // automatic loss for abandoning a mortal to danger.
-                    self.log("Anezka forsaken   /   Conscience".into());
+                    self.log("You forsook Anezka. Your conscience is tested.".into());
                     self.conscience(sin);
                 } else {
-                    self.log("Stand by Anezka".into());
+                    self.log("You stand by Anezka.".into());
                 }
             }
             Cue::Leave | Cue::Farewell if s.departure.ready && !s.departure.farewell => {

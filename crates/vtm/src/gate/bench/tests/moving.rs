@@ -198,7 +198,7 @@ fn a_refused_move_says_why_and_leaves_every_bag_alone() {
             m.bag.add(Mail, u16::MAX);
         }
     };
-    let combat = "Change equipment, fit gems and read scrolls between encounters.";
+    let combat = "Change equipment, fit gems and read scrolls between fights.";
     for (change, button, reason) in [
         (worn, E::Hand(11, Serena), "Unequip it first."),
         (worn, E::Store(11), "Unequip it first."),

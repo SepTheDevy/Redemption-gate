@@ -58,7 +58,7 @@ impl Gate {
             Invade if other.is_some_and(|u| u.thought().invaded) => {
                 Some("This mind is closed to you.")
             }
-            Flight if m.astral => Some("Once per encounter."),
+            Flight if m.astral => Some("Once per fight."),
             Mask if m.disguised => Some("Only one disguise per fight."),
             Vanish | Cloak if self.rules.grip.is_some() => Some("Break free first."),
             Vanish | Cloak if m.vanished => Some("Already tried to vanish."),
@@ -95,6 +95,20 @@ impl Gate {
             Mask => Pool("Manipulation", 3, "Performance", subtle, 7),
             Vanish | Cloak => Pool("Intelligence", clever, "Stealth", subtle, 6),
             _ => return None,
+        })
+    }
+
+    /// Wits and Alertness of somebody who looks on.
+    pub(in crate::gate) fn watch_traits(&self, i: usize) -> (u8, u8) {
+        let u = &self.units[i];
+        (u.f.wits, u.role.ambush_traits().1)
+    }
+    /// The one of them who notices most.
+    pub(in crate::gate) fn watcher(&self, near: &[usize]) -> Option<usize> {
+        let there = near.iter().copied().filter(|&k| k < self.units.len());
+        there.max_by_key(|&k| {
+            let (wits, alert) = self.watch_traits(k);
+            wits + alert
         })
     }
 
@@ -171,15 +185,10 @@ impl Gate {
                 }
             }
             Vanish | Cloak => {
-                let Some(&j) = near.iter().max_by_key(|&&k| {
-                    let u = &self.units[k];
-                    u.f.wits + u.role.ambush_traits().1
-                }) else {
+                let Some(j) = self.watcher(near) else {
                     return;
                 };
-                let best = &self.units[j];
-                let w = best.f.wits;
-                let alert = best.role.ambush_traits().1;
+                let (w, alert) = self.watch_traits(j);
                 let v = self.profile(j);
                 let d = self.action_roll(j, v.pool_for(w + alert, false), 6);
                 let net = n.saturating_sub(d.successes);
@@ -192,7 +201,7 @@ impl Gate {
                 let caster = self.campaign.party.lead;
                 self.units[HERO].thought_mut().vanished = true;
                 let (outcome, why) = match net {
-                    0 => ("Resisted", "The enemy keeps sight of you."),
+                    0 => ("Resisted", "The foe keeps sight of you."),
                     1..=3 => (
                         "Fading",
                         "Two fewer dice on attacks against you until your next action.",

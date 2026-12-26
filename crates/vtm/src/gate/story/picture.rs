@@ -5,25 +5,38 @@
 //! texture for each pixel. Here the nearest floor is painted first, a pixel is
 //! never painted twice, and the finished sheet stays until the level looks
 //! different. The work is cut into short pieces.
+//!
+//! It looks like the small map: dark stone with a silver rim, and hatching
+//! where the rock begins.
 use super::super::{canvas::shade, nav::Map};
 use super::{
     notes::Seen,
     view::{Flat, Frame},
 };
+use std::ops::Range;
 
 /// The longest side of a sheet. Closer looks enlarge the sheet.
 const LARGEST: u32 = 2048;
 /// Pixels between two looks at the clock.
 const PIECE: usize = 1024;
-/// Floors this near to the hero's own height are drawn in the warm colour.
+/// Floors this near to the hero's own height are the light ones.
 const NEAR: f32 = 150.;
 /// Of two floors over each other the nearer one is on top. The hero has to
 /// climb this far before that is looked at anew. Colours change at once.
 const CLIMB: f32 = 24.;
 
-const FLOOD: u32 = 0xff28_5873;
-const LEVEL: u32 = 0xff90_7051;
-const OTHER: u32 = 0xff6d_615a;
+const FLOOD: u32 = 0xff2a_5263;
+const LEVEL: u32 = 0xff5e_566c;
+const OTHER: u32 = 0xff36_313f;
+const RIM: u32 = 0xffc9_c6d8;
+/// Around the floors, in front of what lies behind the plan. Only floors are
+/// without any light coming through.
+const DROP: u32 = 0x000a_0810;
+const HATCH: u32 = 0x0068_6478;
+/// Free around the level, as a part of its longer side.
+const MARGIN: f32 = 0.025;
+/// How far from a floor the hatching ends, in pixels of a plain sheet.
+const REACH: f32 = 26.;
 
 /// What a sheet depends on.
 #[derive(Clone, Copy, Debug)]
@@ -64,6 +77,7 @@ struct Work {
     next: usize,
     /// The next row of the floor in work.
     row: Option<i32>,
+    edge: Edge,
 }
 #[derive(Default)]
 pub(in crate::gate) struct Picture {
@@ -86,9 +100,14 @@ pub(in crate::gate) fn wanted(f: &Frame, scale: f32) -> [u32; 2] {
     span.map(|v| ((v * grain).round() as u32).clamp(1, LARGEST))
 }
 
-/// The floor of the level, without its heights.
+/// The floor of the level, without its heights, and a little room around it.
 pub(in crate::gate) fn floor(map: &Map) -> (Flat, Flat) {
-    ([map.min[0], map.min[1]], [map.max[0], map.max[1]])
+    let longest = (map.max[0] - map.min[0]).max(map.max[1] - map.min[1]);
+    let free = longest.max(0.) * MARGIN;
+    (
+        [map.min[0] - free, map.min[1] - free],
+        [map.max[0] + free, map.max[1] + free],
+    )
 }
 
 impl Picture {
@@ -155,6 +174,7 @@ impl Work {
         // At the same distance the later floor is on top, as it always was.
         let far = |i: usize| (map.faces[i].centre[2] - look.height).abs() as i32;
         order.sort_by_key(|&i| (far(i), std::cmp::Reverse(i)));
+        let edge = Edge::round(map, &order, look.size);
         Self {
             sheet: Sheet {
                 size: look.size,
@@ -164,9 +184,10 @@ impl Work {
             order,
             next: 0,
             row: None,
+            edge,
         }
     }
-    /// True when the last floor is painted.
+    /// True when the last floor and its rim are painted.
     fn go(&mut self, map: &Map, more: &mut impl FnMut() -> bool) -> bool {
         let mut spent = 0;
         while let Some(&i) = self.order.get(self.next) {
@@ -186,7 +207,169 @@ impl Work {
             self.next += 1;
             spent += 8;
         }
+        while self.edge.step(&mut self.sheet) {
+            spent += self.edge.across.len();
+            if spent >= PIECE {
+                spent = 0;
+                if !more() {
+                    return false;
+                }
+            }
+        }
         true
+    }
+}
+
+/// The rim of the floors and the hatching around them, painted row by row over
+/// the finished floors.
+#[derive(Default)]
+struct Edge {
+    /// How far each pixel is from the next one of the other kind, floor or no
+    /// floor: 3 for a step to the side, 4 for one across.
+    far: Vec<u8>,
+    row: usize,
+    /// The part of the sheet with floors and what is around them. The rest
+    /// stays empty, and most of a level nobody has walked through is rest.
+    across: Range<usize>,
+    down: Range<usize>,
+}
+fn solid(c: u32) -> bool {
+    c >> 24 == 0xff
+}
+fn blend(under: u32, over: u32, part: f32) -> u32 {
+    let (a, b) = (under.to_le_bytes(), over.to_le_bytes());
+    let f = |i: usize| (f32::from(a[i]) + (f32::from(b[i]) - f32::from(a[i])) * part) as u8;
+    u32::from_le_bytes([f(0), f(1), f(2), a[3]])
+}
+/// How thick the lines are: a closer look has a larger sheet, and its lines
+/// keep their strength.
+fn thick(size: [u32; 2]) -> f32 {
+    (size[0].max(size[1]) as f32 / 1000.).clamp(1., 2.)
+}
+impl Edge {
+    fn round(map: &Map, order: &[usize], size: [u32; 2]) -> Self {
+        let (lo, hi) = floor(map);
+        let free = REACH * thick(size) + 2.;
+        let corners = || order.iter().flat_map(|&i| &map.faces[i].corners);
+        let span = |k: usize| {
+            let long = size[k] as f32;
+            let at = |v: f32| (v - lo[k]) / (hi[k] - lo[k]).max(1.) * long;
+            let from = corners().map(|c| at(c[k])).fold(f32::MAX, f32::min) - free;
+            let to = corners().map(|c| at(c[k])).fold(f32::MIN, f32::max) + free;
+            let (from, to) = (from.clamp(0., long), to.clamp(0., long).ceil());
+            // The sheet counts from above, the world from below.
+            if k == 0 {
+                from as usize..to as usize
+            } else {
+                (long - to) as usize..(long - from).ceil() as usize
+            }
+        };
+        Self {
+            across: span(0),
+            down: span(1),
+            ..Self::default()
+        }
+    }
+    /// Paints one more row. False when all are done.
+    fn step(&mut self, sheet: &mut Sheet) -> bool {
+        let [w, h] = sheet.size.map(|v| v as usize);
+        let rows = self.down.len();
+        if rows == 0 || self.across.is_empty() {
+            return false;
+        }
+        self.far.resize(w * h, u8::MAX);
+        let (row, round) = (self.down.start + self.row % rows, self.row / rows);
+        match round {
+            0 => close(&mut sheet.pixels, w, h, row, self.across.clone()),
+            1 => self.measure(&sheet.pixels, w, h, row, false),
+            2 => {
+                let row = self.down.end - 1 - self.row % rows;
+                self.measure(&sheet.pixels, w, h, row, true);
+                // The row below is not needed any more.
+                if row + 1 < self.down.end {
+                    self.paint(sheet, row + 1);
+                }
+                if row == self.down.start {
+                    self.paint(sheet, row);
+                }
+            }
+            _ => return false,
+        }
+        self.row += 1;
+        true
+    }
+    /// The way down looks back and up, the way up looks ahead and down.
+    fn measure(&mut self, pixels: &[u32], w: usize, h: usize, y: usize, up: bool) {
+        let steps: [(i32, i32, u8); 4] = [(-1, 0, 3), (-1, -1, 4), (0, -1, 3), (1, -1, 4)];
+        let turn = if up { -1 } else { 1 };
+        let across = self.across.clone();
+        for k in 0..across.len() {
+            let x = if up {
+                across.end - 1 - k
+            } else {
+                across.start + k
+            };
+            let at = y * w + x;
+            let own = solid(pixels[at]);
+            let mut far = self.far[at];
+            for (dx, dy, long) in steps {
+                let (a, b) = (x as i32 + dx * turn, y as i32 + dy * turn);
+                if a < 0 || b < 0 || a >= w as i32 || b >= h as i32 {
+                    continue;
+                }
+                let next = b as usize * w + a as usize;
+                let way = if solid(pixels[next]) == own {
+                    self.far[next].saturating_add(long)
+                } else {
+                    long
+                };
+                far = far.min(way);
+            }
+            self.far[at] = far;
+        }
+    }
+    fn paint(&self, sheet: &mut Sheet, y: usize) {
+        let [w, h] = sheet.size.map(|v| v as usize);
+        let thick = thick(sheet.size);
+        let across = self.across.clone();
+        let row = &mut sheet.pixels[y * w..(y + 1) * w];
+        for x in across {
+            let p = &mut row[x];
+            let far = f32::from(self.far[y * w + x]) / 3. / thick;
+            if solid(*p) {
+                *p = match far {
+                    f if f < 2.1 => blend(*p, RIM, 0.9),
+                    f if f < 2.8 => blend(*p, RIM, 0.35),
+                    f if f < 5.5 => shade(*p, 0.8),
+                    _ => *p,
+                };
+                continue;
+            }
+            let round = (9. * thick) as usize;
+            let line = (x + round * h - y % round) % round < (1.4 * thick).round() as usize;
+            *p = match far {
+                f if f < 1.1 => 0x7000_0000 | (RIM & 0x00ff_ffff),
+                f if f < 2.8 => 0xb000_0000 | DROP,
+                f if f < REACH && line => ((215. * (1. - f / REACH)) as u32) << 24 | HATCH,
+                _ => 0,
+            };
+        }
+    }
+}
+/// Fills a gap of up to three pixels between two floors with what is before it.
+fn close(pixels: &mut [u32], w: usize, h: usize, y: usize, across: Range<usize>) {
+    for x in across {
+        let at = y * w + x;
+        if solid(pixels[at]) {
+            continue;
+        }
+        let side = x > 0 && solid(pixels[at - 1]);
+        let below = y > 0 && solid(pixels[at - w]);
+        if side && (1..4).any(|k| x + k < w && solid(pixels[at + k])) {
+            pixels[at] = pixels[at - 1];
+        } else if below && (1..4).any(|k| y + k < h && solid(pixels[at + k * w])) {
+            pixels[at] = pixels[at - w];
+        }
     }
 }
 
@@ -205,19 +388,12 @@ impl Brush {
     fn new(map: &Map, face: usize, sheet: &Sheet) -> Self {
         let f = &map.faces[face];
         let [w, h] = sheet.size.map(|v| v as f32);
-        let grain = [
-            (map.max[0] - map.min[0]).max(1.) / w,
-            (map.max[1] - map.min[1]).max(1.) / h,
-        ];
+        let (lo, hi) = floor(map);
+        let grain = [(hi[0] - lo[0]).max(1.) / w, (hi[1] - lo[1]).max(1.) / h];
         let corners: Vec<Flat> = f
             .corners
             .iter()
-            .map(|p| {
-                [
-                    (p[0] - map.min[0]) / grain[0],
-                    h - (p[1] - map.min[1]) / grain[1],
-                ]
-            })
+            .map(|p| [(p[0] - lo[0]) / grain[0], h - (p[1] - lo[1]) / grain[1]])
             .collect();
         let top = corners.iter().map(|p| p[1]).fold(f32::MAX, f32::min);
         let end = corners.iter().map(|p| p[1]).fold(f32::MIN, f32::max);
@@ -237,7 +413,7 @@ impl Brush {
                 ((end - 0.5).ceil().min(h)) as i32,
             ],
             color,
-            lo: [map.min[0], map.max[1].max(map.min[1] + 1.)],
+            lo: [lo[0], hi[1].max(lo[1] + 1.)],
             grain,
         }
     }
@@ -320,7 +496,7 @@ mod tests {
                 .pixels
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| **c != 0)
+                .filter(|(_, c)| solid(**c))
             {
                 let [x, y] = place(&map, size, k);
                 assert!(map.faces[i].beside([x, y, 0.]) < 0.01, "floor {i}");
@@ -342,8 +518,29 @@ mod tests {
                 .faces
                 .iter()
                 .any(|f| !f.corners.is_empty() && f.beside([x, y, 0.]) == 0.);
-            assert_eq!(c != 0, on, "{x} {y}");
+            assert_eq!(solid(c), on, "{x} {y}");
         }
+    }
+    /// The rim is silver, the floor inside keeps its colour, and nothing is
+    /// painted far away from a floor.
+    #[test]
+    fn story_the_map_picture_has_a_silver_rim() {
+        let map = rooms();
+        let size = [1000, 300];
+        let mut p = Picture::default();
+        p.step(&map, Some(&all(&map)), 0., size, || true);
+        let pixels = &p.sheet().unwrap().pixels;
+        let row: Vec<u32> = pixels[150_000..151_000].to_vec();
+        let first = row.iter().position(|&c| solid(c)).unwrap();
+        assert!((15..40).contains(&first), "room for the rim: {first}");
+        assert_eq!(row[first], blend(LEVEL, RIM, 0.9));
+        assert_eq!(row[first + 20], LEVEL);
+        assert_eq!(row[first - 2], 0xb000_0000 | DROP);
+        assert_eq!(pixels[0], 0);
+        // A slit between two floors is no wall.
+        let mut slit = [LEVEL, 0, 0, OTHER, 0, 0, 0, 0, LEVEL];
+        close(&mut slit, 9, 1, 0, 0..9);
+        assert_eq!(slit, [LEVEL, LEVEL, LEVEL, OTHER, 0, 0, 0, 0, LEVEL]);
     }
     #[test]
     fn story_the_map_picture_is_only_made_anew_when_it_changed() {

@@ -11,10 +11,12 @@ pub(in crate::gate) const BAR: f32 = 18.;
 impl Paint<'_, '_> {
     /// The search field of a window. Its text and focus live in the interface.
     pub fn search(&mut self, r: Rect, win: super::super::window::Win, hint: &str) {
-        let entry = self.ui.search(win).clone();
-        let focus = self.ui.focus == Some(win);
-        let id = Id::Field(spot::Field::Search(win));
-        self.field(r, id, &entry, hint, focus, Some(Sign::Search));
+        self.search_in(r, spot::Field::Search(win), hint);
+    }
+    pub fn search_in(&mut self, r: Rect, field: spot::Field, hint: &str) {
+        let entry = self.ui.entry(field).clone();
+        let focus = self.ui.focus == Some(field);
+        self.field(r, Id::Field(field), &entry, hint, focus, Some(Sign::Search));
     }
     pub fn field(
         &mut self,
@@ -45,7 +47,11 @@ impl Paint<'_, '_> {
         let room = [at, r[1], r[0] + r[2] - 9. - at, r[3]];
         let text = entry.text();
         if text.is_empty() {
-            self.say(room, hint, plain(16., 0xffb5b2c2));
+            let ink = plain(16., 0xffb5b2c2);
+            // In a narrow field "Search" alone, rather than half a sentence.
+            let whole = self.wide(hint, ink) <= room[2];
+            let short = hint.split(' ').next().filter(|_| !whole);
+            self.say(room, short.unwrap_or(hint), ink);
         }
         if focus || !text.is_empty() {
             self.typed(room, entry, &text, focus);

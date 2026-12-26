@@ -34,6 +34,13 @@ pub(super) struct Cue {
     delivery: Delivery,
 }
 
+#[cfg(test)]
+impl Cue {
+    pub(super) fn worked(&self) -> bool {
+        self.worked
+    }
+}
+
 impl Gate {
     pub(super) fn power_cue(&mut self, p: Power, to: Option<usize>, worked: bool) {
         if let Some(sign) = Sign::power(p) {

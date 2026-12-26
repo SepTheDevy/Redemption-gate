@@ -4,7 +4,7 @@ use vtm_platform::input::{DeviceInput, Injection, InputConfig, MouseEventKind};
 #[test]
 fn the_painted_pointer_is_the_fallback() {
     let mut p = Pointer {
-        given: Some((Kind::Point, SIZE)),
+        given: Some((Shape::default(), SIZE)),
         ..Default::default()
     };
     assert!(p.by_system(true, true, false));
@@ -104,10 +104,18 @@ fn installed_pointers_have_pictures() {
             pointer: [0.; 2],
         },
     );
-    for kind in Kind::ALL {
+    for kind in [Kind::Point, Kind::Attack, Kind::Use] {
         for scale in [1, 2] {
             let (w, h) = (SIZE.0 * scale, SIZE.1 * scale);
-            let p = c.pointer_picture(kind, (w, h)).expect("A picture");
+            let p = c
+                .pointer_picture(
+                    Shape {
+                        kind,
+                        ..Shape::default()
+                    },
+                    (w, h),
+                )
+                .expect("A picture");
             assert_eq!(p.bgra.len(), (w * h * 4) as usize);
             let solid = |x: i32, y: i32| p.bgra[((y * w + x) * 4 + 3) as usize] > 0;
             let count = (0..h).flat_map(|y| (0..w).map(move |x| (x, y)));
@@ -120,6 +128,31 @@ fn installed_pointers_have_pictures() {
                 (0..8 * scale).any(|n| (0..=n).any(|x| solid(x, n - x))),
                 "{kind:?} points elsewhere"
             );
+        }
+    }
+}
+
+/// Every kind has its own shape, points where it is clicked and gives way when
+/// the button goes down.
+#[test]
+fn own_pointers_differ_and_point_at_their_tip() {
+    for side in [26, 39, 58, 78] {
+        let all = Kind::ALL.map(|k| draw::picture(k, false, side).ink);
+        for (n, ink) in all.iter().enumerate() {
+            let kind = Kind::ALL[n];
+            let solid = |x: u32, y: u32| ink[((y * side + x) * 4 + 3) as usize] > 100;
+            let [x, y] = draw::tip(kind).map(|v| (v * side as f32) as u32);
+            assert!(solid(x, y) || solid(x + 1, y + 1), "{kind:?} at {side}");
+            let far = |other: &Vec<u8>| {
+                let off = ink.iter().zip(other).filter(|(a, b)| a.abs_diff(**b) > 60);
+                off.count() as f32 / ink.len() as f32
+            };
+            let down = draw::picture(kind, true, side).ink;
+            assert!(far(&down) > 0.02, "{kind:?} does not move when pressed");
+            for (m, other) in all.iter().enumerate().skip(n + 1) {
+                let other_kind = Kind::ALL[m];
+                assert!(far(other) > 0.03, "{kind:?} looks like {other_kind:?}");
+            }
         }
     }
 }

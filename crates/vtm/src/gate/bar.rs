@@ -48,7 +48,11 @@ pub(super) fn read_slots<'de, D: serde::Deserializer<'de>>(
         for lane in lanes {
             if let Some(tiles) = lane.as_array_mut() {
                 for tile in tiles {
-                    if tile.get("Skill").is_some_and(retired_plan) {
+                    // Also a move this build does not know: a gap, not the
+                    // loss of the whole bar.
+                    if tile.get("Skill").is_some_and(retired_plan)
+                        || serde_json::from_value::<Tile>(tile.clone()).is_err()
+                    {
                         *tile = "Gap".into();
                     }
                 }

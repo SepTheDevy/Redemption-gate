@@ -1,7 +1,7 @@
 //! What the hand costs: one event, and one picture handed over. The time is a
 //! measurement for the optimised build; what must not grow back is counted.
 use super::*;
-use crate::gate::ui::check::alloc::spent;
+use crate::gate::ui::check::alloc::{held, spent};
 use std::time::{Duration, Instant};
 
 /// As many spots as the largest window and the whole screen have together.
@@ -51,6 +51,48 @@ fn a_still_hand_allocates_next_to_nothing() {
     let spots = crowd(&mut t);
     let (n, _) = spent(|| t.g.take_spots(spots));
     assert!(n <= 8, "{n} allocations for a picture");
+}
+
+/// Sixty moves with all their dice are not worked out for every picture, only
+/// the ones in sight. Another target is told on all of them at once.
+#[test]
+fn the_moves_out_of_sight_wait_for_their_turn() {
+    let mut t = Table::with("world fight", Fill::Full, |g| g.ui.wire.probe = None);
+    t.chord(Dik::LSHIFT, Dik::K);
+    t.wait(500);
+    let still = (0..8).map(|_| spent(|| t.see()).0).max().unwrap();
+    t.g.target = Some(t.g.team() + 1);
+    let all = spent(|| t.see()).0;
+    println!("{still} allocations for a still picture, {all} for a new target");
+    assert!(still * 3 < all * 2, "{still} of {all}");
+}
+
+/// A long evening: every window opened and closed again and again. What the
+/// game keeps for them is kept once.
+#[test]
+fn forty_openings_hold_no_more_memory_than_ten() {
+    let mut t = Table::with("world", Fill::Full, |g| g.ui.wire.probe = None);
+    let round = |t: &mut Table| {
+        for dik in [Dik::I, Dik::K, Dik::B, Dik::J, Dik::M, Dik::L, Dik::TAB] {
+            t.key(dik);
+            t.wait(48);
+        }
+        t.key(Dik::F12);
+        t.wait(48);
+        for _ in 0..8 {
+            if t.g.ui.windows.any() {
+                t.key(Dik::ESCAPE);
+                t.wait(200);
+            }
+        }
+        assert!(!t.g.ui.windows.any());
+    };
+    (0..10).for_each(|_| round(&mut t));
+    let ten = held();
+    (0..30).for_each(|_| round(&mut t));
+    let more = held() - ten;
+    println!("{more} bytes more after thirty more rounds");
+    assert!(more < 200_000, "{more} bytes more");
 }
 
 #[test]

@@ -2,11 +2,10 @@
 use super::{
     super::{
         look::{Bar, Paint, Pour, hue::*, strong},
+        queue::SPENT,
         spot::{Rect, Traits},
-        view::{
-            bits,
-            target::{View, view},
-        },
+        view::target::{View, view},
+        world::pointer,
     },
     party::{square, tint},
     place::{Place, TARGET},
@@ -19,7 +18,6 @@ const WIDE: f32 = TARGET[0] - 2. * LEFT;
 const PILL: [f32; 2] = [45., 25.];
 
 pub fn show(g: &Gate, p: &mut Paint<'_, '_>, _at: Place) {
-    p.ui.screen.hover = bits::pointed(g, p.ui.hot.map(|h| h.0));
     let Some(v) = view(g, &p.ui.screen) else {
         return;
     };
@@ -48,17 +46,21 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, _at: Place) {
         ..Bar::default()
     };
     p.meter([LEFT, 31., WIDE, 13.], &bar);
-    pills(p, &v);
+    pills(p, words(&v, pointer::tells(g, p, v.unit)));
 }
 
-/// Wound, chance and the reasons, as many as have room. The tooltip has all.
-fn pills(p: &mut Paint<'_, '_>, v: &View) {
+/// Chance, wound and the reasons. What the sign at the pointer has `told` is
+/// not said again.
+fn words(v: &View, told: bool) -> Vec<(String, u32)> {
     let mut all: Vec<(String, u32)> = Vec::with_capacity(5);
-    if let Some(s) = &v.strike {
+    if let Some(s) = v.strike.as_ref().filter(|_| !told) {
         if let Some(why) = &s.off {
-            all.push((why.clone(), OFF));
+            // The costs above the bar and the end of the turn say it.
+            if why != SPENT {
+                all.push((why.clone(), OFF));
+            }
         } else if let Some(n) = s.chance {
-            all.push((format!("{n} % to hit"), IVORY));
+            all.push((format!("{n}% to hit"), IVORY));
         }
     }
     if v.life.left < v.life.most {
@@ -70,6 +72,10 @@ fn pills(p: &mut Paint<'_, '_>, v: &View) {
             all.push((format!("{sign} {text}"), if *good { MINT } else { RED }));
         }
     }
+    all
+}
+/// As many as have room. The tooltip has all.
+fn pills(p: &mut Paint<'_, '_>, all: Vec<(String, u32)>) {
     let ink = strong(15., IVORY);
     let need = |p: &Paint<'_, '_>, s: &str| (p.wide(s, ink) + 24.).ceil().min(WIDE);
     let (mut sizes, mut sum) = (Vec::with_capacity(all.len()), 0.);
@@ -96,4 +102,46 @@ fn pill(p: &mut Paint<'_, '_>, r: Rect, text: &str, c: u32) {
         text,
         strong(15., c).center(),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gate::ui::{check::stage, view::target::Strike};
+
+    fn fight() -> Gate {
+        let window = stage::WINDOWS.iter().find(|w| w.0 == "world fight");
+        stage::open(window.unwrap().1, (1280, 720), stage::Fill::Plain).0
+    }
+
+    #[test]
+    fn what_the_pointer_says_is_not_said_again() {
+        let mut g = fight();
+        g.target = Some(g.team());
+        let mut v = view(&g, &Default::default()).expect("a chosen foe");
+        let says = |v: &View, told| {
+            let all = words(v, told).into_iter().map(|w| w.0);
+            all.collect::<Vec<_>>()
+        };
+        v.strike = Some(Strike {
+            chance: Some(65),
+            reasons: vec![(true, "Behind".into())],
+            ..Strike::default()
+        });
+        assert!(says(&v, false).contains(&"65% to hit".into()));
+        assert!(!says(&v, true).contains(&"65% to hit".into()));
+        // The reasons stand nowhere else.
+        assert!(says(&v, true).contains(&"+ Behind".into()));
+        v.strike = Some(Strike {
+            off: Some("Out of reach".into()),
+            ..Strike::default()
+        });
+        assert!(says(&v, false).contains(&"Out of reach".into()));
+        assert!(!says(&v, true).contains(&"Out of reach".into()));
+        // The row of costs and the end of the turn tell that the action is gone.
+        g.units[crate::gate::HERO].acted = true;
+        let v = view(&g, &Default::default()).expect("still chosen");
+        assert_eq!(v.strike.as_ref().unwrap().off.as_deref(), Some(SPENT));
+        assert_eq!(says(&v, false), [""; 0]);
+    }
 }

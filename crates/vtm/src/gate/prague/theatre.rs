@@ -2,6 +2,7 @@
 //! on screen during exploration, including the walk to a person or exit.
 use super::super::canvas::*;
 use super::*;
+use crate::gate::ui::sounds::Sound as Heard;
 use inventory::Stall;
 
 fn lines(c: &Canvas, text: &str, max: i32) -> Vec<String> {
@@ -26,7 +27,8 @@ fn lines(c: &Canvas, text: &str, max: i32) -> Vec<String> {
     result
 }
 
-fn speaker(name: &str) -> &str {
+/// The name a player reads for the one the scene calls `name`.
+pub(in crate::gate) fn speaker(name: &str) -> &str {
     match name {
         "StJohn" | "StJohn3" | "StJohn4" => "Knight of St. John",
         "Geza" => "Archbishop Geza",
@@ -100,6 +102,10 @@ impl Gate {
                 Action::Skip,
                 false,
             );
+            return;
+        }
+        // The new windows are drawn over the scene.
+        if self.backdrop().is_some() {
             return;
         }
         if let Some(v) = self.story.shop {
@@ -334,6 +340,11 @@ impl Gate {
     }
 
     pub(in crate::gate) fn stock(&self, v: Visit) -> Vec<(Item, u16, u16)> {
+        self.page(v, self.story.market_ammo)
+    }
+    /// The modern dealers have a second page with ammunition. The old window
+    /// turns it, the new one shows both.
+    pub(in crate::gate) fn page(&self, v: Visit, ammo: bool) -> Vec<(Item, u16, u16)> {
         use Item::*;
         // ClubTen.nbs and CurioShop.nbs both draw vitae. OttoVan.nbs lists the
         // five weapons directly. The firearms module supplies their ammunition.
@@ -349,8 +360,8 @@ impl Gate {
             ];
         }
         if v == Visit::Event(55) {
-            let mut list = self.stock(Visit::Event(65));
-            list.push(if self.story.market_ammo {
+            let mut list = self.page(Visit::Event(65), ammo);
+            list.push(if ammo {
                 (HeavyRounds, 7, 21)
             } else {
                 (Smg, 1, 315)
@@ -361,7 +372,7 @@ impl Gate {
             return vec![(Flask, 1, 24)];
         }
         if matches!(v, Visit::Event(65 | 55)) {
-            return if self.story.market_ammo {
+            return if ammo {
                 vec![
                     (Nine, 15, 20),
                     (Cartridges, 6, 12),
@@ -437,9 +448,13 @@ impl Gate {
         let city = &self.campaign.journey.story.city;
         self.unique(v) != Some(item) || !self.stall(v).is_some_and(|shop| city.sold(shop))
     }
+    /// The stall whose only piece this is.
+    pub(in crate::gate) fn rare(&self, v: Visit, item: Item) -> Option<Stall> {
+        self.stall(v).filter(|_| self.unique(v) == Some(item))
+    }
     /// Note that the one accessory of this shop changed hands.
     pub(in crate::gate) fn unique_traded(&mut self, v: Visit, item: Item) -> bool {
-        let shop = self.stall(v).filter(|_| self.unique(v) == Some(item));
+        let shop = self.rare(v, item);
         if let Some(shop) = shop {
             self.campaign.journey.story.city.trade(shop);
         }
@@ -458,6 +473,12 @@ impl Gate {
         } else {
             fresh && i < self.stock(v).len()
         }
+    }
+
+    /// "Name / place" of the merchant who is here.
+    pub(in crate::gate) fn shop_name(&self) -> &'static str {
+        let room = self.campaign.journey.room;
+        self.story.shop.map_or("", |v| shop_title(room, v))
     }
 
     pub(in crate::gate) fn trade(&mut self, h: &Handle, v: Visit, cmd: Action) {
@@ -490,6 +511,7 @@ impl Gate {
                     self.campaign.bought(item);
                 }
                 self.unique_traded(v, item);
+                self.hear(Heard::Trade);
                 self.refresh(h);
                 self.message(format!(
                     "{}    {} x{n}",

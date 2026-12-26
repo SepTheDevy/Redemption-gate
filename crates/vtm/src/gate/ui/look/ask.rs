@@ -1,9 +1,11 @@
 //! The question in the middle of the screen: a number, yes or no, a key, a name.
 use super::super::{
     ask::{self, Ask, Then, What},
+    carry::Load,
     field::Entry,
     flow::Verb,
-    spot::{Field, Id, Rect, Surface, Traits},
+    spot::{Field, Grid, Id, Rect, Surface, Traits},
+    window::Win,
 };
 use super::{
     Button, Ink, Paint, Size, hue::*, inner, sign::Sign, strong, stud::Stud, title, words::Digits,
@@ -12,7 +14,7 @@ use super::{
 /// The small window for a number, a name or a key.
 const WIDE: f32 = 380.;
 /// The solemn one for yes or no.
-const LARGE: f32 = 620.;
+const LARGE: f32 = 720.;
 
 impl Paint<'_, '_> {
     /// Draws the open question and registers its answers. Everything behind it
@@ -41,7 +43,7 @@ impl Paint<'_, '_> {
     fn confirm(&mut self, ask: &Ask, text: &str, yes: &str, no: &str) {
         let [w, h] = self.c.room();
         let wide = LARGE.min(w - 40.);
-        let (words, quiet) = (strong(17., IVORY), strong(15., LABEL));
+        let (words, quiet) = (strong(20., IVORY), strong(15., LABEL));
         let room = wide - 120.;
         let tall = |p: &Self, s: &str, ink: Ink| {
             if s.is_empty() {
@@ -51,8 +53,12 @@ impl Paint<'_, '_> {
             }
         };
         let (a, b) = (tall(self, text, words), tall(self, &ask.about, quiet));
-        let high = 146. + a + if b > 0. { b + 8. } else { 0. } + 26. + 52. + 26.;
-        let r = [(w - wide) / 2., ((h - high) / 2.).max(60.), wide, high].map(f32::round);
+        let least = if a > 0. { 344. } else { 0. };
+        let high = (158. + a + if b > 0. { b + 8. } else { 0. } + 24. + 93.).max(least);
+        // It ends where the end of a chapter ends: the answers stay in place.
+        let [_, top, _, tall] = Win::End.start([w, h]);
+        let low = (top + tall - high).min(h - high - 16.).max(60.);
+        let r = [(w - wide) / 2., low, wide, high].map(f32::round);
         self.shade(r, 24., 60., 0.8);
         self.moulding(r);
         self.stone(r, 0x6609080e);
@@ -61,24 +67,24 @@ impl Paint<'_, '_> {
         let middle = x + wide / 2.;
         // The seal of the turn control breaks through the upper edge.
         self.c.medallion(middle, y, false, false);
-        let head = [x + 30., y + 60., wide - 60., 44.];
-        self.say(head, &ask.title, title(31., IVORY).center());
-        self.cross_rule([middle, y + 118.], wide * 0.31);
-        let mut at = y + 146.;
+        let head = [x + 30., y + 68., wide - 60., 48.];
+        self.say(head, &ask.title, title(36., IVORY).center());
+        self.cross_rule([middle, y + 134.], wide * 0.31);
+        let mut at = y + 158.;
         at += self.centred([x + 60., at, room], text, words);
         if b > 0. {
             self.centred([x + 60., at + 8., room], &ask.about, quiet);
         }
-        let half = (wide - 90.) / 2.;
-        let foot = r[1] + high - 26. - 52.;
+        let half = (wide - 80.) / 2.;
+        let foot = r[1] + high - 33. - 60.;
         self.banner(
-            [x + 38., foot, half, 52.],
+            [x + 32., foot, half, 60.],
             Id::Answer(ask::NO),
             no,
             "Esc",
             false,
         );
-        let other = [x + wide - 38. - half, foot, half, 52.];
+        let other = [x + wide - 32. - half, foot, half, 60.];
         self.banner(other, Id::Answer(ask::OK), yes, "Enter", true);
     }
     /// Lines in the middle. Returns their height.
@@ -89,7 +95,7 @@ impl Paint<'_, '_> {
         self.lines([x, y, w], s, 9, ink.center())
     }
     /// A silver line with a garnet in the middle and points at its ends.
-    fn cross_rule(&mut self, [x, y]: [f32; 2], half: f32) {
+    pub(in crate::gate) fn cross_rule(&mut self, [x, y]: [f32; 2], half: f32) {
         for (from, a, b) in [
             (x - half, 0xffa9a7b6, 0xffd8d6e2),
             (x + 16., 0xffd8d6e2, 0xffa9a7b6),
@@ -103,7 +109,7 @@ impl Paint<'_, '_> {
     }
     /// A wide answer without a box: a band that fades out, the chief one in
     /// ruby with a garnet at each end.
-    fn banner(&mut self, r: Rect, id: Id, text: &str, key: &str, main: bool) {
+    pub(in crate::gate) fn banner(&mut self, r: Rect, id: Id, text: &str, key: &str, main: bool) {
         let feel = self.spot(r, id, Traits::TIP, None);
         let r = self.pressed(r, feel);
         let [x, y, w, h] = r;
@@ -132,11 +138,18 @@ impl Paint<'_, '_> {
                 SILVER
             },
         );
-        let (cap, long) = (self.cap_wide(key), self.wide(text, ink));
-        let long = long.min(w - cap - 80.);
+        // Without a key there is no cap and no gap before it.
+        let cap = if key.is_empty() {
+            -14.
+        } else {
+            self.cap_wide(key)
+        };
+        let long = self.wide(text, ink).min(w - cap - 80.);
         let from = x + (w - long - 14. - cap) / 2.;
         self.say([from, y, long + 1., h], text, ink);
-        self.cap(from + long + 14., y + h / 2., key);
+        if !key.is_empty() {
+            self.cap(from + long + 14., y + h / 2., key);
+        }
         if main {
             for at in [x + 14., x + w - 14.] {
                 self.c
@@ -153,6 +166,8 @@ impl Paint<'_, '_> {
             Then::Items(Verb::Sell) => "Sell",
             Then::Items(Verb::Buy) => "Buy",
             Then::Items(Verb::Drop) => "Drop",
+            Then::Drop(Load::Items(Grid::Trader | Grid::Sold), ..) => "Buy",
+            Then::Drop(_, Id::Cell(Grid::Trader | Grid::Sold, _), _) => "Sell",
             _ if split => "Move",
             _ => "Save",
         };
@@ -243,11 +258,14 @@ impl Paint<'_, '_> {
         self.number(box_, entry);
         let room = box_[0] - from - 12.;
         let (ink, quiet) = (strong(17., IVORY), strong(15., LABEL));
-        if ask.about.is_empty() {
+        let at = ask.number().map(|n| usize::from(n.saturating_sub(1)));
+        let priced = at.and_then(|n| ask.worth.get(n));
+        let about = priced.unwrap_or(&ask.about);
+        if about.is_empty() {
             self.say([from, y, room, 56.], &ask.title, ink);
         } else {
             self.say([from, y + 6., room, 24.], &ask.title, ink);
-            self.say([from, y + 30., room, 20.], &ask.about, quiet);
+            self.say([from, y + 30., room, 20.], about, quiet);
         }
         let end = Digits::new(most.into());
         let long = self.wide(&end, quiet);

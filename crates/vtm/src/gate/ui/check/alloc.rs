@@ -9,6 +9,11 @@ use std::{
 struct Counter;
 thread_local! {
     static COUNT: Cell<(u64, u64)> = const { Cell::new((0, 0)) };
+    /// Bytes this thread has asked for and not given back.
+    static HELD: Cell<i64> = const { Cell::new(0) };
+}
+fn keep(size: usize, back: usize) {
+    let _ = HELD.try_with(|h| h.set(h.get() + size as i64 - back as i64));
 }
 fn note(size: usize) {
     // A thread that is ending has no counter any more.
@@ -21,20 +26,24 @@ fn note(size: usize) {
 unsafe impl GlobalAlloc for Counter {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         note(layout.size());
+        keep(layout.size(), 0);
         // SAFETY: the caller's contract is passed on.
         unsafe { System.alloc(layout) }
     }
     unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
         note(layout.size());
+        keep(layout.size(), 0);
         // SAFETY: the caller's contract is passed on.
         unsafe { System.alloc_zeroed(layout) }
     }
     unsafe fn realloc(&self, p: *mut u8, layout: Layout, size: usize) -> *mut u8 {
         note(size);
+        keep(size, layout.size());
         // SAFETY: the caller's contract is passed on.
         unsafe { System.realloc(p, layout, size) }
     }
     unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+        keep(0, layout.size());
         // SAFETY: the caller's contract is passed on.
         unsafe { System.dealloc(p, layout) }
     }
@@ -49,6 +58,11 @@ pub(in crate::gate) fn spent(work: impl FnOnce()) -> (u64, u64) {
     work();
     let after = COUNT.get();
     (after.0 - before.0, after.1 - before.1)
+}
+
+/// Bytes this thread holds now, more or less than at another time.
+pub(in crate::gate) fn held() -> i64 {
+    HELD.get()
 }
 
 /// The second frame of a window, as play repeats it. The record of the test

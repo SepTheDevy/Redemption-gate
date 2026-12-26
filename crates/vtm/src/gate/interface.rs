@@ -33,6 +33,11 @@ impl Mode {
             _ => None,
         })
     }
+    /// The mode at a place of the settings window.
+    pub fn at(n: i32) -> Option<Self> {
+        let all = [Self::Windowed, Self::Borderless, Self::Fullscreen];
+        all.get(usize::try_from(n).ok()?).copied()
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Windowed => "Windowed",
@@ -125,6 +130,8 @@ pub(super) struct Settings {
     pub order: Option<[Vec<usize>; 6]>,
     #[serde(deserialize_with = "bar::read_slots")]
     pub slots: [Vec<bar::Tile>; 5],
+    /// What the player calls his own combined moves.
+    pub own_names: Vec<(series::Series, String)>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -163,17 +170,40 @@ impl Default for Settings {
             taste: Default::default(),
             order: None,
             slots: bar::defaults(),
+            own_names: Vec::new(),
         }
     }
 }
 impl Settings {
     pub fn load(dir: Option<&std::path::Path>) -> Self {
-        let mut s = dir
-            .and_then(|d| saver::read(&d.join("interface.json")).ok())
-            .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
-            .unwrap_or_default();
+        let file = dir.map(|d| d.join("interface.json"));
+        let Some(bytes) = file.as_deref().and_then(|f| saver::read(f).ok()) else {
+            return Self::default();
+        };
+        let mut s = serde_json::from_slice(&bytes).unwrap_or_else(|e| {
+            log::warn!("interface.json: {e}. What can be read is kept.");
+            if let Some(f) = &file {
+                let _ = std::fs::write(f.with_extension("unreadable.json"), &bytes);
+            }
+            Self::salvage(&bytes)
+        });
         s.sanitize();
         s
+    }
+    /// The settings of a damaged file, or of a build that knows more: a value
+    /// that cannot be read costs only itself.
+    fn salvage(bytes: &[u8]) -> Self {
+        let Ok(serde_json::Value::Object(all)) = serde_json::from_slice(bytes) else {
+            return Self::default();
+        };
+        let mut kept = serde_json::Map::new();
+        for (name, value) in all {
+            kept.insert(name.clone(), value);
+            if serde_json::from_value::<Self>(kept.clone().into()).is_err() {
+                kept.remove(&name);
+            }
+        }
+        serde_json::from_value(kept.into()).unwrap_or_default()
     }
     pub fn sanitize(&mut self) {
         self.audio.sanitize();
@@ -377,7 +407,10 @@ impl Gate {
     }
     pub(super) fn save_interface(&mut self) {
         if let Some(dir) = &self.saves {
-            let settings = self.settings.clone();
+            let mut settings = self.settings.clone();
+            if let Some(shown) = self.ui.screen.windows.settings.unanswered() {
+                (settings.mode, settings.window) = shown;
+            }
             saver::put(&dir.join("interface.json"), saver::When::Soon, move || {
                 saver::bytes(&settings)
             });
@@ -424,6 +457,9 @@ impl Gate {
         self.display.pixels = (x, y);
         self.display.message = if let Some(msg) = error {
             format!("Using {}. {msg}", current.name())
+        } else if self.new_screen() {
+            // The window of the settings shows both all the time.
+            String::new()
         } else {
             format!("{}   /   {x} x {y}   /   Settings saved", current.name())
         };
@@ -440,6 +476,14 @@ impl Gate {
         Ok(())
     }
     pub(super) fn adjust(&mut self, a: Adjust) {
+        // The keys that made the old bar bigger make all of the new screen so.
+        if let Adjust::Scale(n) = a
+            && self.new_screen()
+        {
+            self.step_setting("interface_size", n);
+            self.size_to_room();
+            return;
+        }
         let s = &mut self.settings;
         match a {
             Adjust::RayTracing(step) => {

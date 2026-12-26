@@ -150,7 +150,7 @@ fn windows() -> Vec<(&'static str, stage::Open)> {
 }
 
 /// Every copy of every item: carried, worn, stored and on the ground.
-fn goods(g: &Gate) -> Vec<u32> {
+pub(in crate::gate) fn goods(g: &Gate) -> Vec<u32> {
     let c = &g.campaign;
     let count = |i: Item| {
         let party = c.party.others.iter().map(|p| u32::from(p.bag.count(i)));
@@ -167,7 +167,7 @@ fn goods(g: &Gate) -> Vec<u32> {
 }
 /// Gear that came or went. Supplies are used up by play and coins change
 /// hands, so only things to wear must keep their number.
-fn changed(before: &[u32], after: &[u32]) -> Option<String> {
+pub(in crate::gate) fn changed(before: &[u32], after: &[u32]) -> Option<String> {
     let mut both = Item::ALL.iter().zip(before.iter().zip(after));
     both.find(|(i, (a, b))| i.slot().is_some() && a != b)
         .map(|(i, (a, b))| format!("{i:?} {a} to {b}"))

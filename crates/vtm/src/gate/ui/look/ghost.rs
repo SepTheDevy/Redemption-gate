@@ -3,10 +3,11 @@
 use super::super::{
     carry::{Carry, Load, Verdict},
     flow::Game,
-    spot::{Id, Rect},
+    spot::{Id, Rect, Traits},
     tip::Tone,
 };
 use super::{Paint, Say, faint, hue::*, inner, sign::Sign, strong, words::Digits};
+use crate::gate::inventory::Slot;
 
 const SIDE: f32 = 54.;
 
@@ -22,9 +23,11 @@ impl Paint<'_, '_> {
     /// everything. `free` are the places a tooltip should not cover.
     pub fn overlay(&mut self, game: &dyn Game, free: &[Rect]) {
         let quiet = self.ui.menu.is_none() && self.ui.ask.is_none() && self.ui.carry.is_none();
-        if quiet && let Some((tip, spot, by)) = self.ui.tip(self.now, game) {
-            let spot = self.ui.unit.design_rect(spot);
-            let _sheet = self.tip(&tip, spot, free, by);
+        if quiet && let Some((mut tip, spot, by)) = self.ui.tip(self.now, game) {
+            let _sheet = match self.beside_window(&mut tip, spot, free) {
+                Some(window) => self.tip(&tip, window, &[], by),
+                None => self.tip(&tip, self.ui.unit.design_rect(spot), free, by),
+            };
             #[cfg(test)]
             (self.ui.wire.tip = Some(_sheet));
         }
@@ -43,7 +46,12 @@ impl Paint<'_, '_> {
         let [x, y] = self.pointer();
         if let Some((id, verdict)) = &carry.over
             && *id != Id::World
-            && let Some(rect) = self.ui.spot(*id).map(|s| s.rect)
+            // An empty yes means that everything stays where it is.
+            && !matches!(verdict, Verdict::Yes(t) if t.is_empty())
+            && let Some(spot) = self.ui.spot(*id)
+            // A portrait is also let go over things that have no place for it.
+            && spot.traits.has(Traits::TAKES)
+            && let rect = spot.rect
         {
             self.goal(
                 self.ui.unit.design_rect(rect),
@@ -51,6 +59,12 @@ impl Paint<'_, '_> {
             );
         }
         let from = [x - SIDE / 2., y - SIDE / 2., SIDE, SIDE];
+        if let Load::Face(who) = carry.load {
+            self.shade(from, 6., 14., 0.7);
+            self.fall(from, &[(0., 0xff211e29), (1., 0xff100e15)]);
+            self.c.bust(who, from.map(|v| v.round() as i32), false);
+            self.border(from, IVORY);
+        }
         let all = held.icons.iter().flatten().count();
         for n in (0..held.icons.len()).rev() {
             let Some(icon) = held.icons[n] else {
@@ -93,9 +107,16 @@ impl Paint<'_, '_> {
         }
         let [w, h] = self.word_size(say, text, "", 420.);
         let [aw, ah] = self.c.room();
+        // Below and to the left of the weapons stand the numbers that the
+        // carried thing would change.
+        let weapon = matches!(
+            carry.over,
+            Some((Id::Worn(_, Slot::Main | Slot::Off | Slot::Ranged), _))
+        );
+        let left = if weapon { x - SIDE / 2. } else { x - w / 2. };
         let at = [
-            (x - w / 2.).clamp(4., (aw - w - 4.).max(4.)),
-            if y + SIDE / 2. + 12. + h < ah {
+            left.clamp(4., (aw - w - 4.).max(4.)),
+            if y + SIDE / 2. + 12. + h < ah && !weapon {
                 y + SIDE / 2. + 12.
             } else {
                 y - SIDE / 2. - 24. - h

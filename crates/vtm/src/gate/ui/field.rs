@@ -28,6 +28,9 @@ pub enum Code {
 impl Code {
     /// `None` for the shift keys and everything the interface does not use.
     pub fn of(key: Dik) -> Option<Self> {
+        if let Some(own) = key.printed() {
+            return Some(Self::Char(own));
+        }
         Some(match key {
             Dik::ESCAPE => Self::Esc,
             Dik::BACK => Self::Back,
@@ -101,6 +104,8 @@ impl Stroke {
                 | Code::Down
                 | Code::Left
                 | Code::Right
+                | Code::PageUp
+                | Code::PageDown
                 | Code::Back
                 | Code::Delete
                 | Code::Char('+' | '-' | '=')

@@ -37,7 +37,7 @@ pub(in crate::gate) mod stud;
 #[cfg(test)]
 mod tests;
 mod tip;
-mod words;
+pub(super) mod words;
 
 pub(in crate::gate) use bar::{Dues, Power};
 pub(in crate::gate) use button::{Button, Size, Tab};

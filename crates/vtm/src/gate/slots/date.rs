@@ -64,10 +64,10 @@ fn calendar(mut days: u64) -> (u64, usize, u64) {
 }
 
 /// Playing time in hours and minutes.
-pub(super) fn span(secs: u64) -> Option<String> {
+pub(in crate::gate) fn span(secs: u64) -> Option<String> {
     match (secs / 3600, secs / 60 % 60) {
         _ if secs == 0 => None,
-        (0, 0) => Some("Less than a minute".into()),
+        (0, 0) => Some("less than a minute".into()),
         (0, m) => Some(format!("{m} min")),
         (h, m) => Some(format!("{h} h {m} min")),
     }
@@ -93,7 +93,7 @@ mod tests {
         assert_eq!(day(at(951_782_400)), "29 February 2000");
         assert_eq!(day(at(0)), "1 January 1970");
         assert_eq!(span(0), None);
-        assert_eq!(span(59).unwrap(), "Less than a minute");
+        assert_eq!(span(59).unwrap(), "less than a minute");
         assert_eq!(span(12_340).unwrap(), "3 h 25 min");
     }
 }

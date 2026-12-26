@@ -1,0 +1,50 @@
+// Four people between two fights on the new main screen: who leads, who
+// waits, names, a refused click and the round map.
+new-screen
+size 1920x1080
+mine
+company Wilhem, Serena, Erik
+skip scene
+wait 1500
+
+// All names while the key is down.
+down LMENU
+wait 100
+shot names
+up LMENU
+
+// Another leader. The camera stays where the player looks.
+key F2
+wait 600
+expect region Focus(Christof) exists
+shot leader
+click Focus(Christof)
+wait 300
+expect region Focus(Wilhem) exists
+
+// One member waits here and joins again. The portrait and the figure have
+// the same menu.
+click Link(Serena)
+wait 300
+shot waits
+click Link(Serena)
+wait 300
+right hero Wilhem
+wait 100
+shot menu
+click at 640,120
+wait 100
+
+// Nobody can walk into the black. The pointer says so after the click only.
+move at 60,640
+wait 100
+shot quiet
+click at 60,640
+wait 60
+shot refused
+
+// The wheel over the round map changes its scale and nothing else.
+wheel 1 at 1180,95
+wait 700
+expect position hero still
+shot map

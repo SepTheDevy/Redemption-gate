@@ -674,7 +674,9 @@ pub fn launch(args: &[String]) -> Result<(), String> {
             }
             if let Some(next) = g.reload.take() {
                 saver::flush();
-                importing_preview = g.startup && g.panel == Panel::Saves && g.hud.browsing_playtest;
+                importing_preview = g.startup
+                    && (g.panel == Panel::Saves || g.saves_open())
+                    && g.hud.browsing_playtest;
                 audit.entering(&next);
                 if let Some(m) = &mut motion {
                     m.loading();
@@ -2435,7 +2437,7 @@ impl Check {
                         .hud
                         .regions()
                         .any(|(r, a)| a == parry && r[1] + r[3] < tray)
-                    || g.hud.regions().any(|(_, a)| a == Action::ToggleTurns)
+                    || zone(g, Action::ToggleTurns).is_some()
                 {
                     return Err(
                         "Missing original tray slot, separate response or combat clock lock."
@@ -2522,16 +2524,26 @@ fn to_be_saved(g: &mut Gate) -> Result<Vec<u8>, String> {
     g.turn_snapshot()
 }
 
+/// Where the screen offers an action, the topmost place if there are several.
+/// The checks ask only here and in `blank`, never the lists of a window.
+fn zone(g: &Gate, action: Action) -> Option<[i32; 4]> {
+    let all = script::zones(g).into_iter().rev();
+    all.filter(|(_, a)| *a == action).map(|(r, _)| r).next()
+}
+/// Nothing on the screen takes the pointer.
+fn blank(g: &Gate) -> bool {
+    script::zones(g).is_empty()
+}
+
 /// A point at `percent` of the width of a control, for sliders.
 fn along(g: &Gate, action: Action, percent: i32) -> Result<(i32, i32), String> {
     let (_, y) = position(g, action)?;
-    let area = g.hud.regions().rev().find(|(_, a)| *a == action);
-    let x = area.map_or(0, |([x, _, w, _], _)| x + w * percent / 100);
+    let x = zone(g, action).map_or(0, |[x, _, w, _]| x + w * percent / 100);
     Ok((g.layout().virtual_point((x, 0)).0.round() as i32, y))
 }
 
 fn position(g: &Gate, action: Action) -> Result<(i32, i32), String> {
-    let Some(([x, y, w, h], _)) = g.hud.regions().rev().find(|(_, a)| *a == action) else {
+    let Some([x, y, w, h]) = zone(g, action) else {
         return Err(format!("Missing {action:?} in {:?}", g.panel));
     };
     let (a, b) = (x + w / 2, y + h / 2);
@@ -2591,11 +2603,11 @@ fn park(g: &Gate, input: &mut Input, want: (i32, i32), t: u32) {
 // Follow the same filter and page buttons that a player sees.
 fn click_gear(g: &Gate, input: &mut Input, i: Item, t: u32) -> Result<(), String> {
     let cmd = Action::Item(i);
-    let next = if g.hud.regions().any(|(_, a)| a == cmd) {
+    let next = if zone(g, cmd).is_some() {
         cmd
     } else if g.hud.filter != 1 {
         Action::Filter(1)
-    } else if g.hud.regions().any(|(_, a)| a == Action::Scroll(1)) {
+    } else if zone(g, Action::Scroll(1)).is_some() {
         Action::Scroll(1)
     } else {
         return Err(format!("Missing {i:?} after checking gear pages"));
@@ -2821,7 +2833,7 @@ impl Check {
             39 => press(input, Dik::ESCAPE, t),
             40 => press(input, Dik::F10, t),
             41 => {
-                if !g.hud.hidden || !g.hud.zones.is_empty() {
+                if !g.hud.hidden || !blank(g) {
                     return Err("UI hiding failed".into());
                 }
                 press(input, Dik::F10, t);
@@ -3106,7 +3118,7 @@ impl Check {
                 // chosen foe and without a step towards it.
                 let i = g.units.iter().position(|u| u.key == 137).unwrap();
                 let shot = format!(
-                    "{} → {} on first action",
+                    "opens with {} on {}.",
                     Attack::Shot.label(),
                     g.units[i].name()
                 );

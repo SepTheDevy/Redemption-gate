@@ -227,7 +227,17 @@ impl Layout {
             next.set(old, Tile::Gap);
         }
         next.cells[wish.deck][cell] = tile;
+        next.show(wish.deck, cell);
         Ok(next)
+    }
+    /// Scrolls a deck just as far as it takes to see this cell.
+    fn show(&mut self, deck: usize, cell: usize) {
+        let (first, width, column) = (self.first(deck), self.widths[deck], cell % COLUMNS);
+        if column < first {
+            self.first[deck] = column;
+        } else if column >= first + width {
+            self.first[deck] = column + 1 - width;
+        }
     }
     /// The bar after something is put down. None when nothing would change.
     /// Rows out of sight take no part in it.
@@ -401,6 +411,25 @@ impl Bar {
         if tile != Tile::Gap && !self.seen.contains(&tile) {
             self.seen.push(tile);
         }
+    }
+    /// The player changed or deleted a move of his own: it stands nowhere any
+    /// more, and an undo does not bring it back.
+    fn exchange(&mut self, old: Tile, new: Tile) {
+        let there = self.layout.find(new).is_some();
+        let cell = if there { Tile::Gap } else { new };
+        for c in self.layout.cells.iter_mut().flatten() {
+            if *c == old {
+                *c = cell;
+            }
+        }
+        for list in [&mut self.fresh, &mut self.seen] {
+            let known = list.contains(&new);
+            for t in list.iter_mut().filter(|t| **t == old) {
+                *t = if known { Tile::Gap } else { new };
+            }
+            list.retain(|&t| t != Tile::Gap);
+        }
+        self.before = None;
     }
     /// Takes the last change back. A second time brings it again. On a locked
     /// bar that is only possible for what came in under the lock.

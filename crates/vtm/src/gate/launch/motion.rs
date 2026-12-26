@@ -63,7 +63,13 @@ impl Motion {
                     .talk
                     .as_ref()
                     .is_some_and(|t| t.voiced && !t.waiting),
-                "orbit" => !g.cinematic() && g.phase == Phase::Explore && g.panel == Panel::World,
+                "orbit" => {
+                    // A walk under way could lead through a door and change the room.
+                    !g.cinematic()
+                        && g.walk.is_none()
+                        && g.phase == Phase::Explore
+                        && g.panel == Panel::World
+                }
                 "walk" => g.walk.is_some() && !g.cinematic(),
                 _ => {
                     matches!(g.phase, Phase::Player | Phase::React | Phase::Enemy)
@@ -256,6 +262,8 @@ impl Motion {
             }
             let space = world.tactical_space().ok_or("No camera collision")?;
             let eye = camera.eye();
+            // From above the picture leaves out whatever hangs between lens and party.
+            let above = camera.tactical_focus().is_some();
             for (slot, j) in [Some(HERO), target].into_iter().enumerate() {
                 let Some(i) = j else {
                     continue;
@@ -278,7 +286,7 @@ impl Motion {
                         let portraits =
                             g.phase != Phase::Explore && y < 82 && dx < 33 * g.order.len() as i32;
                         !(tray || portraits)
-                    }) && distance(space.limit(eye, p, 0.05), p) < 1.
+                    }) && (above || distance(space.limit(eye, p, 0.05), p) < 1.)
                 });
                 self.subjects[slot] += 1;
                 if !visible {

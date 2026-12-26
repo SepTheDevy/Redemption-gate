@@ -64,13 +64,18 @@ pub fn draw_with(
 /// A name, the moment as `check::stage::WINDOWS` calls it, how full it is, and
 /// what the player has changed.
 type Moment = (&'static str, &'static str, Fill, fn(&mut Gate));
-const MOMENTS: [Moment; 20] = [
+const MOMENTS: [Moment; 22] = [
     ("explore", "world", Fill::Plain, |_| {}),
     ("fight", "world fight", Fill::Plain, |_| {}),
     ("aim", "world fight", Fill::Plain, |g| {
         g.armed = Some(Attack::Strike);
     }),
     ("defend", "world reaction", Fill::Plain, |_| {}),
+    // The round before went by without a turn, so the answer costs none.
+    ("defend-free", "world reaction", Fill::Plain, |g| {
+        g.round = 5;
+        g.units[0].condition.denied = 4;
+    }),
     ("full", "world fight", Fill::Full, |_| {}),
     ("rows", "world fight", Fill::Full, |g| {
         g.settings.rows = 4;
@@ -139,6 +144,19 @@ const MOMENTS: [Moment; 20] = [
         armed(g);
         spell(g);
     }),
+    ("chain", "world fight", Fill::Full, |g| {
+        let foe = g.team();
+        let kinds = [(Attack::Strike, foe), (Attack::Strike, foe + 1)];
+        let mut series = crate::gate::series::Series::default();
+        for (place, (k, i)) in series.0.iter_mut().zip(kinds) {
+            let [x, y, z] = g.units[0].at;
+            g.units[i].at = [x + 45., y + 20. * (i - foe) as f32, z];
+            *place = Some(crate::gate::series::Step::Attack(k, Some(i)));
+        }
+        g.hud.new_screen = true;
+        let chain = g.hud.world.chain.insert(Default::default());
+        chain.series = series;
+    }),
 ];
 
 fn spell(g: &mut Gate) {
@@ -185,6 +203,15 @@ fn stand_in() -> Vec<u8> {
     all
 }
 
+/// Lends every portrait that plain head.
+pub fn heads(images: &mut UiImages, g: &Gate) {
+    for u in &g.units {
+        let kit = images.kit().0;
+        let head = kit.textures.create(HEAD, HEAD, stand_in()).unwrap();
+        kit.shots.lend(u.portrait(), head);
+    }
+}
+
 /// VTM_DATA names the game folder, VTM_SHOTS the folder for the pictures and
 /// VTM_PAGES a part of a name such as `fight-1920`. The pictures show the
 /// installed game, so they never lie in the source tree.
@@ -202,21 +229,18 @@ fn shots() {
                 continue;
             }
             let open = stage::WINDOWS.iter().find(|w| w.0 == window).unwrap().1;
-            let (mut g, _h) = stage::open(open, pixels, fill);
+            let (mut g, h) = stage::open(open, pixels, fill);
             g.settings.interface_size = size;
             g.sync_bar();
             change(&mut g);
+            g.weigh_chain(&h);
             // Something is used up, so the pictures show how that looks.
             g.units[0].f.wounds = 2;
             g.campaign.willpower = 5;
             g.remaining = 0.7 * g.walk_metres(0) * METRE;
             // The sheets grow in the first frame and are whole in the second.
             let mut ui = Ui::default();
-            for u in &g.units {
-                let kit = stage.images.kit().0;
-                let head = kit.textures.create(HEAD, HEAD, stand_in()).unwrap();
-                kit.shots.lend(u.portrait(), head);
-            }
+            heads(&mut stage.images, &g);
             if g.armed.is_some() {
                 // What the bar says about the square being aimed.
                 ui.screen.wants = vec![Cost::Action(1), Cost::Will(1), Cost::Arrows(3)];
@@ -247,10 +271,11 @@ fn everything_stands_inside_the_picture() {
     for (name, window, fill, change) in MOMENTS {
         for (pixels, size) in SIZES {
             let open = stage::WINDOWS.iter().find(|w| w.0 == window).unwrap().1;
-            let (mut g, _h) = stage::open(open, pixels, fill);
+            let (mut g, h) = stage::open(open, pixels, fill);
             g.settings.interface_size = size;
             g.sync_bar();
             change(&mut g);
+            g.weigh_chain(&h);
             let mut ui = Ui::default();
             let unit = place::unit([pixels.0 as f32, pixels.1 as f32], size as f32 / 100.);
             let mut ids = Vec::new();
@@ -369,6 +394,9 @@ fn the_same_things_stand_in_the_same_places() {
             if let Some(q) = asked {
                 let top = g.arranged(*pixels).at(Part::Target).bottom();
                 assert!(q.rect[1] >= top, "{name} {pixels:?}: covers the target");
+                // The two that fight stand in the middle of the picture.
+                let middle = pixels.1 as f32 * 0.44;
+                assert!(q.rect[1] >= middle, "{name} {pixels:?}: {:?}", q.rect);
                 assert!(q.rect[1] + q.rect[3] <= one(Toll::Action.id())[1] + 1.);
             }
         }

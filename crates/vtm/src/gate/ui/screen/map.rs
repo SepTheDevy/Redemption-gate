@@ -17,9 +17,9 @@ const RADIUS: f32 = 118.;
 const EDGE_WIDE: f32 = 9.;
 const KNOB: f32 = 34.;
 /// Where the buttons sit, in degrees from the top, clockwise. In the order of
-/// `View::rim`: from the character over the storage to the two for the size.
-const ANGLES: [f32; 9] = [208., 230., 252., 274., 296., 46., 68., 112., 134.];
-const SIGNS: [Sign; 9] = [
+/// `View::rim`: from the character over the storage to the menu of the game.
+const ANGLES: [f32; 10] = [208., 230., 252., 274., 296., 46., 68., 112., 134., 156.];
+const SIGNS: [Sign; 10] = [
     Sign::Person,
     Sign::Bag,
     Sign::Book,
@@ -29,6 +29,7 @@ const SIGNS: [Sign; 9] = [
     Sign::Eye,
     Sign::Plus,
     Sign::Minus,
+    Sign::Menu,
 ];
 /// Floors this far above or below belong to another storey.
 const STOREY: f32 = 110.;
@@ -69,7 +70,7 @@ fn world(p: &mut Paint<'_, '_>, v: &View, high: f32) {
     f.push_round_clip(middle, r);
     if let Some(g) = &v.ground {
         let mut corners = Vec::with_capacity(8);
-        for floor in &g.floors {
+        for floor in g.floors.iter().filter(|f| v.seen.has(f.face)) {
             corners.clear();
             corners.extend(floor.corners.iter().map(|&c| point(c)));
             if away(&corners, middle, r) {
@@ -84,7 +85,7 @@ fn world(p: &mut Paint<'_, '_>, v: &View, high: f32) {
             };
             f.polygon(&corners, c);
         }
-        for wall in &g.walls {
+        for wall in g.walls.iter().filter(|w| v.seen.has(w.face)) {
             let [a, b] = wall.ends.map(point);
             if away(&[a, b], middle, r) {
                 continue;
@@ -110,26 +111,18 @@ fn world(p: &mut Paint<'_, '_>, v: &View, high: f32) {
     for m in v.marks.iter().filter(|m| !m.rim) {
         mark(f, at(m.at), u, m, time);
     }
-    // Where the camera looks: a faint wedge. Where the leader looks: the arrow.
+    // Where the camera looks: a faint light with a round end that fades away
+    // from the leader. Where the leader looks: the point on the disc.
     let [cx, cy] = v.camera;
-    let side = |k: f32| {
-        let (s, c) = (k * 0.5_f32).sin_cos();
-        at([(cx * c - cy * s) * 0.42, (cx * s + cy * c) * 0.42])
-    };
-    f.polygon(&[at([0., 0.]), side(-1.), side(1.)], 0x22f4f1ea);
-    let [dx, dy] = [v.facing[0], -v.facing[1]];
-    let arrow = |k: f32| {
-        let q = |a: f32, b: f32| {
-            let (a, b) = (a * k * u, b * k * u);
-            [middle[0] + dx * a - dy * b, middle[1] + dy * a + dx * b]
+    for far in [0.5, 0.36, 0.22] {
+        let side = |k: f32| {
+            let (s, c) = (k * 0.45_f32).sin_cos();
+            at([(cx * c - cy * s) * far, (cx * s + cy * c) * far])
         };
-        [q(11., 0.), q(-7., 7.), q(-3.5, 0.), q(-7., -7.)]
-    };
-    for (k, c) in [(1.35, NIGHT_EDGE), (1., IVORY)] {
-        let [a, b, m, d] = arrow(k);
-        f.polygon(&[a, b, m], c);
-        f.polygon(&[a, m, d], c);
+        let [a, b, c, d, e] = [-1., -0.5, 0., 0.5, 1.].map(side);
+        f.polygon(&[at([0., 0.]), a, b, c, d, e], 0x14f4f1ea);
     }
+    leader(f, middle, [v.facing[0], -v.facing[1]], u);
     f.pop_clip();
     f.ring(middle, r + 2. * u, 1.6 * u, 0xff77758a);
     for m in v.marks.iter().filter(|m| m.rim) {
@@ -147,6 +140,22 @@ fn world(p: &mut Paint<'_, '_>, v: &View, high: f32) {
 }
 
 /// Nothing of these points can be inside the ring.
+/// The one who leads, on both maps. Round like everybody of the group: an
+/// arrow looks like the pointer.
+pub(in crate::gate) fn leader(f: &mut UiFrame, at: [f32; 2], [dx, dy]: [f32; 2], u: f32) {
+    let point = |tip: f32, side: f32| {
+        let q = |a: f32, b: f32| {
+            let (a, b) = (a * u, b * u);
+            [at[0] + dx * a - dy * b, at[1] + dy * a + dx * b]
+        };
+        [q(tip, 0.), q(4., side), q(4., -side)]
+    };
+    f.polygon(&point(15.5, 7.2), NIGHT_EDGE);
+    f.disc(at, 8. * u, NIGHT_EDGE);
+    f.polygon(&point(13., 4.8), IVORY);
+    f.disc(at, 6.4 * u, IVORY);
+    f.disc(at, 3.2 * u, 0xff9e1b32);
+}
 fn away(all: &[[f32; 2]], [x, y]: [f32; 2], r: f32) -> bool {
     let out = |f: &dyn Fn(&[f32; 2]) -> bool| all.iter().all(f);
     out(&|q| q[0] < x - r)
@@ -235,7 +244,8 @@ fn mark(f: &mut UiFrame, [x, y]: [f32; 2], u: f32, m: &Mark, now: Ms) {
 /// The name of the place, on a small dark plate left of the top garnet.
 fn plate(p: &mut Paint<'_, '_>, name: &str) {
     let ink = strong(16., IVORY);
-    let wide = (p.wide(name, ink) + 28.).min(244.);
+    // Long names grow to the right, between the edge and the highest knob.
+    let wide = (p.wide(name, ink) + 28.).min(296.);
     let r: Rect = [(MIDDLE[0] - 52. - wide / 2.).max(0.), 8., wide, 26.];
     p.fall(r, &[(0., 0xf5211e29), (1., 0xf50f0d13)]);
     p.around(r, 0., 1., NIGHT);

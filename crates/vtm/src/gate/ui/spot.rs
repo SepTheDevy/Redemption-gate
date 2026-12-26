@@ -140,6 +140,8 @@ pub enum Grid {
     /// Our side of a trade, all bags in one list.
     Goods,
     Trader,
+    /// What was sold here, until the shop is left.
+    Sold,
 }
 /// Names a thing in a grid. `Key::pick` makes the order for `transfer` of it.
 pub(in crate::gate) use super::super::transfer::Key;
@@ -156,19 +158,43 @@ pub enum Track {
 pub enum List {
     /// Everything that fits a worn place.
     Fits,
+    /// The sockets of the piece on the item card.
+    Sockets,
     Moves,
     Powers,
     Defenses,
     Quests,
     Places,
     Saves,
+    Traits,
+    /// What is said about one creature, in its own window.
+    Creature,
+    People,
+    Lines,
+    Answers,
+    /// What was said before, in a talk.
+    Spoken,
+    Settings,
+    Keys,
+    Help,
 }
 /// A line of text that can be edited.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Field {
     Search(Win),
+    /// The search over their things in a window that shows ours as well.
+    Theirs(Win),
     /// The number or name inside a question.
     Question,
+}
+impl Field {
+    /// The window whose search this is.
+    pub fn searched(self) -> Option<Win> {
+        match self {
+            Self::Search(w) | Self::Theirs(w) => Some(w),
+            Self::Question => None,
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Button {

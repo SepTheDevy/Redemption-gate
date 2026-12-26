@@ -163,7 +163,7 @@ mod tests {
             assert_eq!(s.toy.all(Grid::Bag(Person::Wilhem)).len(), 4);
             // Not everybody is near enough.
             s.drag(cell(1), Id::Face(Person::Erik));
-            assert!(matches!(s.outs.last(), Some(Out::Refused(..))));
+            assert!(matches!(s.outs.last(), Some(Out::Unfit(..))));
             assert_eq!(s.toy.all(CHEST).len(), 16);
         }
     }

@@ -262,6 +262,18 @@ impl Map {
         map.find_openings();
         map
     }
+    /// Lifts a whole room, for tests.
+    #[cfg(test)]
+    pub(super) fn raise(&mut self, room: usize, by: f32) {
+        let f = &mut self.faces[room];
+        f.corners.iter_mut().for_each(|c| c[2] += by);
+        f.centre[2] += by;
+    }
+    /// Leaves only the way from one room to the other.
+    #[cfg(test)]
+    pub(super) fn one_way(&mut self, from: usize, to: usize) {
+        self.faces[to].portals.retain(|l| l.to != from);
+    }
     /// Two rooms joined by a short passage two metres wide.
     #[cfg(test)]
     pub(super) fn twin_rooms() -> Self {
@@ -390,6 +402,11 @@ impl Map {
         }
         res
     }
+    /// The floors next to one: which, the middle of the opening, its width.
+    pub fn links(&self, i: usize) -> impl Iterator<Item = (usize, Pos, f32)> + '_ {
+        let all = self.faces[i].portals.iter();
+        all.map(|l| (l.to, mix(l.a, l.b, 0.5), l.len))
+    }
     pub fn flood(&self, i: usize) -> bool {
         self.faces[i].locked || self.flooded && self.faces[i].crossing
     }
@@ -410,6 +427,27 @@ impl Map {
         ))
     }
     pub fn tree(&self, p: Pos) -> Tree {
+        self.tree_over(p, &[])
+    }
+    /// The same for somebody who climbs. An edge the floor lets people down
+    /// but not back up can be climbed.
+    pub fn climbing_tree(&self, p: Pos) -> Tree {
+        self.tree_over(p, &self.edges())
+    }
+    /// Links that lead one way only, turned round, by the face they start at.
+    fn edges(&self) -> Vec<Vec<Portal>> {
+        let mut back = vec![Vec::new(); self.faces.len()];
+        for (i, f) in self.faces.iter().enumerate() {
+            for l in &f.portals {
+                if self.faces[l.to].portals.iter().all(|m| m.to != i) {
+                    back[l.to].push(Portal { to: i, ..*l });
+                }
+            }
+        }
+        back
+    }
+    /// `back` holds more links by face, or nothing.
+    fn tree_over(&self, p: Pos, back: &[Vec<Portal>]) -> Tree {
         let root = self.locate(p).0;
         let mut t = Tree {
             cost: vec![u32::MAX; self.faces.len()],
@@ -422,7 +460,8 @@ impl Map {
             if g > t.cost[i] {
                 continue;
             }
-            for &portal in &self.faces[i].portals {
+            let more = back.get(i).into_iter().flatten();
+            for &portal in self.faces[i].portals.iter().chain(more) {
                 let j = portal.to;
                 if self.flood(j) || self.sealed(self.faces[i].centre, self.faces[j].centre) {
                     continue;
@@ -618,6 +657,37 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "TEMP"]
+    fn temp_edges() {
+        let data = std::env::var_os("VTM_DATA").unwrap();
+        let mut game = vtm_game::world::Install::open(std::path::Path::new(&data)).unwrap();
+        for n in 1..=110 {
+            let room = super::super::prague::Room::Place(n);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let (lev, sc) = room.scene(1);
+                game.chronicle_location(lev.as_bytes(), Some(sc.as_bytes()), 0, b"christof")
+                    .ok()
+            }));
+            let Ok(Some(w)) = r else { continue };
+            let map = Map::new(&w.level, 1, true);
+            let e = map.edges();
+            let all: Vec<_> = e
+                .iter()
+                .enumerate()
+                .flat_map(|(i, l)| l.iter().map(move |l| (i, l.to)))
+                .collect();
+            let high = all
+                .iter()
+                .filter(|&&(i, j)| (map.faces[i].centre[2] - map.faces[j].centre[2]).abs() > 28.)
+                .count();
+            println!(
+                "place {n} faces {} edges {} high {high}",
+                map.faces.len(),
+                all.len()
+            );
+        }
+    }
     #[test]
     fn a_climb_spends_progress_only_on_vertical_sections() {
         let path = [[2., 0., 0.], [8., 0., 6.], [8., 0., 2.]];

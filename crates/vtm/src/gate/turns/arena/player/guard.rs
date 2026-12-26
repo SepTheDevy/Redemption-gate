@@ -18,6 +18,12 @@ impl Mind<'_> {
         if self.badly_hurt() && self.can_heal() {
             return Input::Act(Action::Heal);
         }
+        // Everybody takes what is free.
+        if g.guards_free()
+            && let Some(d) = self.guard_against(blow, 0)
+        {
+            return Input::Act(Action::Defend(d));
+        }
         if self.t.weighs && !self.chance(Ask::Slip, self.t.slip) {
             return self.weigh_answer(blow);
         }

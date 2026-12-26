@@ -324,8 +324,8 @@ fn belt_and_target_keys_are_named_after_what_they_do() {
             "Use the first belt item",
             "Use the second belt item",
             "Use the third belt item",
-            "Previous enemy",
-            "Next enemy"
+            "Previous foe",
+            "Next foe"
         ]
     );
     assert!(Bind::ALL.iter().all(|b| !b.info().1.contains("portrait")));
@@ -336,4 +336,33 @@ fn a_file_without_the_new_habits_asks_and_a_strange_one_keeps_the_rest() {
     assert!(!p.never && p.usual == Reaction::Ask && p.reaction == Reaction::Parry);
     p = Profile::decode(br#"{"classic":true,"never":true,"usual":"Later"}"#).unwrap();
     assert!(p.classic && p.never && p.usual == Reaction::Ask);
+}
+
+/// A key shows what stands on it, and a letter means the key it stands on.
+#[test]
+fn the_keys_are_named_as_they_are_printed() {
+    use crate::gate::ui::field::Code;
+    use vtm_platform::input::printed;
+    let names = |k: Dik| (label(u16::from(k.0) | CTRL), Code::of(k));
+    assert_eq!(names(Dik::Z), ("Ctrl+Z".into(), Some(Code::Char('Z'))));
+    // On other threads other tests read the same names, so only keys that
+    // no text of theirs holds are changed here.
+    printed::learn(|k| match k {
+        Dik::BACKSLASH => Some('#'),
+        Dik::SEMICOLON => Some('Ö'),
+        _ => None,
+    });
+    let (hash, o) = (names(Dik::BACKSLASH), names(Dik::SEMICOLON));
+    printed::learn(|_| None);
+    assert_eq!(hash, ("Ctrl+#".into(), Some(Code::Char('#'))));
+    assert_eq!(o, ("Ctrl+Ö".into(), Some(Code::Char('Ö'))));
+    assert_eq!(names(Dik::SEMICOLON).0, "Ctrl+;");
+    let plain = |k: Dik| label(u16::from(k.0));
+    let shown = [Dik::KEY1, Dik::F12, Dik::UP, Dik::NUMPAD1, Dik::NUMPADENTER];
+    assert_eq!(shown.map(plain), ["1", "F12", "Up", "Num 1", "Num Enter"]);
+    let shown = [Dik::PRIOR, Dik::DELETE, Dik::LEFT, Dik::BACK, Dik::RCONTROL];
+    assert_eq!(
+        shown.map(plain),
+        ["PgUp", "Del", "Left", "Backspace", "R Ctrl"]
+    );
 }

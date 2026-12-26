@@ -5,21 +5,25 @@
 //! the controls.
 use super::{
     Ui,
-    bags::Drop,
     carry::Load,
     flow::{Order, Out},
     game::Eyes,
     gesture::{Kind, Mods, Motion, Ms, Sample, Side, Stage, Touch},
     menu::Does,
-    screen::hand,
+    screen::{
+        hand,
+        place::{NOTE, Part, ROWS},
+    },
     spot::{Id, Point, Rect, Spots, Surface, Traits, Unit, within},
     view::State,
+    window::FOOT,
+    windows::parts,
 };
 use crate::{
     gate::{Action, Gate, Panel, Phase, menu},
     live::Handle,
 };
-use vtm_platform::input::{Input, MouseButton, MouseEvent, MouseEventKind};
+use vtm_platform::input::{Dik, Input, MouseButton, MouseEvent, MouseEventKind};
 
 /// What the connection keeps between two events.
 #[derive(Default)]
@@ -41,6 +45,19 @@ pub struct Wire {
     pub log: Vec<Does>,
     /// How far the wheel was turned in the world in this frame.
     pub zoom: f32,
+    /// What was chosen in a scene, for the scene to act on.
+    pub scene: Option<Action>,
+    /// The key that goes on while it is held, and when it does so next.
+    pub held: Option<(Dik, Ms)>,
+}
+/// What lies behind the windows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Behind {
+    World,
+    /// The picture of the start menu.
+    Title,
+    /// A talk or a shop.
+    Scene,
 }
 
 impl Gate {
@@ -55,6 +72,7 @@ impl Gate {
         w.now = w.now.max(next);
         // The number keys belong to the places of the bar that is shown.
         self.keys.places |= self.new_screen();
+        self.forget_note();
     }
     /// Lends the interface to `f`, together with a game that can be asked.
     pub(in crate::gate) fn with_ui<T>(&mut self, f: impl FnOnce(&mut Ui, &Eyes) -> T) -> T {
@@ -71,32 +89,84 @@ impl Gate {
     }
     /// The new windows stand in the game itself, never beside an old window.
     pub(in crate::gate) fn awake(&self) -> bool {
-        // The box for a drink belongs to the new screen.
-        let drink = self.new_screen() && matches!(self.panel, Panel::Feeding(_));
-        (self.panel == Panel::World || drink)
-            && !self.hud.hidden
-            && !self.startup
-            && !self.lab.preview
-            && !self.cinematic()
+        self.backdrop().is_some()
+    }
+    /// What the new windows are drawn over. None while only the old half of the
+    /// game is on the screen.
+    pub(in crate::gate) fn backdrop(&self) -> Option<Behind> {
+        if self.lab.preview {
+            return None;
+        }
+        if self.cinematic() {
+            return (self.new_screen() && parts::scene(self)).then_some(Behind::Scene);
+        }
+        if self.startup {
+            let own = self.new_screen() && self.panel == Panel::Start && parts::menus::READY;
+            return own.then_some(Behind::Title);
+        }
+        // The boxes for a drink and for the part of a body belong to the new screen.
+        let boxed = matches!(self.panel, Panel::Feeding(_) | Panel::Targeting(..));
+        let own = self.panel == Panel::World || boxed && self.new_screen();
+        (!self.hud.hidden && own).then_some(Behind::World)
+    }
+    /// A command of a new part. What a scene has to answer waits for it.
+    fn told(&mut self, h: &Handle, a: Action) {
+        use Action::{Advance, Answer, Close, MarketPage, Skip, Trade};
+        let scene = matches!(
+            a,
+            Advance | Skip | Answer(_) | Trade(..) | MarketPage | Close
+        );
+        if scene && self.cinematic() {
+            self.ui.wire.scene.get_or_insert(a);
+        } else {
+            self.act(h, a);
+        }
+    }
+    /// All parts that have come over, once in every frame.
+    pub(in crate::gate) fn watch_windows(&mut self, h: &Handle) {
+        self.bring_over();
+        parts::watch(self, h);
+        self.weigh_called(h);
     }
 
     /// Whether the world goes on. An old window always stops it; behind the new
     /// ones it goes on, except in a fight and in steps.
     pub(in crate::gate) fn world_runs(&self) -> bool {
         let fight = self.phase != Phase::Explore || self.rules.stepping;
-        self.panel == Panel::World && (!self.awake() || self.ui.windows.world_runs(fight, false))
+        self.panel == Panel::World
+            && !super::windows::parts::menus::holds(self)
+            && (!self.awake() || self.ui.windows.world_runs(fight, self.settings.taste.pause))
     }
 
     // --- one picture, one list ----------------------------------------------
     /// Before a picture: its measure, its time, and the list to be filled.
     pub(in crate::gate) fn begin_picture(&mut self, (w, h): (u32, u32)) -> Spots {
+        self.bring_over();
         let unit = Unit::of([w, h], self.settings.interface_size as f32 / 100., None);
         let asleep = !self.awake();
+        self.ui.windows.higher = self.bar_higher((w, h), unit);
         let ui = &mut self.ui;
         ui.tips.delay = self.settings.screen.tip_delay;
         ui.sleep(asleep);
         ui.frame(unit, unit.area([w, h]), ui.wire.now);
-        ui.collect()
+        let mut ui = std::mem::take(&mut self.ui);
+        let now = ui.wire.now;
+        self.windows_frame(&mut ui, now);
+        let spots = ui.collect();
+        self.ui = ui;
+        spots
+    }
+    /// How much higher the hotbar stands than with two rows, in design pixels,
+    /// so that windows open above it.
+    fn bar_higher(&self, pixels: (u32, u32), unit: Unit) -> f32 {
+        let two = self.bar_sight().rows <= usize::from(ROWS[0]);
+        if two || !self.new_screen() || !self.settings.screen.shows(Part::Dock) {
+            return 0.;
+        }
+        let dock = self.arranged(pixels).at(Part::Dock);
+        // The line of words above the costs may lie behind a window.
+        let high = dock.rect[3] - NOTE * dock.unit;
+        (high / unit.scale - FOOT).max(0.)
     }
     /// Puts zones of the old windows into the list, on top of what is there.
     pub(in crate::gate) fn adopt(&self, spots: &mut Spots, zones: &[(Rect, Action)], on: Surface) {
@@ -120,7 +190,9 @@ impl Gate {
             Action::Divider(_) | Action::TurnModel | Action::Audio(menu::Edit::Slider(_)) => {
                 Traits::SLIDE
             }
-            Action::Target(i) if self.offers_menu(i) => Traits::MENU,
+            Action::Target(_) | Action::Focus(_) | Action::Site(_) if self.menu_at(a).is_some() => {
+                Traits::MENU
+            }
             _ => Traits::NONE,
         }
     }
@@ -201,15 +273,26 @@ impl Gate {
         self.tidy(h);
     }
     /// The same during a scene: what was clicked, for the scene to act on.
-    pub(in crate::gate) fn scene_mouse(&mut self, e: MouseEvent) -> Option<Action> {
-        self.heard(e).into_iter().find_map(|out| match out {
-            Out::Touch(Touch {
-                id: Id::Act(a),
-                kind: Kind::Click(_),
-                ..
-            }) => Some(a),
-            _ => None,
-        })
+    pub(in crate::gate) fn scene_mouse(&mut self, h: &Handle, e: MouseEvent) -> Option<Action> {
+        let mut old = None;
+        for out in self.heard(e) {
+            match out {
+                Out::Touch(Touch {
+                    id: Id::Act(a),
+                    kind: Kind::Click(_),
+                    ..
+                }) => {
+                    old.get_or_insert(a);
+                }
+                // The old zones and the world do nothing else in a scene.
+                Out::Touch(Touch {
+                    id: Id::Act(_) | Id::World,
+                    ..
+                }) => {}
+                out => self.touch(h, out),
+            }
+        }
+        old.or_else(|| self.ui.wire.scene.take())
     }
     /// Another window of the computer has the mouse now.
     pub(in crate::gate) fn unfocus(&mut self, h: &Handle) {
@@ -245,36 +328,34 @@ impl Gate {
     // --- answers --------------------------------------------------------------
     /// Everything the player did comes through here, and only through here.
     pub(in crate::gate) fn touch(&mut self, h: &Handle, out: Out) {
+        // Things in bags, chests and shops belong to the item windows.
+        let now = self.ui.wire.now;
+        if self.windows_touch(h, &out, now) {
+            return;
+        }
+        let before = self.note.clone();
+        let no = matches!(out, Out::Refused(..) | Out::Unfit(..));
         match out {
             Out::Touch(t) => self.touched(h, t),
-            Out::Do(Does::Act(a)) => self.act(h, a),
+            Out::Do(Does::Act(a)) => self.told(h, a),
             Out::Do(Does::Order(o)) => self.obey(h, o),
             Out::Refused(id, why) => {
                 if !self.waits(h, id) {
                     self.note = why.into_owned();
+                    self.hear_no();
                 }
             }
-            Out::Drop {
-                load,
-                onto,
-                mods,
-                count,
-            } => self.dropped(
-                h,
-                Drop {
-                    load,
-                    onto,
-                    mods,
-                    count,
-                },
-            ),
-            Out::Reply(then, reply) => {
-                let picked = self.ui.picked.clone();
-                self.bag_reply(h, then, reply, &picked);
+            // Only a click may wait for its turn: this is none.
+            Out::Unfit(_, why) => {
+                self.note = why.into_owned();
+                self.hear_no();
             }
+            Out::Drop { load, onto, .. } => self.dropped(h, load, onto),
             // The game has its keys from the platform itself.
+            Out::Reply(then, reply) => parts::reply(self, h, then, &reply),
             Out::Key(_) => {}
         }
+        self.windows_heard(&before, no);
     }
     /// A thing can be off only because a step or a swing still plays. The
     /// click on it is then kept for a moment, as that of a key is.
@@ -295,12 +376,17 @@ impl Gate {
         wish.is_some()
     }
     /// Something carried was let go over a place that takes it.
-    fn dropped(&mut self, h: &Handle, d: Drop) {
+    fn dropped(&mut self, h: &Handle, load: Load, onto: Id) {
+        if let Some(all) = self.with_screen(|g, s| parts::dropped(g, s, load, onto)) {
+            for does in all {
+                self.does(h, does);
+            }
+            return;
+        }
         let (picked, at) = (self.ui.picked.clone(), self.ui.gesture.at);
-        let does = self.with_screen(|g, s| hand::drop(g, s, d.load, &picked, d.onto, at));
-        match does {
-            Some(does) => self.does(h, does),
-            None => self.bag_drop(h, d, &picked, false),
+        let does = self.with_screen(|g, s| hand::drop(g, s, load, &picked, onto, at));
+        if let Some(does) = does {
+            self.does(h, does);
         }
     }
     /// Lends what the screen remembers to `f`, together with the game.
@@ -317,7 +403,7 @@ impl Gate {
         match does {
             // A hasty second press ends no second turn.
             Does::Act(Action::End) if self.end_pressed() => {}
-            Does::Act(a) => self.act(h, a),
+            Does::Act(a) => self.told(h, a),
             Does::Order(o) => self.order(h, o),
         }
     }
@@ -333,7 +419,12 @@ impl Gate {
     }
     /// What the windows themselves cannot do with a command.
     fn obey(&mut self, h: &Handle, order: Order) {
-        self.open_older(h, order);
+        match order {
+            Order::Deed(deed) => deed.run(self, h),
+            _ => {
+                self.open_older(h, order);
+            }
+        }
     }
     fn touched(&mut self, h: &Handle, t: Touch) {
         if matches!(t.id, Id::World | Id::Act(_)) {

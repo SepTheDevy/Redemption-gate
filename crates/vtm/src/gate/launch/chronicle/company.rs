@@ -433,6 +433,14 @@ impl JourneyAudit {
             }
         }
         match self.detour {
+            // The save may have somebody else in front.
+            0 if c.party.lead != Christof => {
+                click_action(g, input, Action::Focus(Christof), t)?;
+                self.steps += 1;
+                return Ok(None);
+            }
+            // It may also hold a torch that burns already.
+            0 if c.bag.lit => (),
             0 => g.act(h, Action::Item(Item::Torch)),
             1 => click_action(g, input, Action::Link(Christof), t)?,
             2 => click_action(g, input, Action::Link(Serena), t)?,

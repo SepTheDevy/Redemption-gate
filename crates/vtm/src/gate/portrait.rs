@@ -63,8 +63,12 @@ impl From<Kind> for Face {
     }
 }
 impl From<Person> for Face {
+    /// The same face as `Unit::portrait`: Christof sits for his as a fighter.
     fn from(who: Person) -> Self {
-        Self::Companion(who)
+        match who {
+            Person::Christof => Self::Fighter(Kind::Christof),
+            _ => Self::Companion(who),
+        }
     }
 }
 #[derive(Default)]
@@ -122,6 +126,12 @@ impl Views {
                 far: 9000.,
             },
         ));
+    }
+    /// World units for one unit of the old layout, at the distance one.
+    pub fn per_unit(&self) -> Option<f32> {
+        let (_, lens) = self.camera.as_ref()?;
+        let rect = CameraRect::from_size(0, 0, self.size.0, self.size.1);
+        Some(1. / lens.focal(&rect).max(1.))
     }
     pub fn screen(&self, p: Pos) -> Option<(i32, i32)> {
         self.spot(p).map(|(x, y)| (x as i32, y as i32))
@@ -369,6 +379,7 @@ impl Gate {
             return;
         }
         self.hud.views.live = None;
+        let absent = ui::windows::parts::saves::faces(self);
         for u in self.units.iter().take(self.team()) {
             if let Some(p) = u.person {
                 let model = self.head_model(p);
@@ -393,7 +404,15 @@ impl Gate {
                 self.hud.views.live = self.view(r, install, self.hero(), None, None);
             } else if let Panel::Examine(i) = self.panel {
                 self.hud.views.live = self.view(r, install, &self.units[i], None, None);
-            } else if let Panel::Targeting(i, ..) = self.panel {
+            } else if let Some((i, view)) = ui::windows::parts::character::bag::live(self) {
+                // The figure in the character window, in the shape of its niche.
+                self.hud.views.live = self.view(r, install, &self.units[i], None, None);
+                if let Some(v) = self.hud.views.live.as_mut() {
+                    (v.rect, v.clear) = view;
+                }
+            } else if let Panel::Targeting(i, ..) = self.panel
+                && !self.new_screen()
+            {
                 let mut map = std::mem::take(&mut self.hud.views.body_map);
                 self.hud.views.live =
                     self.view(r, install, &self.units[i], Some(clips), Some(&mut map));
@@ -430,10 +449,17 @@ impl Gate {
                     self.hud.views.sit(face, v);
                 }
             }
+            // A save may show companions who are not here now. One a frame.
+            if let Some(p) = absent
+                && let Some(head) = self.original_head(r, install, clips, p)
+            {
+                self.hud.views.sit(p.into(), head);
+            }
         }
         let at = self.hero().at;
         let vision = if self.auspex() { 2. } else { 1. };
-        self.hud.views.visible = self.units.iter().map(|u| self.party_sees(h, u)).collect();
+        let seen = |(i, u)| self.party_sees(h, u) && !self.left_outside(i);
+        self.hud.views.visible = self.units.iter().enumerate().map(seen).collect();
         self.learn_floor(h);
         self.scout_refuge(h);
         self.scout_flights(h);
@@ -451,6 +477,7 @@ impl Gate {
             );
             self.hud.views.bones = self.bone_targets(h, summon);
         }
+        let reach = self.pointer_reach() * vision;
         let views = &mut self.hud.views;
         views.path.clear();
         views.aim = None;
@@ -474,7 +501,7 @@ impl Gate {
         let near = views.memo.get("near", key, || -> Vec<bool> {
             let near = |s: &Site| {
                 !s.used
-                    && distance(at, s.at) < 600. * vision
+                    && distance(at, s.at) < reach
                     && (s.kind == SiteKind::Dropped && distance(at, s.at) < 35.
                         || self.map.site_clear(h, at, s)
                         || s.kind == SiteKind::Prague(prague::Visit::Sword)
@@ -485,6 +512,7 @@ impl Gate {
         views.near.clone_from(&near);
         let at = self.pointed(h, cursor);
         self.look_at(h, at);
+        self.look_for_things(h);
     }
     pub(crate) fn portraits(
         &mut self,
@@ -553,7 +581,7 @@ impl Gate {
     }
 }
 impl Views {
-    fn ready(&self, face: Face) -> bool {
+    pub fn ready(&self, face: Face) -> bool {
         self.busts.contains_key(&face)
     }
     fn sit(&mut self, face: Face, view: MenuView) {

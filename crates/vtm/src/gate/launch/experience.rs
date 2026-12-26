@@ -38,9 +38,8 @@ fn middle_of(g: &Gate, [x, y, w, h]: [i32; 4]) -> (i32, i32) {
 /// Where a sound slider stands at `level` percent, asked from its own area.
 fn slider(g: &Gate, row: usize, level: i32) -> Result<i32, String> {
     const MARGIN: i32 = 10;
-    let action = Action::Audio(menu::Edit::Slider(row));
-    let area = g.hud.regions().rev().find(|(_, a)| *a == action);
-    let ([x, _, w, _], _) = area.ok_or("Missing sound slider")?;
+    let area = zone(g, Action::Audio(menu::Edit::Slider(row)));
+    let [x, _, w, _] = area.ok_or("Missing sound slider")?;
     let x = x + MARGIN + ((w - 2 * MARGIN) * level + 50) / 100;
     Ok(g.layout().virtual_point((x, 0)).0.round() as i32)
 }
@@ -575,6 +574,8 @@ impl Check {
                 verify(
                     s == &Settings {
                         mode: s.mode,
+                        // --original-test starts without them.
+                        hd_textures: s.hd_textures,
                         // The rules chosen for the story are not layout.
                         double_health: g.campaign.double_health,
                         exploding: g.campaign.exploding,

@@ -12,7 +12,7 @@ pub(super) mod say;
 mod tests;
 mod view;
 pub(super) use legacy::restore;
-pub(super) use read::{Kind, Mood, Told};
+pub(super) use read::{Kind, Mood, Rolled, Told};
 pub(super) use view::{Peek, page_spot};
 pub(super) const ROW: i32 = 26;
 pub(super) const PAGE: usize = 10;
@@ -253,18 +253,21 @@ impl Entry {
     fn resolve(&mut self, k: Attack, d: Defense, attacker: Fighter, defender: Fighter, s: &Strike) {
         let hit = &s.attack;
         if s.charm.attack != 0 {
-            self.notes
-                .push(format!("Equipment / {:+} attack success", s.charm.attack));
+            self.notes.push(format!(
+                "Equipment: {:+} success on the attack.",
+                s.charm.attack
+            ));
         }
         if s.charm.guard > 0 {
-            self.notes.push("Afterimage / +1 defence success".into());
+            self.notes
+                .push("Afterimage: +1 success on the defense.".into());
         }
         if s.charm.dispelled {
-            self.notes.push("Equipment / guard removed".into());
+            self.notes.push("Equipment: the guard is gone.".into());
         }
         if attacker.mods.charm.swift {
             self.notes
-                .push("Borrowed Hour paid the multiple action penalty.".into());
+                .push("Borrowed Hour: several moves cost no dice.".into());
         }
         let attack = if k.strafing() {
             "Allocated"
@@ -544,7 +547,7 @@ impl Gate {
         if restored.is_empty() {
             return;
         }
-        let mut entry = Entry::action(String::new(), true, "3 enemies defeated", String::new());
+        let mut entry = Entry::action(String::new(), true, "3 foes defeated", String::new());
         entry.finish(Tone::Reward, "+1 Willpower");
         entry.notes = restored;
         self.trace(format!(

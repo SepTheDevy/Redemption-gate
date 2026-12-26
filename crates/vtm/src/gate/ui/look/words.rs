@@ -139,7 +139,7 @@ impl Paint<'_, '_> {
         {
             let high = self.c.capital(style);
             let r = self.c.area([from, base - high, long, high]);
-            hear(r, self.spots.limit(), s, ink);
+            hear(r, self.spots.limit(), s, ink, self.spots.surface());
         }
         self.print(from, base, s, ink, style);
         from + long
@@ -210,7 +210,8 @@ impl Paint<'_, '_> {
 /// A line as it was written, for the tests: where, in pixels, and of what.
 #[cfg(test)]
 #[derive(Clone, Debug)]
-pub(super) struct Said {
+pub(in crate::gate::ui) struct Said {
+    pub on: super::super::spot::Surface,
     pub rect: Rect,
     /// A part of it lies outside of a scroll area or field.
     pub clipped: bool,
@@ -226,7 +227,7 @@ thread_local! {
 }
 /// Collects every line that `draw` writes.
 #[cfg(test)]
-pub(super) fn listen(draw: impl FnOnce()) -> Vec<Said> {
+pub(in crate::gate::ui) fn listen(draw: impl FnOnce()) -> Vec<Said> {
     SAID.set(Some(Vec::new()));
     draw();
     SAID.take().unwrap_or_default()
@@ -239,7 +240,7 @@ fn shortens(whole: &str) {
     }
 }
 #[cfg(test)]
-fn hear(rect: Rect, limit: Option<Rect>, s: &str, ink: Ink) {
+fn hear(rect: Rect, limit: Option<Rect>, s: &str, ink: Ink, on: super::super::spot::Surface) {
     let seen = limit.map_or(rect, |l| super::super::spot::meet(rect, l));
     let cut = CUT.take();
     if SAID.with_borrow(|all| all.is_none()) {
@@ -252,6 +253,7 @@ fn hear(rect: Rect, limit: Option<Rect>, s: &str, ink: Ink) {
     SAID.with_borrow_mut(|all| {
         if let Some(all) = all {
             all.push(Said {
+                on,
                 rect: seen,
                 clipped: seen[2] + 0.5 < rect[2] || seen[3] + 0.5 < rect[3],
                 shown: s.into(),

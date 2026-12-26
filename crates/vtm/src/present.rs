@@ -580,10 +580,15 @@ impl Presenter2d {
     /// The overlay after a presented frame: F12 presses toggle it; while on, its picture
     /// is handed to the device's output pass when it changed. Nothing reaches the device while it stays off.
     fn follow_perf_hud(&mut self, ctx: &mut Ctx) {
+        let mut presses = ctx.input.take_overlay_presses();
+        // F12 opens the help of the new screen; the overlay keeps Ctrl+F12.
+        if presses > 0 && ctx.gate.as_deref_mut().is_some_and(|g| g.take_f12()) {
+            presses = 0;
+        }
         let Some(hud) = self.perf_hud.as_mut() else {
             return;
         };
-        hud.presses(ctx.input.take_overlay_presses());
+        hud.presses(presses);
         // The device's timestamp queries exist only while the overlay is on (rev 4 §1, §4).
         let on = hud.is_on();
         if on != self.gpu_timing {
@@ -1471,6 +1476,8 @@ impl Presenter for Presenter2d {
                             );
                             gate.follow_sync(self.dev.as_mut());
                             gate.preview(w3d, self.dev.as_mut(), self.assets.kit().0);
+                            // Before the interface: the picture of the world for a save.
+                            gate.hand_scene(self.dev.as_mut());
                         }
                     }
                     tint = frame.overlays.iter().find_map(|q| match q {

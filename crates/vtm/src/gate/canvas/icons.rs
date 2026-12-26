@@ -67,6 +67,17 @@ impl Canvas<'_> {
         let area = [x, y, long(23.), long(26.)];
         self.stamp_at(name, area, 1., None);
     }
+    /// A pointer that was drawn here. `tip` is the place that points, as a
+    /// share of its side.
+    pub fn own_arrow(&mut self, key: u16, tip: [f32; 2], paint: impl FnOnce(u32) -> Vec<u8>) {
+        let side = (26. * self.unit).round().clamp(12., 128.);
+        let spot = self.kit.small((key, side as u16), || paint(side as u32));
+        if let Some(s) = spot {
+            let [x, y] = self.view.pointer;
+            let area = [snap(x - tip[0] * side), snap(y - tip[1] * side), side, side];
+            self.kit.frame.sprite(s.sheet, s.part, area, 0xffffffff);
+        }
+    }
     /// The live picture of a person.
     pub fn bust(&mut self, k: impl Into<Face>, r: Box2, dim: bool) -> bool {
         let face = k.into();

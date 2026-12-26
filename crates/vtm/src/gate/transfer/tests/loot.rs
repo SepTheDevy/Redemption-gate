@@ -31,7 +31,7 @@ pub(super) fn chests() -> Vec<Site> {
         site(3, 12. + REACH + 1., &[(Item::Major, 1)]),
     ]
 }
-pub(super) fn cellar() -> (Gate, Handle) {
+pub(in crate::gate) fn cellar() -> (Gate, Handle) {
     let (mut g, h) = gate();
     g.sites = chests();
     for k in 0..4 {
@@ -48,7 +48,7 @@ pub(super) fn cellar() -> (Gate, Handle) {
 
 #[test]
 fn loot_lists_every_place_in_reach_with_a_heading() {
-    let (mut g, _) = cellar();
+    let (mut g, h) = cellar();
     let list = g.loot_places();
     let feet = Holder::Ground(g.units[HERO].at);
     let from: Vec<Holder> = list.iter().map(|p| p.from).collect();
@@ -57,33 +57,39 @@ fn loot_lists_every_place_in_reach_with_a_heading() {
     assert_eq!(list[0].name, "Dropped items");
     assert_eq!(list[2].goods.len(), 2);
     assert!(list.iter().all(|p| !p.closed));
-    // Shut, sealed, emptied, or a fight.
+    // Shut, sealed or emptied.
     g.shelf.opened.clear();
     g.map.control_links.insert(2, 0);
     let list = g.loot_places();
     assert!(list[2].closed && list[2].goods.is_empty() && list.len() == 3);
     g.sites[1].used = true;
     assert_eq!(g.loot_places().len(), 2);
+    // A fight lets one look and take nothing.
     g.phase = Phase::Player;
-    assert!(g.loot_places().is_empty());
+    assert_eq!(g.loot_places().len(), 2);
+    let arrows = [(feet, Pick::Kind(Item::Arrow, 4))];
+    let no = g.take(&h, &arrows, Person::Christof);
+    assert_eq!(no, Err("Not during a fight.".into()));
 }
 
 #[test]
 fn loot_from_several_places_is_one_save() {
     let (mut g, h) = cellar();
     let feet = Holder::Ground(g.units[HERO].at);
-    let gold = g.campaign.count_in(WILHEM, Item::Gold);
+    let gold = g.campaign.bag.count(Item::Gold);
     let list = [
         (Holder::Site(0), Pick::Kind(Item::Mail, 1)),
         (Holder::Site(2), Pick::Kind(Item::Gold, 1)),
         (Holder::Site(2), Pick::Kind(Item::Flask, 1)),
         (feet, Pick::Kind(Item::Arrow, 4)),
     ];
-    let lead = g.campaign.bag.clone();
+    let mails = g.campaign.bag.count(Item::Mail);
     let m = g.take(&h, &list, Person::Wilhem).unwrap();
     assert_eq!((m.done.len(), m.refused.len(), g.shelf.saves), (4, 0, 1));
-    assert_eq!(g.campaign.count_in(WILHEM, Item::Gold), gold + 1);
-    assert!(g.campaign.bag == lead);
+    // The coins go into the purse of the leader, the rest to Wilhem.
+    assert_eq!(g.campaign.bag.count(Item::Gold), gold + 1);
+    assert_eq!(g.campaign.count_in(WILHEM, Item::Gold), 0);
+    assert_eq!(g.campaign.bag.count(Item::Mail), mails);
     assert!(g.campaign.valid());
     // One place is empty for good, the other keeps the rest.
     assert!(g.sites[2].used && !g.sites[0].used);

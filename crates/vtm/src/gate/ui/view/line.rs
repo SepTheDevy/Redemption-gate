@@ -1,19 +1,60 @@
 //! The one line above the row of costs: what is in the way, else what is being
 //! aimed, else nothing. Until the world shows them itself it also carries the
-//! place in reach and the last note.
+//! place in reach and the last note. What the log or a figure already tells
+//! does not stand here again.
 use super::{super::*, State};
 use crate::gate::{
-    Action, Bind, Gate, METRE, Panel, Phase,
+    Action, Bind, Gate, HERO, METRE, Panel, Phase,
+    tactics::Plan,
     turns::{ASKS, Maneuver as _},
 };
 use gesture::{Kind as Hand, Touch};
 use menu::Does;
+use screen::place::{LogSize, Part};
 use spot::{Button, Id};
 use tip::{Row, Tip};
 
 pub const ID: Id = Id::Button(Button::Other(1300));
 /// Opens the planner for several moves in one round.
 pub const PLAN: Id = Id::Button(Button::Other(1301));
+
+/// So long a message stays. After that a second refusal is new again.
+const STAYS: gesture::Ms = 4000;
+
+/// What this part remembers between two pictures.
+#[derive(Default)]
+pub struct Said {
+    note: String,
+    since: gesture::Ms,
+}
+impl Said {
+    /// Whether the last message is older than this moment.
+    pub fn before(&self, then: gesture::Ms) -> bool {
+        self.since < then
+    }
+}
+impl Gate {
+    /// Takes the last message away when it has been read, or when a window came
+    /// or was shut since. The same words said again are then new ones.
+    pub(in crate::gate) fn forget_note(&mut self) {
+        let now = self.ui.wire.now;
+        let new = self.new_screen();
+        // The hand says it itself, and an open bar is not locked.
+        if self.note == hotbar::LOCKED && (self.ui.carry.is_some() || !self.settings.locked) {
+            self.note.clear();
+        }
+        let turned = self.ui.windows.turned();
+        let said = &mut self.ui.screen.said;
+        if said.note != self.note {
+            said.note.clone_from(&self.note);
+            said.since = now;
+        } else if new && !self.note.is_empty() && (now > said.since + STAYS || said.before(turned))
+        {
+            self.note.clear();
+            said.note.clear();
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Kind {
@@ -23,7 +64,7 @@ pub enum Kind {
     Block,
     /// Waits for a target or a second click.
     Aim,
-    /// Lasts: hiding, aiming, outnumbered.
+    /// Lasts: hiding, aiming.
     State,
     /// A place in reach.
     Offer,
@@ -97,11 +138,8 @@ fn blocked(g: &Gate) -> Option<String> {
     let u = g.hero();
     match g.phase {
         Phase::Explore if !g.rules.stepping => None,
-        Phase::Defeat | Phase::React => None,
-        Phase::Enemy | Phase::Resolve | Phase::Ally => {
-            let who = g.units.get(g.current())?;
-            Some(format!("{} acts.", who.name()))
-        }
+        // The order of the turns tells who acts.
+        Phase::Defeat | Phase::React | Phase::Enemy | Phase::Resolve | Phase::Ally => None,
         _ if u.hostile().spell.is_some() => {
             let s = u.hostile().spell?;
             Some(format!("{}. {}", s.art.label(), s.effect()))
@@ -122,13 +160,17 @@ fn blocked(g: &Gate) -> Option<String> {
                     g.reason(Action::Guide)
                 ));
             }
-            let spent = u.acted && g.phase == Phase::Player;
-            spent.then(|| g.reason(Action::QuickAttack))
+            // A spent action is told by the row of costs and by the end of the turn.
+            None
         }
     }
 }
 fn aimed(g: &Gate) -> Option<String> {
-    let k = g.armed?;
+    let k = g
+        .armed
+        .filter(|_| matches!(g.phase, Phase::Player | Phase::Explore) && !g.hero().acted)
+        // The strip of the moves says it.
+        .filter(|_| g.hud.world.chain.is_none())?;
     if let Some(a) = g.rules.extra
         && let Some(to) = g.target
     {
@@ -183,37 +225,23 @@ fn opening(g: &Gate) -> Option<String> {
     Some(format!("{}: {} on {}.", own.name(), k.label(), foe.name()))
 }
 
-pub(in crate::gate) fn view(g: &Gate, _: &State) -> LineView {
+pub(in crate::gate) fn view(g: &Gate, s: &State) -> LineView {
     if g.units.is_empty() {
         return LineView::default();
     }
     LineView {
         plan: g.phase == Phase::Player && g.action_free() && !g.late_action(),
-        ..words(g)
+        ..words(g, s)
     }
 }
-fn words(g: &Gate) -> LineView {
+fn words(g: &Gate, s: &State) -> LineView {
     if let Some(text) = blocked(g) {
-        // Somebody else's turn is no obstacle, it passes by itself.
-        let own = matches!(g.phase, Phase::Player | Phase::Explore);
-        return LineView::new(if own { Kind::Block } else { Kind::State }, text);
+        return LineView::new(Kind::Block, text);
     }
-    let own = g.phase == Phase::Player;
-    let crowd = if own { g.outnumbered(None) } else { 0 };
-    let more = if crowd > 0 {
-        format!("Outnumbered: +{crowd} difficulty.")
-    } else {
-        String::new()
-    };
-    for (kind, text) in [
-        (Kind::Aim, aimed(g)),
-        (Kind::State, lasting(g)),
-        (Kind::State, crowd.gt(&0).then(String::new)),
-    ] {
-        if let Some(mut text) = text {
-            if !more.is_empty() {
-                text = format!("{text} {more}").trim_start().to_owned();
-            }
+    // Being surrounded is told by the panel of the foe, together with what
+    // else changes the chance.
+    for (kind, text) in [(Kind::Aim, aimed(g)), (Kind::State, lasting(g))] {
+        if let Some(text) = text {
             return LineView::new(kind, text);
         }
     }
@@ -221,6 +249,8 @@ fn words(g: &Gate) -> LineView {
     if explore
         && g.walk.is_none()
         && let Some(i) = g.nearby()
+        // Its name and its key already stand over it. Why it is shut does not.
+        && (s.named != Some(i) || g.barrier(i).is_some())
     {
         let text = g.site_words(i);
         let key = g.keys.hint(Bind::Slot12);
@@ -237,23 +267,60 @@ fn words(g: &Gate) -> LineView {
     if let Some(text) = opening(g) {
         return LineView::new(Kind::State, text);
     }
+    if let Some(v) = down(g) {
+        return v;
+    }
     let said = g.settings.objective && g.note.starts_with(g.campaign.objective());
     // The box above the bar already names the blow.
     let asked = g.phase == Phase::React && g.note.ends_with(ASKS);
-    if g.note.is_empty() || said || asked {
+    // The figure shows its own blow. A name is no sentence.
+    let blow = g.pending.as_ref().is_some_and(|p| p.who == HERO) && !g.note.ends_with('.');
+    if g.note.is_empty() || said || asked || (blow && g.new_screen()) || logged(g) {
         return LineView::default();
     }
     LineView::new(Kind::Note, plain(&g.note))
 }
 
+/// Whoever lies on the ground cannot strike or walk. The line says so as long
+/// as it lasts, and a click on it gets him up.
+fn down(g: &Gate) -> Option<LineView> {
+    const RISE: Plan = Plan::Rise(false);
+    let own = g.phase == Phase::Player && g.hero().condition.prone && g.new_screen();
+    let free = g.note.is_empty() || g.note.starts_with("Prone ");
+    (own && free && g.can_plan(RISE)).then(|| LineView {
+        act: Some(Action::Plan(RISE)),
+        ..LineView::new(
+            Kind::Offer,
+            "On the ground. Click here to stand up and end your turn.".into(),
+        )
+    })
+}
+
+/// The note stands in the open log, or outside a fight as a word over the world.
+fn logged(g: &Gate) -> bool {
+    let s = &g.settings.screen;
+    let open = s.shows(Part::Log) && s.log != LogSize::Shut;
+    (open || g.phase == Phase::Explore) && g.history.first() == Some(&g.note)
+}
+
 pub(in crate::gate) fn tip(g: &Gate, v: &LineView, id: Id) -> Option<Tip> {
     if id == PLAN && v.plan {
         return Some(Tip {
-            title: "Combine actions".into(),
+            title: "Combine moves".into(),
             rows: vec![Row::Text(
-                "Several moves in one round, each with fewer dice.".into(),
-            )],
+                "Click foes one after another. The first move comes at once, the others when everyone has acted."
+                    .into(),
+            ), Row::Text("Each move has fewer dice.".into())],
             foot: g.keys.hint(Bind::PlanRound),
+            ..Tip::default()
+        });
+    }
+    if id == ID && matches!(v.act, Some(Action::Plan(_))) {
+        return Some(Tip {
+            title: "Stand up".into(),
+            rows: vec![Row::Text(
+                "Ends your turn. Lying down you can still shoot.".into(),
+            )],
             ..Tip::default()
         });
     }

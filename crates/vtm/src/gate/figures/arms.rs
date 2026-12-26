@@ -1,7 +1,7 @@
 //! Weapons, attacks and moves with their dice, difficulty, damage and reach.
 use super::*;
 use maneuvers::Entry;
-use series::{NIMBLE, Rolled, Step};
+use series::{Rolled, Series, Step, counted, nimble};
 use tactics::{GUILE, STEALTH, wrestling};
 use turns::Maneuver;
 
@@ -81,17 +81,13 @@ pub(in crate::gate) fn blow(k: Attack, f: Fighter, v: Fighter, foe: bool, weapon
     let soak = (foe && harm.is_some() && k != Attack::Disarm).then(|| {
         let kind = k.enchanted_damage(f, v, 1);
         let hard = if k == Attack::Jet {
-            5
+            FIRE_SOAK
         } else {
             k.soak_difficulty(v)
         };
         Figure::dice("Their soak", |l| k.soak_as_in(f, v, kind, l))
             .fixed(hard)
-            .sure(if v.mods.active_fortitude {
-                v.fortitude
-            } else {
-                0
-            })
+            .sure(k.sure_soak(v))
             .note("Each success stops one wound.")
     });
     Blow {
@@ -140,18 +136,13 @@ pub(super) fn harm(k: Attack, f: Fighter, v: Fighter) -> Option<Figure> {
     Some(Figure::new(name, worth, book).note(note))
 }
 
-/// A roll of Dexterity and an ability, such as standing up in a hurry.
-fn test(name: &'static str, f: Fighter, ability: (&'static str, u8), base: u8) -> Figure {
-    Figure::dice(name, |l| f.active_in(ability.0, ability.1, l)).at(|l| f.trial_in(base, l))
-}
-
 impl Gate {
     /// The name of what is in the hand for this attack.
     fn blade(&self, i: usize, k: Attack) -> Text {
         if i >= self.team() || k.unarmed(self.units[i].f.weapon) {
             return WEAPON.into();
         }
-        let bag = &self.sheet_of(i).bag;
+        let bag = self.kit_bag(i);
         let item = k.fire().map(|s| s.gun.item()).or_else(|| {
             let slot = if k.ranged() { Slot::Ranged } else { Slot::Main };
             bag.get(slot)
@@ -168,7 +159,7 @@ impl Gate {
         let mut b = blow(k, f, v, to.is_some(), self.blade(i, k));
         b.reach = self.attack_range(i, k, f.weapon);
         if i < self.team() {
-            b.shots = self.shots_left(&self.sheet_of(i).bag, k);
+            b.shots = self.shots_left(self.kit_bag(i), k);
         }
         b
     }
@@ -251,6 +242,61 @@ impl Gate {
             .map(|(step, r)| self.one_beat(step.label(), r))
             .collect())
     }
+    /// The steps of a row the player still builds, with the dice each would have
+    /// at its place. A row the rules accept gets the very rolls of the order.
+    pub(in crate::gate) fn drafted_figures(&self, series: Series) -> Vec<Beat> {
+        let series = self.aim_riposte(series);
+        let mut rolled = Vec::new();
+        if self.series_steps(series, &mut |r| rolled.push(r)).is_err() {
+            let steps = series.0.into_iter().flatten().enumerate();
+            return steps.map(|(i, s)| self.drafted(series, i, s)).collect();
+        }
+        let steps = series.0.into_iter().flatten().zip(rolled);
+        steps.map(|(s, r)| self.one_beat(s.label(), r)).collect()
+    }
+    /// One step of a row that cannot be done as it is.
+    fn drafted(&self, series: Series, i: usize, step: Step) -> Beat {
+        let now = self.moment(series, i);
+        let rolled = match step {
+            Step::Reload => Rolled::Free,
+            Step::Rise | Step::Draw if now.step == 0 => Rolled::Free,
+            Step::Rise | Step::Draw => {
+                let mut f = self.profile(HERO);
+                f.outnumbered = self.outnumbered(self.plan_target());
+                f.mods.step = now.step;
+                Rolled::Test(f, step)
+            }
+            Step::Guard(d) => {
+                let (who, incoming) = self.guard_threat(i == 0);
+                let d = if series.full_defense() {
+                    counted(d, i as u8)
+                } else {
+                    d
+                };
+                let f = self.defense_at(who, HERO, d, self.stance_at(now), now);
+                Rolled::Guard(f, d, who, incoming)
+            }
+            Step::Attack(k, to) => {
+                let there = |&j: &usize| {
+                    j != HERO && self.units.get(j).is_some_and(|u| u.engaged && u.alive())
+                };
+                let to = to.or(self.plan_target()).filter(there);
+                let f = self.planned(k, to, now);
+                if let Some(to) = to {
+                    Rolled::Attack(f, k, to)
+                } else {
+                    let b = blow(k, Self::untargeted(f, k), RAT, false, self.blade(HERO, k));
+                    return Beat {
+                        name: step.label(),
+                        roll: b.roll,
+                        harm: b.harm,
+                        foe: None,
+                    };
+                }
+            }
+        };
+        self.one_beat(step.label(), rolled)
+    }
     fn one_beat(&self, name: &'static str, r: Rolled) -> Beat {
         let plain = |roll| Beat {
             name,
@@ -260,10 +306,14 @@ impl Gate {
         };
         match r {
             Rolled::Free => plain(Figure::automatic("No roll", "It always works.")),
-            Rolled::Test(f, step) => plain(match step {
-                Step::Rise => test("Stand up", f, ("Athletics", f.athletics), NIMBLE),
-                _ => test("Draw", f, ("Melee", f.skill), NIMBLE),
-            }),
+            Rolled::Test(f, step) => {
+                let (name, ability, dots) = match step {
+                    Step::Rise => ("Stand up", "Athletics", f.athletics),
+                    _ => ("Draw", "Melee", f.skill),
+                };
+                let roll = Figure::dice(name, |l| f.active_in(ability, dots, l));
+                plain(roll.at(|l| nimble(f, l)))
+            }
             Rolled::Guard(f, d, who, incoming) => Beat {
                 foe: Some(who),
                 ..plain(guard::roll(d, f, incoming))
@@ -331,7 +381,8 @@ impl Gate {
             }
             Plan::Hide if !self.campaign.obfuscate() => {
                 let f = self.hero().f;
-                let roll = test("Stealth", f, ("Stealth", STEALTH), 6)
+                let roll = Figure::dice("Stealth", |l| f.active_in("Stealth", STEALTH, l))
+                    .at(|l| f.trial_in(6, l))
                     .note("Rolled against the senses of the first foe you surprise.");
                 plain("Stealth", roll)
             }

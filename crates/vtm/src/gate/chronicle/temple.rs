@@ -227,7 +227,7 @@ impl Gate {
             }
             Cue::NotDead if !t.heart => {
                 t.heart = true;
-                self.log("The bond remains / Find the heart in the Tower.".into());
+                self.log("The bond remains. Find the heart in the Tower.".into());
             }
             _ => return false,
         }

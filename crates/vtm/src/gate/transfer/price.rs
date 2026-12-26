@@ -2,7 +2,10 @@
 //! pays half the price, as it always did. Its own shelf stays with the old
 //! window, which asks the same prices.
 use super::*;
+use crate::gate::ui::sounds::Sound as Heard;
 use inventory::{Bag, Piece};
+
+const NOTHING: &str = "Nothing was bought.";
 
 /// What is asked for some of a kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -77,6 +80,21 @@ pub(in crate::gate) fn pay(b: &mut Bag, price: u16) -> bool {
     true
 }
 
+impl Campaign {
+    /// Silver and gold count only in the leader's bag. What a companion holds
+    /// of them comes into that one purse, so that nobody's coins are idle.
+    pub(in crate::gate) fn one_purse(&mut self) {
+        for other in &mut self.party.others {
+            for i in [Item::Silver, Item::Gold] {
+                while other.bag.count(i) > 0 && self.bag.count(i) < u16::MAX {
+                    other.bag.take(i);
+                    self.bag.add(i, 1);
+                }
+            }
+        }
+    }
+}
+
 /// One sold stack or copy, kept for as long as the shop is open.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::gate) struct Sold {
@@ -111,9 +129,12 @@ impl Campaign {
     /// Ordinary copies first, rolled ones only when more is asked for than
     /// there are ordinary ones. Worn things and favourites are never part of
     /// it, and nothing else goes in their place.
-    fn for_sale(&self, p: Person, pick: Pick) -> (Vec<Pick>, Option<(u16, &'static str)>) {
+    pub(in crate::gate) fn for_sale(
+        &self,
+        p: Person,
+        pick: Pick,
+    ) -> (Vec<Pick>, Option<(u16, &'static str)>) {
         const KEPT: &str = "Favourites are not for sale.";
-        const WORN: &str = "Equipped items are not for sale.";
         let none = |n, why| (Vec::new(), Some((n, why)));
         let Some(b) = self.bag_of(p) else {
             return none(1, "Nobody there.");
@@ -257,14 +278,24 @@ impl Campaign {
         out
     }
 
-    /// The old owner gets it back for what was paid, or the leader when the
-    /// owner cannot carry it.
-    fn buy_one(&mut self, s: &Sold) -> Result<Person, String> {
+    /// Whoever is named gets it for what was paid. Without a name the old
+    /// owner gets it back, or the leader when the owner cannot carry it.
+    pub(in crate::gate) fn buy_one(
+        &mut self,
+        s: &Sold,
+        named: Option<Person>,
+    ) -> Result<Person, String> {
         let fits = |p: &Person| self.room_for(Holder::Person(*p), s.item) >= s.n;
-        let to = [s.owner, self.party.lead].into_iter().find(fits);
-        let to = to.ok_or_else(|| format!("{} cannot carry more.", s.owner.name()))?;
+        let to = match named {
+            Some(p) => Some(p).filter(fits),
+            None => [s.owner, self.party.lead].into_iter().find(fits),
+        };
+        let to = to.ok_or_else(|| {
+            let who = named.unwrap_or(s.owner);
+            format!("{} cannot carry more.", who.name())
+        })?;
         if !pay(&mut self.bag, s.coins) {
-            return Err("Not enough money.".into());
+            return Err(format!("Not enough {}.", self.currency()));
         }
         let b = self.bag_of_mut(to).ok_or("Nobody there.")?;
         b.add(s.item, s.n);
@@ -274,7 +305,7 @@ impl Campaign {
 }
 
 impl Gate {
-    fn shop_open(&self) -> Result<(), String> {
+    pub(in crate::gate) fn shop_open(&self) -> Result<(), String> {
         if self.story.shop.is_none() {
             return Err("There is no merchant here.".into());
         }
@@ -299,11 +330,13 @@ impl Gate {
         let what = match sale.sold.len() {
             1 if first.n == 1 => first.item.name().to_owned(),
             1 => format!("{} x{}", first.item.name(), first.n),
-            n => format!("{n} things"),
+            n => format!("{n} items"),
         };
         self.shelf.sold.extend(sale.sold.iter().cloned());
-        self.shelf.last = None;
-        self.settle(h, format!("Sold {what} for {} silver.", sale.coins));
+        (self.shelf.last, self.shelf.batch) = (None, sale.sold.len());
+        let money = self.campaign.currency();
+        self.settle(h, format!("Sold {what} for {} {money}.", sale.coins));
+        self.hear(Heard::Trade);
         Ok(sale)
     }
     /// The accessory a shop has only once can be sold back to it once.
@@ -319,29 +352,84 @@ impl Gate {
     pub(in crate::gate) fn sold_here(&self) -> &[Sold] {
         &self.shelf.sold
     }
-    pub(in crate::gate) fn buy_back(&mut self, h: &Handle, k: usize) -> Result<Person, String> {
-        let trial = self.shop_open().and_then(|()| {
-            const GONE: &str = "It is already sold on.";
-            let s = self.shelf.sold.get(k).ok_or(GONE)?;
-            let mut c = self.campaign.clone();
-            if s.shelved && !self.story.shop.is_some_and(|v| self.in_stock(v, s.item)) {
-                return Err(GONE.into());
-            }
-            let to = c.buy_one(s)?;
-            c.bags_valid()
-                .then_some((c, to))
-                .ok_or_else(|| "Nothing was bought.".into())
-        });
-        let (c, to) = trial.inspect_err(|e| self.note = e.clone())?;
+    /// Takes a sale back without a save, for the sale of more that follows
+    /// at once and writes for both.
+    pub(in crate::gate) fn take_back(&mut self, k: usize) {
+        let Some(s) = self.shelf.sold.get(k).cloned() else {
+            return;
+        };
+        let mut c = self.campaign.clone();
+        if c.buy_one(&s, None).is_err() || !c.bags_valid() {
+            return;
+        }
         self.campaign = c;
-        let s = self.shelf.sold.remove(k);
+        self.shelf.batch = 0;
+        self.shelf.sold.remove(k);
         if let Some(v) = self.story.shop.filter(|_| s.shelved) {
             self.unique_traded(v, s.item);
         }
-        self.settle(
-            h,
-            format!("{} is back for {} silver.", s.item.name(), s.coins),
-        );
-        Ok(to)
+    }
+    /// The rows of the last sale, while nothing was bought since.
+    pub(super) fn last_sale(&self) -> Option<Vec<usize>> {
+        let (n, all) = (self.shelf.batch, self.shelf.sold.len());
+        let there = n > 0 && n <= all && self.story.shop.is_some();
+        there.then(|| (all - n..all).collect())
+    }
+    pub(in crate::gate) fn buy_back(&mut self, h: &Handle, k: usize) -> Result<Person, String> {
+        let mut got = self.buy_back_some(h, &[k], None)?;
+        got.pop().ok_or_else(|| NOTHING.into())
+    }
+    /// Several rows at once, one save. What does not work stays for sale.
+    pub(in crate::gate) fn buy_back_some(
+        &mut self,
+        h: &Handle,
+        rows: &[usize],
+        named: Option<Person>,
+    ) -> Result<Vec<Person>, String> {
+        self.shop_open().inspect_err(|e| self.note = e.clone())?;
+        let (mut back, mut why) = (Vec::new(), None);
+        for (n, &k) in rows.iter().enumerate() {
+            let s = self.shelf.sold.get(k).filter(|_| !rows[..n].contains(&k));
+            let mut c = self.campaign.clone();
+            // A piece a shop has only once can be gone from its shelf again.
+            let there =
+                |s: &&Sold| !s.shelved || self.story.shop.is_some_and(|v| self.in_stock(v, s.item));
+            let got = s
+                .filter(there)
+                .ok_or_else(|| "It is already sold on.".to_owned())
+                .and_then(|s| c.buy_one(s, named));
+            match got {
+                Ok(to) if c.bags_valid() => {
+                    self.campaign = c;
+                    back.push((k, to));
+                }
+                Ok(_) => why = why.or(Some(NOTHING.into())),
+                Err(e) => why = why.or(Some(e)),
+            }
+        }
+        if back.is_empty() {
+            let e = why.unwrap_or_else(|| NOTHING.into());
+            self.note = e.clone();
+            return Err(e);
+        }
+        let sold = &self.shelf.sold;
+        let coins: u32 = back.iter().map(|b| u32::from(sold[b.0].coins)).sum();
+        let what = match back[..] {
+            [(k, _)] => format!("{} is", sold[k].item.name()),
+            _ => format!("{} items are", back.len()),
+        };
+        self.shelf.batch = 0;
+        let mut gone: Vec<usize> = back.iter().map(|b| b.0).collect();
+        gone.sort_unstable_by(|a, b| b.cmp(a));
+        for k in gone {
+            let s = self.shelf.sold.remove(k);
+            if let Some(v) = self.story.shop.filter(|_| s.shelved) {
+                self.unique_traded(v, s.item);
+            }
+        }
+        let money = self.campaign.currency();
+        self.settle(h, format!("{what} back for {coins} {money}."));
+        self.hear(Heard::Trade);
+        Ok(back.into_iter().map(|b| b.1).collect())
     }
 }

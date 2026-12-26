@@ -43,7 +43,13 @@ fn live_volume_affects_only_its_bus_and_preserves_playback() {
     const N: usize = FRAGMENT as usize * 5;
     let pcm = tone(N * 6, false);
     for stream in [false, true] {
-        for bus in [Bus::Effects, Bus::Music, Bus::Dialogue, Bus::Ambience] {
+        for bus in [
+            Bus::Effects,
+            Bus::Music,
+            Bus::Dialogue,
+            Bus::Ambience,
+            Bus::Interface,
+        ] {
             let mut m = Mixer::new(RATE, Clock::Device);
             if stream {
                 let h = m.open_stream(pcm.clone(), FileKind::Wav, 0).unwrap();
@@ -64,6 +70,7 @@ fn live_volume_affects_only_its_bus_and_preserves_playback() {
                 music: 0,
                 dialogue: 0,
                 ambience: 0,
+                interface: 0,
             };
             m.set_levels(levels);
             assert_eq!(energy(&m.render(N)), 0);
@@ -72,6 +79,7 @@ fn live_volume_affects_only_its_bus_and_preserves_playback() {
                 Bus::Music => l.music = value,
                 Bus::Ambience => l.ambience = value,
                 Bus::Dialogue => l.dialogue = value,
+                Bus::Interface => l.interface = value,
             };
             set(&mut levels, 50);
             m.set_levels(levels);

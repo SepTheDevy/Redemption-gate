@@ -39,7 +39,7 @@ impl Gate {
     pub(in crate::gate) fn shadow_reason(&self, p: Power) -> Option<&'static str> {
         let rank = self.campaign.secrecy();
         if self.phase != Phase::Explore || !self.action_free() {
-            return Some("Use before combat.");
+            return Some("Use it before a fight.");
         }
         if rank == 0 || p == Power::Unseen && rank < 2 {
             return Some("Requires Obfuscate.");
@@ -223,10 +223,10 @@ impl Gate {
             || self.late_action()
             || self.rules.surprise.is_some()
         {
-            return Some("Use before your regular action.");
+            return Some(self.too_late());
         }
         if self.focus_foe().is_none() {
-            return Some("Select a visible enemy.");
+            return Some("Select a visible foe.");
         }
         None
     }

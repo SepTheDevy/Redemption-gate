@@ -573,13 +573,16 @@ pub(super) const CLUES: &[Page] = &[
     (
         "Allesandro’s ledger",
         "New York",
-        &[("Orsi / Barclay South.", when!(s => s.warehouse.ledger))],
+        &[(
+            "It leads to Orsi at Barclay South.",
+            when!(s => s.warehouse.ledger),
+        )],
     ),
     (
         "Blood palette",
         "New York",
         &[(
-            "Alexandra / Barclay storage.",
+            "Take it to Alexandra in Barclay storage.",
             when!(s => s.factory.palette),
         )],
     ),
@@ -587,7 +590,10 @@ pub(super) const CLUES: &[Page] = &[
         "Alexandra’s painting",
         "New York",
         &[
-            ("Factory pass / Uptown.", when!(s => s.factory.easel)),
+            (
+                "It opens the factory. Show it to the guards in Uptown.",
+                when!(s => s.factory.easel),
+            ),
             ("The guards have seen it.", when!(s => s.factory.permit)),
         ],
     ),

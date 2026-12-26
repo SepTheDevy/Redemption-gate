@@ -7,6 +7,12 @@ pub const HOVER: Ms = 80;
 pub const TIP: Ms = 60;
 pub const SCROLL: Ms = 90;
 pub const BANNER: Ms = 100;
+/// The length of one picture. What begins has come so far by the time it is
+/// drawn first, or the first picture after a key would show nothing of it.
+const FIRST: Ms = 16;
+pub fn begun(now: Ms) -> Ms {
+    now.saturating_sub(FIRST)
+}
 /// How far a window rises while it opens, in design pixels.
 pub const RISE: f32 = 24.;
 
@@ -63,7 +69,7 @@ impl Glow {
                 *l = Light {
                     from: l.at(now, span),
                     to,
-                    since: now,
+                    since: begun(now),
                     ..*l
                 };
             }
@@ -75,7 +81,7 @@ impl Glow {
                 id,
                 from: 0.,
                 to: 1.,
-                since: now,
+                since: begun(now),
             });
         }
         self.list.retain(|l| l.to > 0. || l.at(now, span) > 0.);
@@ -110,7 +116,7 @@ mod tests {
         g.set(Some(a), 0, m);
         assert_eq!(g.of(a, 40, m), 0.5);
         g.set(Some(b), 40, m);
-        assert_eq!((g.of(a, 80, m), g.of(b, 80, m)), (0.25, 0.5));
+        assert_eq!((g.of(a, 64, m), g.of(b, 64, m)), (0.25, 0.5));
         g.set(Some(b), 200, m);
         assert_eq!((g.of(a, 200, m), g.of(b, 200, m)), (0., 1.));
         assert_eq!(g.list.len(), 1, "nothing is kept for good");

@@ -10,14 +10,20 @@ use super::{
     picture::{self, Picture},
     view::{Flat, Frame},
 };
+use crate::gate::ui::window::Win;
 use std::time::{Duration, Instant};
 
 /// Looks along the ground for one picture of the game.
 const LOOKS: usize = 6;
 /// The hero has to walk this far before the list of floors is made anew.
 const MOVED: f32 = 40.;
+/// The map never shows less than this many metres.
+const ROOM_FOR: f32 = 24.;
 /// One picture of the game gives the map this much time.
 const PIECE: Duration = Duration::from_micros(1500);
+/// As long as there is no picture of the level at all, nobody waits longer
+/// than needed.
+const FIRST: Duration = Duration::from_micros(5000);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(in crate::gate) enum Sign {
@@ -35,6 +41,8 @@ pub(in crate::gate) enum Sign {
     Thing,
     /// A place of the story.
     Place,
+    /// A way that nobody has gone to its end.
+    Unseen,
     Mark(MarkKind),
 }
 impl Sign {
@@ -42,7 +50,7 @@ impl Sign {
         match self {
             Self::Goal => "Goal",
             Self::Member => "Your group",
-            Self::Foe => "Enemy",
+            Self::Foe => "Foe",
             Self::Person => "Person",
             Self::Merchant => "Merchant",
             Self::Exit => "Way out",
@@ -51,6 +59,7 @@ impl Sign {
             Self::Chest => "Chest",
             Self::Thing => "On the ground",
             Self::Place => "Place",
+            Self::Unseen => "Not seen yet",
             Self::Mark(k) => k.name(),
         }
     }
@@ -73,6 +82,8 @@ pub(in crate::gate) struct Spot {
     pub mark: Option<usize>,
     /// Why nobody can set out for it now. `map_way` knows the whole way.
     pub walk: Result<(), &'static str>,
+    /// Something keeps it shut. A place out of reach is not locked.
+    pub locked: bool,
     /// What else is known about it, like a closed gate or an empty chest.
     pub note: Option<String>,
 }
@@ -115,17 +126,20 @@ pub(in crate::gate) struct Known {
     from: Option<Pos>,
     /// Closed doors and how far the eyes reach, when the list was made.
     view: (u64, u32),
-    ways: Option<(Ground, nav::Tree)>,
+    pub(super) ways: Option<(Ground, nav::Tree)>,
+    pub(super) unseen: Option<super::unseen::Found>,
+    /// How many floors were seen when this was measured, and their corners.
+    extent: Option<(usize, Flat, Flat)>,
 }
 /// What the ways through the level depend on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Ground {
+pub(super) struct Ground {
     cell: usize,
     doors: u64,
     wet: u64,
 }
 
-fn metres(v: f32) -> u32 {
+pub(super) fn metres(v: f32) -> u32 {
     (v / METRE).round() as u32
 }
 fn merchant(room: Room, v: Visit) -> bool {
@@ -141,6 +155,102 @@ fn merchant(room: Room, v: Visit) -> bool {
             | (Room::Place(111), Event(33))
     )
 }
+/// People of the story who stand at their place and never fight there.
+const PERSONS: [&str; 33] = [
+    "Alexandra",
+    "Ardan",
+    "Bartender",
+    "Confront Allatius",
+    "Count Orsi",
+    "Dev Null",
+    "Ecaterina",
+    "Emelia",
+    "Erik",
+    "Factory guards",
+    "Fred Varney",
+    "George",
+    "George Thorne",
+    "Hank",
+    "Ilig",
+    "Interpol",
+    "Josef",
+    "Kazi",
+    "Kazi and her sisters",
+    "Libussa",
+    "Lily",
+    "Lucretia",
+    "Luther Black",
+    "Mendel",
+    "Mercurio",
+    "Mugger",
+    "Pink",
+    "Prince Brandl",
+    "Rebels",
+    "Samuel",
+    "Serena, the fallen",
+    "Triplets",
+    "Woman",
+];
+const BOXES: [&str; 8] = [
+    "Blood reserve",
+    "Chest",
+    "Flesh coffer",
+    "Footlocker",
+    "Medical case",
+    "Suitcase",
+    "Supplies",
+    "Supply crate",
+];
+const THINGS: [&str; 24] = [
+    "Ainkurn",
+    "Blood palette",
+    "Bone key",
+    "Cash",
+    "Hands of Destruction",
+    "Ledger",
+    "Lure of Flames",
+    "Magazine",
+    "Maqqabah",
+    "Mortis",
+    "Pistol",
+    "Plasma",
+    "Potence",
+    "Relic",
+    "Reliquary",
+    "Skull of Lamia",
+    "Submachine gun",
+    "Vitae",
+    "Lucretia’s heart",
+    "Worker's pistol",
+    "Erik’s things",
+    "Ruby, for the diamond",
+    "Sapphire, for the square",
+    "Emerald, for the triangle",
+];
+/// The story calls people, chests and levers all the same, so the name tells
+/// them apart.
+fn by_name(name: &str) -> Sign {
+    let low = name.to_ascii_lowercase();
+    let last = low.rsplit(' ').next().unwrap_or_default();
+    if PERSONS.contains(&name) {
+        Sign::Person
+    } else if BOXES.contains(&name) {
+        Sign::Chest
+    } else if THINGS.contains(&name)
+        || matches!(last, "clip" | "rounds" | "journal" | "notes" | "log")
+        || low.starts_with("printout")
+    {
+        Sign::Thing
+    } else if matches!(last, "lever" | "switch" | "breaker" | "brake") {
+        Sign::Lever
+    } else if matches!(last, "gate" | "door" | "doors" | "shutter") {
+        Sign::Door
+    } else if matches!(last, "passage" | "portal") {
+        Sign::Exit
+    } else {
+        Sign::Place
+    }
+}
 fn sign(room: Room, s: &Site) -> Sign {
     use Visit::*;
     match s.kind {
@@ -151,6 +261,8 @@ fn sign(room: Room, s: &Site) -> Sign {
             Sire | Mentor | Scholar | Vessel | Anezka | Knights | Stranger | Keeper | Guards
             | Archbishop,
         ) => Sign::Person,
+        SiteKind::Prague(Passage(_)) => Sign::Exit,
+        SiteKind::Prague(Event(_)) => by_name(s.name),
         SiteKind::Prague(_) => Sign::Place,
         SiteKind::Mechanism if s.name.to_ascii_lowercase().contains("door") => Sign::Door,
         SiteKind::Mechanism | SiteKind::Lever => Sign::Lever,
@@ -227,13 +339,55 @@ impl Gate {
             .seen(&self.level_name())
             .is_some_and(|s| s.has(cell))
     }
+    /// Every floor of this level that somebody has seen.
+    pub(in crate::gate) fn floors_seen(&self) -> super::notes::Seen {
+        let seen = self.campaign.notes.seen(&self.level_name());
+        seen.cloned().unwrap_or_default()
+    }
     fn seen_at(&self, at: Pos) -> bool {
         self.has_seen(self.map.locate(at).0)
     }
-    /// Part of the level that the map shows, for a window of this size.
+    /// Part of the level that the map shows, for a window of this size: what
+    /// somebody has seen. How far the level goes on stays a secret.
     pub(in crate::gate) fn map_frame(&self, size: Flat) -> Frame {
+        let (_, lo, hi) = self.known.extent.unwrap_or_else(|| {
+            let (lo, hi) = picture::floor(&self.map);
+            (0, lo, hi)
+        });
+        Frame::new(lo, hi, size)
+    }
+    /// The whole level, as the picture of it is drawn.
+    pub(in crate::gate) fn map_whole(&self, size: Flat) -> Frame {
         let (lo, hi) = picture::floor(&self.map);
         Frame::new(lo, hi, size)
+    }
+    /// Measures what somebody has seen, when that is more than before. The
+    /// hero is always in it.
+    pub(in crate::gate) fn map_measure(&mut self) {
+        let seen = self.campaign.notes.seen(&self.level_name());
+        let count = seen.map_or(0, |s| s.count());
+        if self.known.extent.is_some_and(|e| e.0 == count) {
+            return;
+        }
+        let Some(at) = self.units.first().map(|u| u.at) else {
+            return;
+        };
+        let (mut lo, mut hi) = ([at[0], at[1]], [at[0], at[1]]);
+        let faces = self.map.faces.iter().enumerate();
+        for (_, f) in faces.filter(|(i, _)| seen.is_some_and(|s| s.has(*i))) {
+            for c in &f.corners {
+                for k in 0..2 {
+                    lo[k] = lo[k].min(c[k]);
+                    hi[k] = hi[k].max(c[k]);
+                }
+            }
+        }
+        for k in 0..2 {
+            let more = (ROOM_FOR * METRE - (hi[k] - lo[k])).max(0.) / 2.;
+            lo[k] -= more;
+            hi[k] += more;
+        }
+        self.known.extent = Some((count, lo, hi));
     }
     /// Work on the picture of the level for a short time. Call it once for
     /// every picture of the game while the map is open, then draw
@@ -242,9 +396,13 @@ impl Gate {
         let start = Instant::now();
         let seen = self.campaign.notes.seen(&self.level_name());
         let height = self.units.first().map_or(0., |u| u.at[2]);
+        let long = match self.known.picture.sheet() {
+            None if self.ui.windows.open(Win::Map) => FIRST,
+            _ => PIECE,
+        };
         self.known
             .picture
-            .step(&self.map, seen, height, size, || start.elapsed() < PIECE)
+            .step(&self.map, seen, height, size, || start.elapsed() < long)
     }
 
     pub(in crate::gate) fn goal_at(&self) -> Option<Aim> {
@@ -278,7 +436,7 @@ impl Gate {
 
     /// The ways from the hero, made anew only when he stands on another floor
     /// or when a door or the water changed.
-    fn ways(&mut self) -> &nav::Tree {
+    pub(super) fn ways(&mut self) -> &nav::Tree {
         let at = self.hero().at;
         let ground = Ground {
             cell: self.map.locate(at).0,
@@ -306,7 +464,7 @@ impl Gate {
             None
         }
     }
-    fn can_walk(&self, cell: usize) -> Result<(), &'static str> {
+    pub(super) fn can_walk(&self, cell: usize) -> Result<(), &'static str> {
         if let Some(why) = self.rooted() {
             return Err(why);
         }
@@ -336,6 +494,20 @@ impl Gate {
             .ok_or("There is no open way.")?;
         let long = metres(nav::length(at, &way));
         Ok((way, long))
+    }
+    /// The way to a place for showing it, also when nobody may set out now.
+    pub(in crate::gate) fn map_path(&mut self, to: Pos) -> Option<(Vec<Pos>, u32)> {
+        self.ways();
+        let cell = self.map.locate(to).0;
+        if !self.has_seen(cell) || self.map.flood(cell) {
+            return None;
+        }
+        let at = self.hero().at;
+        let (_, ways) = self.known.ways.as_ref()?;
+        ways.cost.get(cell).filter(|&&c| c != u32::MAX)?;
+        let way = self.map.route(ways, at, to)?;
+        let long = metres(nav::length(at, &way));
+        Some((way, long))
     }
     /// The ground at a point of the map: a floor that was seen and lies no
     /// further beside the point than `reach` world units. Of several floors
@@ -449,6 +621,7 @@ impl Gate {
             action: (i != HERO).then_some(action),
             mark: None,
             walk: self.can_walk(self.map.locate(u.at).0),
+            locked: false,
             note: None,
         })
     }
@@ -476,6 +649,10 @@ impl Gate {
             let cell = s.stand.map_or(s.cell, |p| self.map.locate(p).0);
             self.can_walk(cell)
         };
+        let shut = linked.is_some()
+            || self.barrier(i).is_some()
+            || !self.available(s) && !self.map.flood(s.cell);
+        let locked = shut && !s.used && !(s.container && searched);
         let note = if empty {
             Some("It is empty.".into())
         } else if s.container && searched {
@@ -488,7 +665,7 @@ impl Gate {
                 },
             )
         } else if let Some(why) = self.barrier(i) {
-            Some(why.to_owned())
+            Some(crate::gate::ui::view::line::plain(why))
         } else if !self.available(s) && !self.map.flood(s.cell) {
             Some("It is still closed.".into())
         } else if s.kind == SiteKind::Loot && !s.container && s.loot.is_empty() {
@@ -505,6 +682,7 @@ impl Gate {
             action: (!s.used).then_some(action),
             mark: None,
             walk,
+            locked,
             note,
         })
     }
@@ -519,6 +697,7 @@ impl Gate {
             action: None,
             mark: Some(i),
             walk: self.can_walk(self.map.locate(m.at).0),
+            locked: false,
             note: None,
         })
     }

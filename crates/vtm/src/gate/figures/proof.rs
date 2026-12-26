@@ -173,7 +173,7 @@ fn stir(g: &mut Gate, d: &mut Dice) {
         (z.ward, z.bent, z.wither) = (d.some(3), d.some(2), d.some(2));
         (z.familiar, z.decay, z.acid) = (d.rarely(), d.rarely(), d.rarely());
         let m = u.hostile_mut();
-        (m.precision, m.bone) = (d.some(2), d.some(2));
+        (m.precision, m.bone, m.iron) = (d.some(2), d.some(2), d.rarely());
     }
     g.rules = Default::default();
     g.rules.willpower = d.rarely();
@@ -191,7 +191,7 @@ fn stir(g: &mut Gate, d: &mut Dice) {
     g.target = Some(team + d.below(3) as usize);
 }
 
-const KINDS: [Attack; 18] = [
+const KINDS: [Attack; 23] = [
     Attack::Strike,
     Attack::Head,
     Attack::Great,
@@ -210,6 +210,11 @@ const KINDS: [Attack; 18] = [
     Attack::Disarm,
     Attack::Riposte,
     Attack::Stake,
+    Attack::Impale,
+    Attack::Water,
+    Attack::Vial,
+    Attack::Suppress,
+    Attack::Jet,
 ];
 
 /// Whether the real blow rolls the dice that the figure names.
@@ -226,6 +231,8 @@ fn same_blow(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4])
     if !k.legal_roll(a, v) {
         return;
     }
+    // Without a lucky die only the sure successes are left.
+    let dry = strike(&mut { a }, &mut { v }, Defense::None, k, || 2).attack;
     // One success, then every wound die counts and every soak die fails.
     let pool = a.attack_pool(k);
     let (mut n, mut hits) = (0u32, 0u32);
@@ -239,10 +246,13 @@ fn same_blow(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4])
     match b.roll.worth {
         Worth::Automatic => assert!(s.attack.dice.is_empty(), "{}", told("no roll")),
         Worth::Dice {
-            dice, difficulty, ..
+            dice,
+            difficulty,
+            sure,
         } => {
             assert_eq!(s.attack.dice.len(), usize::from(dice), "{}", told("attack"));
             assert_eq!(s.difficulty, difficulty, "{}", told("difficulty"));
+            assert!(dice == 0 || dry.successes == sure, "{}", told("sure"));
             known[0] += 1;
         }
         _ => panic!("{}", told("kind")),
@@ -274,18 +284,14 @@ fn same_blow(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4])
         }) = b.soak
             && s.damage.successes > 0
         {
-            assert_eq!(
-                s.soak.dice.len(),
-                usize::from(dice - sure),
-                "{}",
-                told("soak")
-            );
-            assert_eq!(
-                k.soak_difficulty(v),
-                difficulty,
-                "{}",
-                told("soak difficulty")
-            );
+            let real = (s.soak.dice.len(), s.automatic_soak);
+            assert_eq!(real, (dice.into(), sure), "{}", told("soak"));
+            let hard = if k == Attack::Jet {
+                FIRE_SOAK
+            } else {
+                k.soak_difficulty(v)
+            };
+            assert_eq!(hard, difficulty, "{}", told("soak difficulty"));
             known[2] += 1;
         }
     }
@@ -293,8 +299,12 @@ fn same_blow(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4])
 
 /// Whether the real defense rolls the dice that the figure names.
 fn same_guard(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4]) {
+    let foe = to >= g.team();
+    let pick = (foe && who == HERO).then(|| g.enemy_guard(to, k));
     for s in g.stands(to, Some(who), k) {
         sound(&s.roll);
+        // A foe only takes a defense that its figure allows.
+        assert!(pick != Some(s.defense) || s.why.is_none(), "{k:?} {s:?}");
         let mut a = g.offense(who, k, to);
         let mut v = g.defending(who, to, s.defense);
         if !k.legal_roll(a, v) || a.attack_pool(k) == 0 && !v.mods.immobile && k != Attack::Crush {
@@ -303,7 +313,9 @@ fn same_guard(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4]
         a.mods.charm.dispel = false;
         let r = strike(&mut a, &mut v, s.defense, k, || 2);
         let told = || format!("{k:?} of {who} on {to}\n{s:?}\n{r:?}");
-        assert_eq!(r.defended_by.is_some(), s.why.is_none(), "{}", told());
+        let barred = foe && g.units[to].rites().bars(s.defense);
+        let works = r.defended_by.is_some() && !barred;
+        assert_eq!(works, s.why.is_none(), "{}", told());
         let Worth::Dice {
             dice, difficulty, ..
         } = s.roll.worth
@@ -345,6 +357,7 @@ fn every_figure_is_what_the_fight_rolls() {
             same_blow(&g, member, foe, k, &mut known);
             same_blow(&g, foe, member, k, &mut known);
             same_guard(&g, foe, member, k, &mut known);
+            same_guard(&g, member, foe, k, &mut known);
         }
         if let Some(gun) = g.sheet_of(member).bag.gun() {
             same_blow(&g, member, foe, gun.shot(FireMode::Single), &mut known);
@@ -484,4 +497,169 @@ fn a_real_blow_rolls_the_dice_of_its_figure() {
         }
     }
     assert!(seen > 200, "{seen}");
+}
+
+/// Dice and difficulty of a figure.
+fn thrown(f: &Figure) -> (u8, u8) {
+    match f.worth {
+        Worth::Dice {
+            dice, difficulty, ..
+        } => (dice, difficulty),
+        _ => panic!("{f:?}"),
+    }
+}
+
+/// Every power is really cast by every member. The battle log shows its dice.
+#[test]
+fn a_real_cast_rolls_the_dice_of_its_figure() {
+    use discipline::Art;
+    use vitae::Power;
+    let h = Handle(crate::live::Live::new(Default::default()));
+    let mut d = Dice(31);
+    let weapons = stock(|s| matches!(s, Slot::Main | Slot::Ranged));
+    let coats = stock(|s| !matches!(s, Slot::Main | Slot::Ranged));
+    let arts = Art::ALL.iter().map(|&a| Power::Art(a));
+    let powers: Vec<_> = arts.chain([Power::Soul, Power::Hordes]).collect();
+    let (mut rolled, mut silent, mut resisted) = (HashSet::new(), HashSet::new(), HashSet::new());
+    let mut longest = [0; 3];
+    for n in 0..powers.len() * 16 {
+        let p = powers[n % powers.len()];
+        let mut g = company();
+        g.rng = 1 + n as u64 * 7919;
+        g.map = nav::Map::practice_floor();
+        embrace(&mut g);
+        let blood = g.campaign.journey.vitae;
+        for m in &mut g.campaign.party.others {
+            m.vitality = blood;
+        }
+        // Its figure in the company is the one it has when it leads.
+        let member = n / powers.len() % g.team();
+        let dice = |f: Figure| thrown(&f).0;
+        let before = g.craft(member, p).roll.map(dice);
+        g.campaign.swap_sheet(member);
+        g.units.swap(HERO, member);
+        assert_eq!(before, g.craft(HERO, p).roll.map(dice), "{p:?} {member}");
+        if n / powers.len() >= g.team() {
+            let w = weapons[d.below(weapons.len() as u32) as usize];
+            let c = coats[d.below(coats.len() as u32) as usize];
+            dress(&mut g, &mut d, HERO, w, c, &mut HashSet::new());
+            stir(&mut g, &mut d);
+        }
+        g.campaign.journey.room = prague::Room::Place(3);
+        g.campaign.journey.record_corpse(900, g.hero().at);
+        let to = g.focus_foe().unwrap();
+        let told = g.craft(HERO, p);
+        g.feed.clear();
+        match p {
+            Power::Art(a) => g.use_art(&h, a),
+            Power::Soul => g.read_soul(&h),
+            _ => g.mortis_power(&h, p),
+        }
+        let Some([attack, answer]) = g.feed.iter().find_map(|e| e.rolled()) else {
+            assert!(told.roll.is_none(), "{p:?} {}", g.note);
+            silent.insert(p.label());
+            continue;
+        };
+        rolled.insert(p.label());
+        let roll = told.roll.unwrap_or_else(|| panic!("{p:?} rolls"));
+        // Without a die nothing is written down.
+        let empty = thrown(&roll).0 == 0 && attack.is_none();
+        assert!(empty || attack == Some(thrown(&roll)), "{p:?} {roll:?}");
+        if let (Some(f), Some(real)) = (&told.against, answer) {
+            sound(f);
+            assert_eq!(real, thrown(f), "{p:?} {f:?}");
+            resisted.insert(p.label());
+        }
+        let hold = g.units[to].condition.powers.magic.influence;
+        let slot = [Art::Gaze, Art::Charm, Art::Summon].map(Power::Art);
+        if let (Some(v), Some(i)) = (hold, slot.iter().position(|&s| s == p)) {
+            longest[i] = longest[i].max(v.rounds);
+        }
+    }
+    let quiet = [
+        Art::Majesty,
+        Art::Possess,
+        Art::Eyes,
+        Art::Meld,
+        Art::WolfForm,
+        Art::Mist,
+    ];
+    assert_eq!(silent, HashSet::from(quiet.map(Art::label)));
+    assert_eq!(rolled.len(), powers.len() - quiet.len());
+    assert_eq!(resisted.len(), 2, "{resisted:?}");
+    // Only one of the three commands can last for a second turn.
+    assert_eq!(longest, [1, 2, 1]);
+}
+
+/// The chance of a power is how often its cast really works. Every cast meets
+/// another state of the fight, so the promises are added up.
+#[test]
+fn a_power_works_as_often_as_its_figure_says() {
+    use discipline::Art;
+    use vitae::Power;
+    let h = Handle(crate::live::Live::new(Default::default()));
+    let mut d = Dice(20_261_226);
+    let weapons = stock(|s| matches!(s, Slot::Main | Slot::Ranged));
+    let coats = stock(|s| !matches!(s, Slot::Main | Slot::Ranged));
+    let arts = Art::ALL.iter().map(|&a| Power::Art(a));
+    let (mut powers, mut wrong) = (0, Vec::new());
+    for p in arts.chain([Power::Soul, Power::Hordes]) {
+        // Something stands against these, or they have to hit as well.
+        let answered = matches!(
+            p,
+            Power::Art(
+                Art::Exorcise | Art::Atrophy | Art::Dust | Art::Flame | Art::Vanish | Art::Cloak
+            )
+        );
+        let casts = if answered { 360 } else { 60 };
+        // What is promised, how far luck can lead away from it, and what came.
+        let (mut told, mut spread, mut came) = (0f64, 0f64, 0u32);
+        for _ in 0..casts {
+            let mut g = company();
+            g.rng = u64::from(d.below(1 << 30)) << 30 | u64::from(d.below(1 << 30)) | 1;
+            g.map = nav::Map::practice_floor();
+            embrace(&mut g);
+            let w = weapons[d.below(weapons.len() as u32) as usize];
+            let c = coats[d.below(coats.len() as u32) as usize];
+            dress(&mut g, &mut d, HERO, w, c, &mut HashSet::new());
+            stir(&mut g, &mut d);
+            g.hud.flame_level = d.upto(5);
+            g.campaign.journey.room = prague::Room::Place(3);
+            g.campaign.journey.record_corpse(900, g.hero().at);
+            g.hud.world.around = Some(g.around(&h));
+            let k = g.craft(HERO, p);
+            assert!(!k.casts, "{p:?} has somebody to work on");
+            let Some(chance) = k.roll.and_then(|r| r.chance) else {
+                break;
+            };
+            g.casts.clear();
+            match p {
+                Power::Art(a) => g.use_art(&h, a),
+                Power::Soul => g.read_soul(&h),
+                _ => g.mortis_power(&h, p),
+            }
+            // The dead rise only in a real place. Their cue stays away here.
+            assert!(
+                p == Power::Hordes || !g.casts.is_empty(),
+                "{p:?} {}",
+                g.note
+            );
+            came += u32::from(g.casts.iter().all(spells::Cue::worked));
+            told += f64::from(chance);
+            spread += f64::from(chance * (1. - chance));
+        }
+        if spread == 0. {
+            continue;
+        }
+        powers += 1;
+        let off = f64::from(came) - told;
+        println!("{p:?}: {came} of {casts}, promised {told:.1}");
+        if off.abs() > 3.5 * spread.sqrt() {
+            wrong.push(format!(
+                "{p:?}: {came} of {casts} worked, {told:.1} promised"
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+    assert!(powers > 20, "{powers}");
 }

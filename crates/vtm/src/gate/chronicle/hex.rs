@@ -171,11 +171,11 @@ impl Story {
         } else if a.found != a.inlaid {
             ("Fit the shards.", Event(58))
         } else if a.found & 1 == 0 {
-            ("Diamond / Gargoyle hall.", Door(P(60)))
+            ("Find the diamond shard in the gargoyle hall.", Door(P(60)))
         } else if a.found & 2 == 0 {
-            ("Triangle / Library.", Door(P(62)))
+            ("Find the triangle shard in the library.", Door(P(62)))
         } else {
-            ("Square / Laboratory.", Door(P(61)))
+            ("Find the square shard in the laboratory.", Door(P(61)))
         }
     }
 }
@@ -312,7 +312,7 @@ impl Gate {
             (47, Event(35)) if !a.hidden(47, 35) => {
                 self.campaign.journey.story.hex.tome = true;
                 self.blood_bar();
-                self.log("Lure of Flames   /   Christof learned Candle".into());
+                self.log("Christof learned Candle from Lure of Flames.".into());
                 self.hex_take(h, 35);
             }
             (58, Door(P(59))) if !a.accepted => self.fail_seal(),
@@ -357,7 +357,7 @@ impl Gate {
                     self.log(line);
                     self.hex_take(h, 55);
                 } else {
-                    self.message("Inventory full");
+                    self.message("The bag is full");
                 }
             }
             (59, Event(56)) if a.fled && !a.journal => {

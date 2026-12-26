@@ -94,6 +94,9 @@ pub(super) struct Profile {
     /// The defense that comes back when attacks are answered by themselves.
     #[serde(default)]
     pub usual: Reaction,
+    /// Where the answer to one kind of attack is another. Older builds ignore this.
+    #[serde(default)]
+    pub kinds: [Option<super::kinds::Answer>; 4],
     /// What an earlier build wrote, untouched. Only read when no newer list exists.
     #[serde(default)]
     changes: Vec<Value>,
@@ -176,6 +179,10 @@ impl Profile {
                 .is_some_and(|v| Set::deserialize(v).is_err())
             {
                 lines.remove("set");
+            }
+            let known = <[Option<super::kinds::Answer>; 4]>::deserialize;
+            if lines.get("kinds").is_some_and(|v| known(v).is_err()) {
+                lines.remove("kinds");
             }
             for name in ["reaction", "usual"] {
                 if (lines.get(name)).is_some_and(|v| Reaction::deserialize(v).is_err()) {

@@ -182,8 +182,9 @@ pub fn settle(g: &mut Gate, s: &mut Screen, hot: Option<Id>) {
     };
     let under = (hot.and_then(at)).and_then(|n| g.bar_picture().get(n).copied());
     let aimed = || aimed(g).map(|k| Tile::Skill(Plan::Single(k)));
-    s.wants =
-        (under.filter(|&t| t != Tile::Gap).or_else(aimed)).map_or_else(Vec::new, |t| prices(g, t));
+    let asked = under.filter(|&t| t != Tile::Gap).or_else(aimed);
+    s.wants = asked.map_or_else(Vec::new, |t| prices(g, t));
+    s.past = asked.is_some_and(price::past);
 }
 /// The move that waits for a target, chosen on the field or in the old list.
 fn aimed(g: &Gate) -> Option<Attack> {
@@ -302,12 +303,18 @@ fn cell(g: &Gate, purse: &price::Purse, n: usize, tile: Tile) -> Cell {
     cell.icon = Some(icon);
     if let Tile::Skill(plan) = tile {
         cell.second = second(plan);
-        if let Plan::Hail(n) = plan {
-            cell.times = n;
+        match plan {
+            Plan::Hail(n) => cell.times = n,
+            // The same move again and again is told by its number.
+            Plan::Series(s) if s.uniform() => {
+                cell.second = None;
+                cell.times = s.count() as u8;
+            }
+            _ => {}
         }
     }
     cell.count = count(g, tile);
-    cell.mark = purse.scarcest(&prices(g, tile));
+    cell.mark = purse.scarcest(&prices(g, tile), price::past(tile));
     cell.variants = words::has_variants(g, tile);
     cell.kept = g.kept(action);
     cell.aimed = matches!(action, Action::Select(k) if aimed(g) == Some(k));

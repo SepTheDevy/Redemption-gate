@@ -247,7 +247,7 @@ impl Gate {
             (105, Event(77 | 85)) => {
                 self.campaign.journey.story.warehouse.ledger = true;
                 h.run(|r, _| r.gone[85] = true);
-                self.message("Ledger / Orsi, Barclay South. Check Uptown.");
+                self.message("The ledger leads to Orsi at Barclay South, in Uptown.");
             }
             (95..=97 | 103..=108, Event(k)) => {
                 let Some(items) = Warehouse::cache(n, k) else {
@@ -281,7 +281,7 @@ impl Gate {
                     salvage::empty_container(h, site.id, false);
                 }
                 if items.is_empty() {
-                    self.message("Mortis / +1 Occult for Shambling Hordes. Requires a body.");
+                    self.message("Mortis: +1 Occult for Shambling Hordes. It needs a body.");
                     if !loot.is_empty() {
                         self.log(format!("Recovered / {}", loot.join(", ")));
                     }

@@ -31,7 +31,7 @@ impl Item {
             _ => 0,
         }
     }
-    pub(super) fn two_hands(self) -> bool {
+    pub(in crate::gate) fn two_hands(self) -> bool {
         matches!(
             self,
             Hammer | Halberd | Axe | Staff | Claymore | Scythe | EvilAxe

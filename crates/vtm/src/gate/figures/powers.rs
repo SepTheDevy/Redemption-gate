@@ -37,7 +37,10 @@ pub(in crate::gate) struct Craft {
     pub timing: &'static str,
     /// None works without a roll.
     pub roll: Option<Figure>,
-    /// What the target rolls against it.
+    /// Its chance is the one of the cast alone: somebody still has an answer.
+    pub casts: bool,
+    /// What the target rolls against it, where Examine tells its traits too.
+    /// Atrophy meets Athletics, and that stays a secret.
     pub against: Option<Figure>,
     pub harm: Option<Figure>,
     pub reach: Text,
@@ -76,7 +79,7 @@ fn timing(p: Power) -> &'static str {
         Power::Art(a) => a.timing(),
         Power::Feed | Power::Hordes => "Action",
         Power::Fortitude => "When hit",
-        Power::Silence | Power::Unseen => "Before combat",
+        Power::Silence | Power::Unseen => "Before a fight",
         _ => "Instant",
     }
 }
@@ -95,7 +98,7 @@ fn effect(p: Power, dots: u8) -> Text {
             0 => "Each dot becomes a sure success on one soak.".into(),
             n => format!("{n} soak dice become sure successes against one hit.").into(),
         },
-        Power::Senses => "Doubles the sight range and finds hidden enemies.".into(),
+        Power::Senses => "Doubles the sight range and finds hidden foes.".into(),
         Power::Soul => "+1 or +2 dice on the party’s next attack on a foe.".into(),
         Power::Silence => "Moves without a sound. You remain visible.".into(),
         Power::Unseen => "Passes unseen until you attack or interact.".into(),
@@ -120,13 +123,17 @@ fn span(p: Power) -> (Text, Text, &'static str) {
         Power::Silence => (SELF, "Within 7 m".into()),
         Power::Feed => ("In contact".into(), "One vessel".into()),
         Power::Soul => (SIGHT, ONE),
-        Power::Hordes => (metres(6.), "Up to 2 bodies".into()),
+        Power::Hordes => (metres(mortis::RADIUS / METRE), "Up to 2 bodies".into()),
         Power::Art(a) => match a {
             Decay | Atrophy | Dust => (metres(TOUCH), ONE),
-            Seal | Familiar => (metres(6.), "One body".into()),
+            Seal | Familiar => (metres(mortis::RADIUS / METRE), "One body".into()),
             Flame => (format!("{} m for each success", short(YARDS)).into(), ONE),
             Call | Subsume | Awe | Majesty => crowd(),
-            Flight | Cloak => (SELF, "The party".into()),
+            Flight => (SELF, "The party".into()),
+            Cloak => (
+                SELF,
+                format!("Companions within {} m", short(AROUND)).into(),
+            ),
             Possess => (SELF, "Your raised dead".into()),
             Eyes => (metres(21.), SELF),
             Mask | Vanish | Acid | Meld | WolfForm | Mist => (SELF, SELF),
@@ -152,10 +159,12 @@ fn span(p: Power) -> (Text, Text, &'static str) {
             Exorcise => "One action",
             Flame => "At once",
             Decay => "This fight",
-            Gnarl | Song | Atrophy | Dust | Unleash => "2 turns",
+            Gnarl | Song | Unleash => "2 turns",
+            Atrophy | Dust => "2 turns, the limb until healed",
             Acid | Whisper => "This round",
             Eyes | WolfForm => "Until you end it",
-            Gaze | Charm | Summon => "1 to 2 turns",
+            Gaze | Summon => "1 turn",
+            Charm => "1 to 2 turns",
         },
     };
     (reach, area, lasts)
@@ -181,10 +190,28 @@ impl Gate {
     ) -> Option<Figure> {
         let f = self.profile(i);
         let who = c.party.lead;
+        // Armed Willpower pays the next roll, but not the reading of a soul and
+        // nothing that costs Willpower itself.
+        let paid = f.mods.willpower
+            && match p {
+                Power::Soul => false,
+                Power::Art(a) => !a.spends_will(),
+                _ => true,
+            };
         let one = |fig: Figure| match fig.worth {
             Worth::Dice {
                 dice, difficulty, ..
-            } if difficulty > 0 => fig.odds(odds::chance(dice, difficulty)),
+            } if difficulty > 0 => {
+                let sure = u8::from(paid && dice > 0);
+                let own = odds::Throw {
+                    dice,
+                    difficulty,
+                    sure: sure as i8,
+                    bursts: f.mods.exploding,
+                    twice: false,
+                };
+                fig.sure(sure).odds(self.works(i, p, to, own))
+            }
             _ => fig,
         };
         let a = match p {
@@ -225,6 +252,60 @@ impl Gate {
             one(roll.fixed(pool.4))
         })
     }
+    /// The chance that a power does something. What stands against it counts as
+    /// soon as somebody is there. Without anybody it is the cast alone.
+    fn works(&self, i: usize, p: Power, to: Option<usize>, own: odds::Throw) -> f32 {
+        let cast = odds::reaches(own, 1);
+        let foe = |k: usize, dice, difficulty| odds::Throw {
+            dice,
+            difficulty,
+            sure: 0,
+            bursts: self.units[k].f.mods.exploding,
+            twice: false,
+        };
+        let (Power::Art(a), Some(k)) = (p, to.or_else(|| self.watcher_of(i, p))) else {
+            return cast;
+        };
+        match a {
+            Art::Exorcise => odds::beats(own, foe(k, self.units[k].resolve_dots(), 6)),
+            Art::Atrophy | Art::Dust => {
+                let [(_, stamina), (_, skill)] = self.withstand(k, a);
+                let answer = foe(k, stamina + skill, 8);
+                if a == Art::Dust {
+                    odds::beats(own, answer)
+                } else {
+                    cast * (1. - odds::reaches(answer, 3))
+                }
+            }
+            Art::Flame => {
+                // It has to reach the foe first. Then it is thrown, with
+                // Perception 3 and Alertness 2.
+                let far = (self.range(k) / (YARDS * METRE)).ceil().max(1.);
+                let hurl = odds::Throw {
+                    dice: self.profile(i).pool_for(5, false),
+                    difficulty: 6,
+                    sure: 0,
+                    ..own
+                };
+                odds::reaches(own, far as usize) * odds::reaches(hurl, 1)
+            }
+            Art::Vanish | Art::Cloak => {
+                let (wits, alert) = self.watch_traits(k);
+                odds::beats(
+                    own,
+                    foe(k, self.profile(k).pool_for(wits + alert, false), 6),
+                )
+            }
+            _ => cast,
+        }
+    }
+    /// The foe who would notice that the leader vanishes, as far as the last
+    /// picture has seen.
+    fn watcher_of(&self, i: usize, p: Power) -> Option<usize> {
+        let near = self.hud.world.around.as_ref()?;
+        (i == HERO && matches!(p, Power::Art(Art::Vanish | Art::Cloak)))
+            .then(|| self.watcher(&near.foes))?
+    }
     fn craft_on(&self, c: &Campaign, i: usize, p: Power) -> Craft {
         let at = path(p);
         let have = at.map_or(0, |(slot, _)| c.has_dots(slot));
@@ -247,12 +328,23 @@ impl Gate {
             .focus_foe()
             .filter(|_| i == HERO && aimed)
             .filter(|&k| k < self.units.len());
-        let against = to.filter(|_| p == Power::Art(Art::Exorcise)).map(|k| {
-            Figure::dice("Willpower", |l| {
-                let n = self.units[k].resolve_dots();
-                Tally::new(l).add("Willpower", n).total()
-            })
-            .fixed(6)
+        let against = to.and_then(|k| {
+            let (name, traits, hard) = match p {
+                Power::Art(Art::Exorcise) => {
+                    let n = self.units[k].resolve_dots();
+                    ("Willpower", [("Willpower", n), ("", 0)], 6)
+                }
+                Power::Art(a @ Art::Dust) => ("Stamina and Courage", self.withstand(k, a), 8),
+                _ => return None,
+            };
+            let roll = Figure::dice(name, |l| {
+                let mut t = Tally::new(l);
+                for (name, n) in traits {
+                    t.add(name, n);
+                }
+                t.total()
+            });
+            Some(roll.fixed(hard))
         });
         let harm = (p == Power::Art(Art::Flame)).then(|| {
             let (n, hard) = Self::flame_scale(level);
@@ -272,7 +364,23 @@ impl Gate {
             )
             .note(format!("Only Fortitude soaks it, at difficulty {hard}."))
         });
-        let (reach, area, lasts) = span(p);
+        let (reach, mut area, lasts) = span(p);
+        if p == Power::Art(Art::Cloak) {
+            // Each dot of Stealth covers one more. The caster counts as well.
+            let pool = self.pool_by(self.caster_of(c, i), Art::Cloak, None);
+            let most = pool.map_or(0, |pool| usize::from(pool.3));
+            let n = most.min(self.team().saturating_sub(1));
+            area = match n {
+                0 => "Yourself".into(),
+                1 => format!("You and 1 companion within {} m", short(AROUND)).into(),
+                n => format!("You and {n} companions within {} m", short(AROUND)).into(),
+            };
+        }
+        let casts = match p {
+            Power::Art(Art::Exorcise | Art::Atrophy | Art::Dust | Art::Flame) => to.is_none(),
+            Power::Art(Art::Vanish | Art::Cloak) => self.watcher_of(i, p).is_none(),
+            _ => false,
+        };
         Craft {
             power: p,
             name: p.label(),
@@ -284,6 +392,7 @@ impl Gate {
             cost: price(p),
             timing: timing(p),
             roll: self.power_roll(c, i, p, level, to),
+            casts,
             against,
             harm,
             reach,

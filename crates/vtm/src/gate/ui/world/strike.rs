@@ -43,13 +43,13 @@ impl Gate {
         let weapon = own.f.weapon;
         Some(
             if self.oath_blocks(to) {
-                "Lily / Resist the bond to attack Lucretia."
+                "Lily: resist the bond to attack Lucretia."
             } else if kind == Attack::Riposte && self.rules.extra.is_some_and(|a| self.loose(a)) {
                 self.riposte_lacks(to)
             } else if self.rules.extra.is_some() {
-                "Use the declared follow-up or end the turn."
+                "Use this move or end the turn."
             } else if self.rules.grip.is_some_and(|g| g.clinch) {
-                "Clinched. Crush or break free through Maneuvers."
+                "Held in a clinch. Crush the foe or break free."
             } else if self.closer_first(kind, to) {
                 return Some(format!(
                     "Wounds and movement leave no attack dice. Ignore Pain or approach first [{first}]."
@@ -62,6 +62,8 @@ impl Gate {
                 "You cannot see that foe."
             } else if self.phase == Phase::Player && !u.engaged {
                 "They take no part in this fight."
+            } else if let Some(why) = self.moment_note() {
+                return Some(why);
             } else if self.phase == Phase::Player && own.acted {
                 return Some(self.spent_note());
             } else if self.sprint {
@@ -97,6 +99,9 @@ impl Gate {
         };
         if let Some(why) = self.strike_reason(k, i) {
             return aim.no(why);
+        }
+        if self.hud.world.chain.is_some() && self.phase == Phase::Player {
+            return self.aim_link(h, aim, i, k);
         }
         let exploring = self.phase == Phase::Explore;
         let (at, foe) = (self.hero().at, self.units[i].at);
@@ -163,17 +168,21 @@ impl Gate {
             let what = ["Starts a fight.", "They speak before they fight."];
             aim.warn.push(what[usize::from(talks)].into());
         }
-        // Every blow turns the hero to the foe before the guard is chosen, and
-        // a foe with no back to strike at may have no better use for its action.
-        let facing = self.units[HERO].condition.facing;
-        self.units[HERO].condition.face(stand.0, foe);
-        self.standing_at(stand, |g| g.weigh_strike(h, &mut aim, i, k));
-        self.units[HERO].condition.facing = facing;
+        self.facing_from(stand, i, |g| g.weigh_strike(h, &mut aim, i, k));
         aim
     }
 
+    /// Asks something as if the hero had walked there and turned to this foe.
+    /// Every blow turns the striker before the guard is chosen, and a foe with
+    /// no back to strike at may have no better use for its action.
+    pub(super) fn facing_from(&mut self, stand: (Pos, f32), foe: usize, ask: impl FnOnce(&Self)) {
+        let (facing, to) = (self.units[HERO].condition.facing, self.units[foe].at);
+        self.units[HERO].condition.face(stand.0, to);
+        self.standing_at(stand, ask);
+        self.units[HERO].condition.facing = facing;
+    }
     /// Asks something as if the hero had already walked there.
-    fn standing_at(&mut self, (at, walked): (Pos, f32), ask: impl FnOnce(&Self)) {
+    pub(super) fn standing_at(&mut self, (at, walked): (Pos, f32), ask: impl FnOnce(&Self)) {
         let old = (
             self.units[HERO].at,
             self.units[HERO].condition.moved,
@@ -193,45 +202,82 @@ impl Gate {
     }
 
     /// Whether the walk ends where the blow can fall.
-    fn strikes_there(&mut self, h: &Handle, at: Pos, i: usize, k: Attack) -> bool {
+    pub(super) fn strikes_there(&mut self, h: &Handle, at: Pos, i: usize, k: Attack) -> bool {
         let mut hit = false;
         self.standing_at((at, f32::MIN_POSITIVE), |g| hit = g.can_hit(h, HERO, i, k));
         hit
     }
 
     /// Both sides of a blow as they are when it falls, and the guard against
-    /// it: dice and difficulty.
-    pub(super) fn meeting(&self, h: &Handle, hit: &Impact) -> (Fighter, Fighter, Option<(u8, u8)>) {
+    /// it.
+    pub(super) fn meeting(
+        &self,
+        h: &Handle,
+        hit: &Impact,
+    ) -> (Fighter, Fighter, Option<odds::Throw>) {
+        self.meeting_as(h, hit, self.offense(hit.who, hit.kind, hit.to))
+    }
+    /// The same with the dice the striker has left at that moment.
+    pub(super) fn meeting_as(
+        &self,
+        h: &Handle,
+        hit: &Impact,
+        mut f: Fighter,
+    ) -> (Fighter, Fighter, Option<odds::Throw>) {
         let (k, defense) = (hit.kind, hit.defense);
-        let mut f = self.offense(hit.who, k, hit.to);
         let mut v = self.defending(hit.who, hit.to, defense);
         self.shelter(h, hit, &mut f, &mut v);
-        let guard = (defense != Defense::None && v.can_defend(defense, k, f))
-            .then(|| (v.defense_pool(defense), v.defense_difficulty(defense, k)));
-        (f, v, guard)
+        (f, v, odds::Throw::guard(v, defense, k, f))
+    }
+    /// What else decides over the wounds of a blow: how many share it and
+    /// what the victim is.
+    pub(super) fn terms(&self, h: &Handle, hit: &Impact) -> odds::Terms {
+        let shared = hit.who == HERO && hit.kind.strafing();
+        odds::Terms {
+            group: if shared {
+                self.swung_at(h, hit.to, hit.kind).len()
+            } else {
+                0
+            },
+            share: self.past_guard(hit.who, hit.to, hit.kind),
+            heart: self.heart_in_place(hit.to),
+        }
+    }
+    /// Everybody a blow of the hero falls on, the one it is aimed at first.
+    fn swung_at(&self, h: &Handle, i: usize, k: Attack) -> Vec<usize> {
+        let mut all = self.sweep_targets(i, k);
+        all.retain(|&n| n == i || self.can_hit(h, HERO, n, k));
+        all
     }
 
-    fn weigh_strike(&self, h: &Handle, aim: &mut Aim, i: usize, k: Attack) {
-        let hit = Impact {
+    /// A blow of the hero and the guard this foe would choose.
+    pub(super) fn blow_at(&self, to: usize, kind: Attack) -> Impact {
+        Impact {
             who: HERO,
-            to: i,
-            kind: k,
-            defense: self.enemy_guard(i, k),
-        };
-        let (f, mut v, guard) = self.meeting(h, &hit);
+            to,
+            kind,
+            defense: self.enemy_guard(to, kind),
+        }
+    }
+    fn weigh_strike(&self, h: &Handle, aim: &mut Aim, i: usize, k: Attack) {
+        self.weigh_as(h, aim, i, k, self.offense(HERO, k, i));
+    }
+    pub(super) fn weigh_as(&self, h: &Handle, aim: &mut Aim, i: usize, k: Attack, f: Fighter) {
+        let hit = self.blow_at(i, k);
+        let (f, mut v, guard) = self.meeting_as(h, &hit, f);
         // A foe pays for Endurance only when the blow comes.
         let braced = self.struck(i, k, wonders::Used::default());
         v.mods.active_fortitude |= braced.mods.active_fortitude;
-        let (blow, wounds) = odds::weigh(f, v, k, guard);
+        let on = self.terms(h, &hit);
+        let (blow, wounds) = odds::weigh(f, v, k, guard, on);
         aim.chance = Some(blow.hit);
         // A guard that turns everything leaves nothing to promise.
-        if self.past_guard(HERO, i, k) > 0. {
+        if on.share > 0. {
             aim.harm = Harm::of(wounds, v.health().saturating_sub(v.wounds));
             aim.kill = Some(blow.kill);
         }
         self.name_reasons(aim, i, k, f, v, guard);
-        aim.hits = self.sweep_targets(i, k);
-        aim.hits.retain(|&n| n == i || self.can_hit(h, HERO, n, k));
+        aim.hits = self.swung_at(h, i, k);
         if k.strafing() {
             aim.area = Some(Area {
                 at: self.units[i].at,
@@ -258,7 +304,7 @@ impl Gate {
         k: Attack,
         f: Fighter,
         v: Fighter,
-        guard: Option<(u8, u8)>,
+        guard: Option<odds::Throw>,
     ) {
         use Sign::*;
         let u = &self.units[i];
@@ -291,7 +337,7 @@ impl Gate {
             (Plus, "Reckless foe", u8::from(self.furious(i)) * 2),
             (Plus, "Aimed", u8::from(f.mods.kit.aimed) * 3),
             (Plus, "Surprised", u8::from(f.mods.kit.surprise) * 3),
-            (Minus, "Defends itself", guard.map_or(0, |(n, _)| n)),
+            (Minus, "Defends itself", guard.map_or(0, |g| g.dice)),
             (
                 Minus,
                 "Behind cover",
@@ -304,7 +350,7 @@ impl Gate {
                 self.walk_penalty(HERO, k, i, self.profile(HERO)) * 2,
             ),
             (Minus, "Own wounds", f.penalty() * 2),
-            (Minus, "Surrounded", f.outnumbered * 3),
+            (Minus, "You are surrounded", f.outnumbered * 3),
             (
                 Minus,
                 "Shaken",
@@ -327,7 +373,7 @@ impl Gate {
     }
 
     /// What leaves the bag or the magazine, as the magazine itself counts it.
-    fn rounds(&self, k: Attack) -> u8 {
+    pub(in crate::gate) fn rounds(&self, k: Attack) -> u8 {
         match k {
             Attack::Suppress => 3,
             Attack::Water | Attack::Stake => 1,

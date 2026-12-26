@@ -115,7 +115,7 @@ impl Study<'_> {
             (OBFUSCATE, 1) => "Quiet within 7 m. You remain visible.",
             (OBFUSCATE, 2) => "Stay unseen until you attack or interact.",
             (PROTEAN, 2) => "Sheathe weapons to strike with aggravated claws.",
-            (AUSPEX, 1) => "Double sight range and search for hidden enemies.",
+            (AUSPEX, 1) => "Double sight range and search for hidden foes.",
             (AUSPEX, 2) => "Read a foe to help the party’s next attack.",
             (BONE, 3) => "Raise a nearby corpse to fight for you.",
             _ => discipline::Art::ALL
@@ -171,7 +171,7 @@ impl Campaign {
         .take_while(|completed| *completed)
         .count() as u8
     }
-    pub(super) fn training_arc(&self) -> &'static str {
+    pub(in crate::gate) fn training_arc(&self) -> &'static str {
         [
             "New York docks",
             "Giovanni warehouse",

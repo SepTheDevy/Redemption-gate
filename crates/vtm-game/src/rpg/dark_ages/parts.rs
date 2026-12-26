@@ -261,9 +261,9 @@ impl Fighter {
         self.tell(Field::Damage, lent, 1, t);
     }
 }
-/// The line for the rating of the weapon. A window may name the weapon here.
 /// Rings, relics and clothes that carry a power.
 pub const GEAR: &str = "Worn gear";
+/// The line for the rating of the weapon. A window may name the weapon here.
 pub const WEAPON: &str = "Weapon";
 /// Shown when no cause was given. The proof test fails on it.
 pub const UNKNOWN: &str = "Other conditions";
@@ -697,6 +697,15 @@ impl Attack {
             l,
         )
     }
+    /// Fortitude that is awake stops wounds without a die. A burst of fire is
+    /// always soaked with dice.
+    pub fn sure_soak(self, victim: Fighter) -> u8 {
+        if victim.mods.active_fortitude && self != Self::Jet {
+            victim.fortitude
+        } else {
+            0
+        }
+    }
     /// The move itself, the target's guard and its cover.
     pub fn difficulty_parts_in(
         self,
@@ -800,3 +809,5 @@ impl Attack {
     }
 }
 const GAP: &str = "Gap in the armour";
+/// The difficulty to soak a burst of fire.
+pub const FIRE_SOAK: u8 = 5;

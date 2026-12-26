@@ -5,26 +5,34 @@
 #![allow(dead_code)] // The new windows call this. The old ones keep their own entry points.
 use super::*;
 
+mod buy;
+mod fitting;
 mod holder;
+mod jewels;
 mod loot;
 mod price;
 mod tags;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod undo;
 mod values;
 mod view;
 mod wear;
 
-pub(super) use holder::{Holder, Line, Moved, Pick, Refusal, holds_rounds, let_go};
+#[allow(unused_imports)]
+pub(super) use fitting::{Fitting, Tried};
+pub(super) use holder::{Holder, Line, Moved, Pick, Refusal, holds_rounds, let_go, ordinary};
+#[allow(unused_imports)]
+pub(super) use jewels::refuses;
 #[allow(unused_imports)]
 pub(super) use loot::Place;
 #[allow(unused_imports)]
 pub(super) use price::{Price, Sale, Sold, of_piece, pay, plain};
 pub(super) use tags::{Key, Tags};
-use undo::{Kept, Last};
+pub(super) use undo::Kept;
+use undo::Last;
 #[allow(unused_imports)]
-pub(super) use view::{Cell, Filter, Sort};
+pub(super) use view::{Cell, Filter, Sort, sort};
 #[allow(unused_imports)]
 pub(super) use wear::{Choice, FIGURES, Figures, fits, numbers, plain_attack};
 
@@ -32,23 +40,32 @@ pub(super) use wear::{Choice, FIGURES, Figures, fits, numbers, plain_attack};
 pub(super) const REACH: f32 = 8. * METRE;
 /// A way round a corner is fine, a walk to the next room is not.
 const DETOUR: f32 = 2.;
-const AWAY: &str = "Things can only be taken out at a haven.";
+const AWAY: &str = "Items can only be taken out in a haven.";
+pub(super) const WORN: &str = "Equipped items are not for sale.";
 
 /// What the windows keep between two frames. A new level starts empty.
 #[derive(Default)]
 pub(super) struct Shelf {
     /// Sold since the shop was opened.
     sold: Vec<Sold>,
+    /// So many rows at the end of it are the last sale, which Ctrl+Z means.
+    batch: usize,
     last: Option<Last>,
     /// Places the player has looked into on this level.
     opened: Vec<usize>,
+    /// Another member is in front for one moment and saves afterwards.
+    pub lent: bool,
     #[cfg(test)]
-    saves: u32,
+    pub saves: u32,
 }
 impl Shelf {
     /// The merchant keeps nothing for later.
     pub fn close_shop(&mut self) {
         self.sold.clear();
+        self.batch = 0;
+        if self.last.as_ref().is_some_and(Last::at_the_counter) {
+            self.last = None;
+        }
     }
 }
 
@@ -58,6 +75,11 @@ pub(super) enum Halt {
     No(String),
     /// Ask the player this, then call again with `sure`.
     Ask(String),
+}
+impl From<String> for Halt {
+    fn from(why: String) -> Halt {
+        Halt::No(why)
+    }
 }
 
 impl Campaign {
@@ -72,7 +94,7 @@ impl Campaign {
 }
 
 impl Gate {
-    fn fighting(&self) -> bool {
+    pub(super) fn fighting(&self) -> bool {
         self.phase != Phase::Explore
     }
     /// Nothing else is going on that a transfer could disturb.

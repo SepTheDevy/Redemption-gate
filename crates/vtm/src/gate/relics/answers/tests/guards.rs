@@ -311,7 +311,7 @@ fn without_the_ring_it_stays_with_the_attacker() {
     assert_eq!(g.plan_target(), Some(2));
     g.attack(&h, Attack::Riposte);
     assert!(g.pending.is_none());
-    assert_eq!(g.note, "Use the declared follow-up or end the turn.");
+    assert_eq!(g.note, "Use this move or end the turn.");
 }
 
 #[test]
@@ -328,7 +328,7 @@ fn a_riposte_out_of_reach_is_refused_and_not_lost() {
     g.target = Some(2);
     g.attack(&h, Attack::Kick);
     assert!(g.pending.is_none());
-    assert_eq!(g.note, "Use the declared follow-up or end the turn.");
+    assert_eq!(g.note, "Use this move or end the turn.");
     g.attack(&h, Attack::Riposte);
     assert_eq!(g.pending.as_ref().unwrap().to, 2);
 }

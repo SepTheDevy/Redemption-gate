@@ -4,6 +4,7 @@ use super::{
     super::look::{Button, Paint, Size, hue::*, inner, plain, sign::Sign, strong, stud::Stud},
     super::spot::{Rect, Traits},
     super::view::choice::{ChoiceView, EVERY, GROUND, Kind, MORE, Row, row, view},
+    called, chain,
     place::{Part, Place},
 };
 use crate::gate::{Action, Gate, canvas::Scope};
@@ -14,14 +15,36 @@ const EDGE: f32 = 10.;
 const FOOT: f32 = 44.;
 const STRIP: f32 = 46.;
 const GAP: f32 = 8.;
+/// The room for the words above the chances.
+const HEADING: f32 = 148.;
+/// The answers in two columns: one row, and the line below them.
+const CELL: f32 = 36.;
+const LOW: f32 = 38.;
 
 pub fn show(g: &Gate, p: &mut Paint<'_, '_>, at: Place) {
     let Some(v) = view(g, &p.ui.screen) else {
         return;
     };
     let [w, h] = at.units();
+    let one = at.unit;
+    if v.kind == Kind::Chain {
+        chain::show(g, p, [0., h - chain::HIGH, w, chain::HIGH], &v);
+        return;
+    }
+    if v.kind == Kind::Aim {
+        let high = called::high(&v);
+        called::show(g, p, [0., h - high, w, high], &v);
+        return;
+    }
     if v.flat {
         strip(p, [0., h - STRIP, w, STRIP], &v);
+        return;
+    }
+    if let Some(at) = v.split() {
+        let rows = at.max(v.rows.len() - at) as f32;
+        let all = 2. * EDGE - 4. + head(p, &v, w).1 + rows * CELL + LOW;
+        covers(p, &v, all * one);
+        table(p, [0., h - all, w, all], at, &v);
         return;
     }
     let screen = g.arranged(p.c.size());
@@ -34,6 +57,7 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, at: Place) {
     let high = ROWS.into_iter().find(|&r| need(r) <= room);
     let high = high.unwrap_or(ROWS[1]);
     let (all, times) = (need(high), (room / need(high)).clamp(0.5, 1.));
+    covers(p, &v, all * times * one);
     let scope = Scope {
         unit: Some(p.c.unit() * times),
         ..Scope::default()
@@ -42,13 +66,28 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, at: Place) {
     p.within(scope, |p| boxed(p, [0., h - all, w, all], high, &v));
 }
 
+/// The camera makes room for the questions of a fight.
+fn covers(p: &mut Paint<'_, '_>, v: &ChoiceView, pixels: f32) {
+    if matches!(v.kind, Kind::React | Kind::Follow) {
+        p.ui.screen.choice.tall = pixels / p.c.size().1.max(1) as f32;
+    }
+}
+
 /// The first line, what comes below it, and how high all are. A warning that
 /// has no room in the second line gets a third.
 fn head<'v>(p: &Paint<'_, '_>, v: &'v ChoiceView, w: f32) -> ([&'v str; 3], f32) {
     let ink = strong(18., IVORY);
-    let free = w - 2. * EDGE - 40. - if v.column.is_empty() { 0. } else { 120. };
-    let long = p.wide(v.name, ink) + p.wide(joint(v), ink) + p.wide(&v.head, ink);
-    let Some(at) = v.head.find(". ").filter(|_| long > free) else {
+    let free = w
+        - 2. * EDGE
+        - 40.
+        - if v.column.is_empty() {
+            0.
+        } else {
+            HEADING + 8.
+        };
+    let long = p.wide(&v.name, ink) + p.wide(joint(v), ink) + p.wide(&v.head, ink);
+    let two = long > free || v.kind == Kind::React;
+    let Some(at) = v.head.find(". ").filter(|_| two) else {
         return ([&v.head, "", ""], 40.);
     };
     let (first, rest) = (&v.head[..=at], &v.head[at + 2..]);
@@ -75,17 +114,18 @@ fn sign(kind: Kind, r: &Row) -> Option<Sign> {
     })
 }
 
-fn boxed(p: &mut Paint<'_, '_>, r: Rect, high: f32, v: &ChoiceView) {
+/// The ground and the first lines. Gives back where the rows begin.
+fn opened(p: &mut Paint<'_, '_>, r: Rect, v: &ChoiceView) -> f32 {
     p.put(r, GROUND, Traits::NONE);
     p.panel(r);
     let [x, y, w, _] = inner(r, EDGE);
     let ([first, second, third], tall) = head(p, v, r[2]);
     p.c.stud(Stud::Garnet, [x + 6., y + 10., 20., 20.]);
-    let side = if v.column.is_empty() { 0. } else { 112. };
+    let side = if v.column.is_empty() { 0. } else { HEADING };
     let ink = strong(18., IVORY);
     let line = [x + 36., y + 6., w - 44. - side, 28.];
     let parts = [
-        (v.name, ink.color(if v.foe { RED } else { AMBER })),
+        (&*v.name, ink.color(if v.foe { RED } else { AMBER })),
         (joint(v), ink),
         (first, ink),
     ];
@@ -102,7 +142,97 @@ fn boxed(p: &mut Paint<'_, '_>, r: Rect, high: f32, v: &ChoiceView) {
         p.say(at, v.column, plain(15., LABEL).right());
     }
     p.hair_line(x + 4., y + tall - 2., w - 8.);
-    let mut at = y + tall;
+    y + tall
+}
+
+/// All answers side by side: what the pointer looks at stays in sight above.
+fn table(p: &mut Paint<'_, '_>, r: Rect, split: usize, v: &ChoiceView) {
+    let top = opened(p, r, v) + 2.;
+    let [x, _, w, _] = inner(r, EDGE);
+    let wide = (w - 8. - GAP) / 2.;
+    for (n, row) in v.rows.iter().enumerate() {
+        let (column, line) = if n < split { (0., n) } else { (1., n - split) };
+        let at = [
+            x + 4. + column * (wide + GAP),
+            top + line as f32 * CELL,
+            wide,
+            CELL - 2.,
+        ];
+        let on = v.hot == Some(n) && row.off.is_none();
+        cell(p, at, n, (row, sign(v.kind, row)), on);
+    }
+    let middle = r[1] + r[3] - LOW / 2. - 2.;
+    let mut left = x + 6.;
+    if let Some(on) = v.every {
+        p.switch([left, middle - 13.], EVERY, on, None);
+        let say = [left + 58., middle - 14., 190., 28.];
+        left = p.say(say, "Do this every time", strong(16., IVORY)) + 22.;
+    }
+    if v.more {
+        left = p.link([left, middle - 14., 160., 28.], MORE, "Combine moves") + 16.;
+    }
+    // All answers have the same price, so it stands here once.
+    let quiet = plain(16., LABEL);
+    let mut right = x + w - 10.;
+    let mut costs = v.rows.iter().filter(|r| !r.cost.is_empty() && !r.apart);
+    if let Some(r) = costs.next() {
+        right -= p.wide(&r.cost, quiet) + 1.;
+        let at = [right, middle - 14., x + w - 8. - right, 28.];
+        p.say(at, &r.cost, quiet);
+        if let Some(cost) = r.price {
+            right -= 24.;
+            p.costs([right, middle - 9.], 18., &[cost], false);
+        }
+        let at = [left, middle - 14., right - 8. - left, 28.];
+        p.say(at, "Costs", quiet.right());
+    }
+}
+/// One answer: picture, name, dice, chance and key in one line.
+fn cell(p: &mut Paint<'_, '_>, r: Rect, n: usize, (v, shape): (&Row, Option<Sign>), on: bool) {
+    let [x, y, w, h] = r;
+    let off = v.off.as_deref();
+    p.row(r, row(n), Traits::TIP, on || v.on, off);
+    let (middle, side) = (y + h / 2., h - 8.);
+    let icon = [x + 8., middle - side / 2., side, side];
+    p.faded(if off.is_some() { 0.38 } else { 1. }, |p| match shape {
+        Some(s) => p.c.sign(s, inner(icon, side * 0.14), IVORY),
+        None => p.c.icon(v.icon, icon, 1.),
+    });
+    let mut right = x + w - 8.;
+    if v.key > 0 {
+        let key = v.key.to_string();
+        right -= p.cap_wide(&key);
+        p.cap(right, middle, &key);
+        right -= 10.;
+    }
+    if let Some(c) = v.chance {
+        let ink = strong(19., if v.best { MINT } else { IVORY }).right();
+        p.say([right - 60., y, 60., h], &format!("{c}%"), ink);
+        right -= 62.;
+    }
+    let left = icon[0] + side + 8.;
+    let name = strong(17., if off.is_some() { OFF } else { IVORY });
+    let end = p.say([left, y, right - left, h], &v.name, name) + 10.;
+    if v.best {
+        let word = strong(15., MINT);
+        p.say([end, y, (right - end).max(0.), h], "best", word);
+        return;
+    }
+    // The note as far as it has room: whole, or its first part.
+    let (quiet, room) = (plain(15., LABEL), right - end);
+    let short = v.note.split([',', '.']).next().unwrap_or_default();
+    let mut fits = [v.note.as_str(), short].into_iter();
+    if let Some(s) = fits.find(|s| p.wide(s, quiet) < room)
+        && off.is_none()
+    {
+        p.say([end, y, room, h], s, quiet);
+    }
+}
+
+fn boxed(p: &mut Paint<'_, '_>, r: Rect, high: f32, v: &ChoiceView) {
+    let mut at = opened(p, r, v);
+    let [x, _, w, _] = inner(r, EDGE);
+    let side = if v.column.is_empty() { 0. } else { HEADING };
     for (n, r) in v.rows.iter().enumerate() {
         if r.apart && n > 0 {
             p.fill([x + 4., at - 1., w - 8., 1.], RIM);
@@ -124,7 +254,7 @@ fn boxed(p: &mut Paint<'_, '_>, r: Rect, high: f32, v: &ChoiceView) {
         left = p.say([left, middle - 14., 190., 28.], say, strong(16., IVORY)) + 22.;
     }
     if v.more {
-        left = p.link([left, middle - 14., 160., 28.], MORE, "Combine actions") + 16.;
+        left = p.link([left, middle - 14., 160., 28.], MORE, "Combine moves") + 16.;
     }
     let rest = [left, middle - 14., x + w - 10. - left, 28.];
     p.say(rest, v.foot, plain(16., LABEL).right());
@@ -161,7 +291,7 @@ fn one(
     if counts {
         if let Some(c) = v.chance {
             let ink = strong(20., IVORY).right();
-            p.say([right - 60., y, 60., h], &format!("{c} %"), ink);
+            p.say([right - 60., y, 60., h], &format!("{c}%"), ink);
         }
         right -= 72.;
     }
@@ -223,8 +353,8 @@ fn strip(p: &mut Paint<'_, '_>, r: Rect, v: &ChoiceView) {
     let left = x + 16.;
     let room = right - left - 6.;
     let (name, head) = (strong(18., IVORY), plain(16., LABEL));
-    let both = p.wide(v.name, name) + 10. + p.wide(&v.head, head) <= room;
-    let end = p.say([left, y, room, h], v.name, name);
+    let both = p.wide(&v.name, name) + 10. + p.wide(&v.head, head) <= room;
+    let end = p.say([left, y, room, h], &v.name, name);
     if both || v.rows.len() < 3 {
         p.say([end + 10., y, right - end - 16., h], &v.head, head);
     }

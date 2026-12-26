@@ -19,6 +19,8 @@ pub struct CloseView {
     pub ring: f32,
     /// An action is left: the small diamond on top.
     pub gem: bool,
+    /// Nothing is left to do but to end the turn.
+    pub calls: bool,
     /// The turn is the player's.
     pub lit: bool,
     pub key: String,
@@ -78,6 +80,7 @@ pub(in crate::gate) fn view(g: &Gate, _: &State) -> CloseView {
             .map_or("", |u| u.name()),
         ring: if free && !steps { 1. } else { share },
         gem: (own || steps) && cost::actions(g) > 0,
+        calls: g.phase == Phase::Player && g.ready() && cost::actions(g) == 0,
         lit: own || steps,
         key: g.keys.hint(if act == Action::End {
             Bind::End

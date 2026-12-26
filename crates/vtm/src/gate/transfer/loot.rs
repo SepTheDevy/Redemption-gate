@@ -1,6 +1,7 @@
 //! Everything lying about within reach, as one list, and taking from all of
 //! it at once. A closed chest has to be opened first, a sealed one stays shut.
 use super::*;
+use crate::gate::ui::sounds::{Sound as Heard, Stuff};
 
 /// One chest, pile or single thing on the floor.
 #[derive(Clone, Debug)]
@@ -49,7 +50,29 @@ impl Campaign {
         }
     }
 
-    /// What was found goes to one person, rolled the same as ever.
+    /// Coins are of use only in the purse, and the purse is the leader's.
+    /// Everything else goes where it was sent.
+    fn lands(&self, to: Holder, i: Item) -> Holder {
+        match i {
+            Item::Silver | Item::Gold => Holder::Person(self.party.lead),
+            _ => to,
+        }
+    }
+    /// What was found goes to one holder, rolled the same as ever. Into the
+    /// storage it passes through the hands of the leader.
+    fn receive_at(&mut self, to: Holder, source: &str, i: Item, n: u16) -> Vec<Line> {
+        if let Holder::Person(p) = to {
+            return self.receive_for(p, source, i, n);
+        }
+        let lead = self.party.lead;
+        let lines = self.receive_for(lead, source, i, n);
+        let picks: Vec<Pick> = lines.iter().map(|l| l.pick).collect();
+        match self.move_items(&picks, Holder::Person(lead), to) {
+            Ok(moved) if moved.refused.is_empty() => moved.done,
+            // Never lost: at worst it stays with the leader.
+            _ => lines,
+        }
+    }
     fn receive_for(&mut self, p: Person, source: &str, i: Item, n: u16) -> Vec<Line> {
         let Some(k) = self.party.index(p) else {
             return Vec::new();
@@ -94,11 +117,9 @@ impl Gate {
         })
     }
 
-    /// Everything within reach, the nearest first, with one heading each.
+    /// Everything within reach, the nearest first, with one heading each. In
+    /// a fight it can be looked at, and `may_move_now` says no to taking.
     pub(in crate::gate) fn loot_places(&self) -> Vec<Place> {
-        if self.fighting() {
-            return Vec::new();
-        }
         let here = self.hero().at;
         let tree = self.map.tree(here);
         let near = |at: Pos, cell: usize| {
@@ -153,16 +174,20 @@ impl Gate {
         &mut self,
         h: &Handle,
         list: &[(Holder, Pick)],
-        to: Person,
+        to: impl Into<Holder>,
     ) -> Result<Moved, String> {
         if !self.fighting() && self.walk.is_some() {
             self.stop_player(h);
         }
-        let moved = self.gather(h, list, to);
+        let moved = self.gather(h, list, to.into());
         moved.inspect_err(|e| self.note = e.clone())
     }
     /// All of it, for the button that says so.
-    pub(in crate::gate) fn take_all(&mut self, h: &Handle, to: Person) -> Result<Moved, String> {
+    pub(in crate::gate) fn take_all(
+        &mut self,
+        h: &Handle,
+        to: impl Into<Holder>,
+    ) -> Result<Moved, String> {
         let places = self.loot_places();
         let all = places
             .iter()
@@ -170,14 +195,38 @@ impl Gate {
         let list: Vec<_> = all.collect();
         self.take(h, &list, to)
     }
-    fn gather(&mut self, h: &Handle, list: &[(Holder, Pick)], to: Person) -> Result<Moved, String> {
+    /// The leader has walked up to a single thing: it is picked up at once.
+    /// What cannot be carried stays, and the window says why.
+    pub(in crate::gate) fn pick_up(&mut self, h: &Handle, k: usize) {
+        if !self.lootable(k) {
+            return self.take_loot(h, None);
+        }
+        let all: Vec<_> = (self.sites[k].loot.iter())
+            .map(|&(i, n)| (Holder::Site(k), Pick::Kind(i, n)))
+            .collect();
+        let to = match self.settings.taste.to_storage {
+            true => Holder::Storage,
+            false => self.campaign.party.lead.into(),
+        };
+        // What was refused is in the note.
+        if let Ok(moved) = self.take(h, &all, to)
+            && let Some(l) = moved.done.first()
+        {
+            self.hear(Heard::Pick(Stuff::of(l.item)));
+        }
+    }
+    fn gather(&mut self, h: &Handle, list: &[(Holder, Pick)], to: Holder) -> Result<Moved, String> {
         self.may_move_now()?;
         if !self.can_drop() {
             return Err("Wait for a free action.".into());
         }
-        if self.campaign.bag_of(to).is_none() {
-            return Err(format!("{} is not with you.", to.name()));
-        }
+        let name = match to {
+            Holder::Person(p) if self.campaign.bag_of(p).is_none() => {
+                return Err(format!("{} is not with you.", p.name()));
+            }
+            Holder::Person(p) => p.name(),
+            _ => "Storage",
+        };
         let places = self.loot_places();
         let mut froms: Vec<Holder> = Vec::new();
         for (from, _) in list {
@@ -198,9 +247,19 @@ impl Gate {
             let mine = list.iter().filter(|l| l.0 == from).map(|l| l.1);
             let picks: Vec<Pick> = mine.collect();
             let Holder::Site(k) = from else {
-                let part = next.move_items(&picks, from, Holder::Person(to))?;
-                out.done.extend(part.done);
-                out.refused.extend(part.refused);
+                let purse = |p: &Pick| {
+                    let item = self.campaign.item_of(from, *p);
+                    item.map_or(to, |i| next.lands(to, i)) != to
+                };
+                let (coins, rest): (Vec<Pick>, Vec<Pick>) = picks.iter().partition(|p| purse(p));
+                let lead = Holder::Person(next.party.lead);
+                for (picks, to) in [(rest, to), (coins, lead)] {
+                    if !picks.is_empty() {
+                        let part = next.move_items(&picks, from, to)?;
+                        out.done.extend(part.done);
+                        out.refused.extend(part.refused);
+                    }
+                }
                 continue;
             };
             let gone = self.empty_out(&mut next, k, &picks, to, &mut out);
@@ -212,6 +271,7 @@ impl Gate {
             self.note = out.note("");
             return Ok(out);
         }
+        next.one_purse();
         if !next.bags_valid() {
             return Err("Nothing was moved.".into());
         }
@@ -220,7 +280,7 @@ impl Gate {
         // A chest does not take things back, a single pile does.
         self.shelf.last = match froms[..] {
             [from @ Holder::Ground(_)] => {
-                let (done, to) = (out.done.clone(), Holder::Person(to));
+                let done = out.done.clone();
                 Some(Last::new(before, &self.campaign, done, from, to))
             }
             _ => None,
@@ -233,7 +293,7 @@ impl Gate {
             self.rules.sneaking = false;
         }
         self.spend_action();
-        self.settle(h, out.note(to.name()));
+        self.settle(h, out.note(name));
         Ok(out)
     }
     /// The stacks of one chest that fit, with their entries in the save.
@@ -242,7 +302,7 @@ impl Gate {
         next: &mut Campaign,
         k: usize,
         picks: &[Pick],
-        to: Person,
+        to: Holder,
         out: &mut Moved,
     ) -> Vec<Item> {
         let s = &self.sites[k];
@@ -266,11 +326,13 @@ impl Gate {
                 refuse(None, 1, "That item is no longer there.".into());
                 continue;
             };
-            if next.room_for(Holder::Person(to), i) < n {
-                refuse(Some(i), n, format!("{} cannot carry more.", to.name()));
+            let to = next.lands(to, i);
+            let hands = next.bag.count(i).checked_add(n).is_some();
+            if next.room_for(to, i) < n || !hands {
+                refuse(Some(i), n, next.full(to));
                 continue;
             }
-            out.done.extend(next.receive_for(to, &source, i, n));
+            out.done.extend(next.receive_at(to, &source, i, n));
             next.note_looted(id, s.key, i);
             gone.push(i);
         }

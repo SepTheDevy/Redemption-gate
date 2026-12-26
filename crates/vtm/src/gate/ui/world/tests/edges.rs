@@ -24,6 +24,74 @@ fn climbing_is_a_line_in_the_menu_of_a_slope() {
     assert!(why.is_some(), "the action is gone");
 }
 
+/// A low floor and a ledge a metre and a half above it. People can drop down
+/// from the ledge, and with `stairs` they can walk up as well.
+fn ledge(stairs: bool) -> Play {
+    let mut p = Play::new(Phase::Player, 200.);
+    let rooms = [(-300., 0., 300.), (0., 200., 300.)];
+    p.g.map = nav::Map::rooms(&rooms, &[(0, 1, 0., 300.)]);
+    p.g.map.raise(1, 1.5 * METRE);
+    if !stairs {
+        p.g.map.one_way(1, 0);
+    }
+    p.g.units[HERO].at = [-20., 0., 0.];
+    p.g.units[1].at = [-250., 200., 0.];
+    p
+}
+
+#[test]
+fn a_ledge_without_a_way_on_foot_is_climbed_without_a_key() {
+    let top = Pointed {
+        on: None,
+        ground: Some(([100., 0., 1.5 * METRE], true)),
+    };
+    let climbs = |g: &Gate| g.walk.as_ref().is_some_and(|w| w.goal == Goal::Climb);
+    let mut p = ledge(false);
+    let aim = p.aim(top, NONE);
+    assert_eq!((aim.deed, aim.works()), (Deed::Climb, true), "{aim:?}");
+    assert!(aim.cost.action);
+    // Shift only walks, and there is no way for that.
+    let walk = p.aim(top, SHIFT);
+    assert_eq!(
+        (walk.deed, walk.reason()),
+        (Deed::Walk, Some("No way there from here."))
+    );
+    // The same picture asks for nothing twice.
+    let count = |p: &Play| {
+        let w = &p.g.hud.world;
+        w.search.count + w.climb.count
+    };
+    let before = count(&p);
+    p.aim(top, NONE);
+    assert_eq!(count(&p), before);
+    p.press(top, NONE);
+    assert!(p.g.hero().acted && (climbs(&p.g) || p.g.walk.is_none()));
+    // Without the action it says so instead of "no way".
+    p.g.walk = None;
+    let why = p.aim(top, NONE);
+    assert!(
+        why.reason().is_some_and(|w| w.contains("action")),
+        "{why:?}"
+    );
+}
+
+#[test]
+fn a_way_on_foot_is_never_turned_into_a_climb() {
+    let top = Pointed {
+        on: None,
+        ground: Some(([100., 0., 1.5 * METRE], true)),
+    };
+    let mut p = ledge(true);
+    let aim = p.aim(top, NONE);
+    assert_eq!((aim.deed, aim.works()), (Deed::Walk, true), "{aim:?}");
+    p.press(top, NONE);
+    assert!(!p.g.hero().acted, "{}", p.g.note);
+    // Down from the ledge people just walk.
+    let mut p = ledge(false);
+    p.g.units[HERO].at = [100., 0., 1.5 * METRE];
+    assert_eq!(p.aim(floor(-100., 0.), NONE).deed, Deed::Walk);
+}
+
 #[test]
 fn a_press_while_a_power_still_plays_is_done_afterwards() {
     let busy = |away| {
@@ -176,4 +244,98 @@ fn an_armed_power_goes_to_the_next_foe_that_is_pressed() {
     p.press(FOE, NONE);
     assert!(!used(&p.g));
     assert!(p.until(1000, used), "{}", p.g.note);
+}
+
+#[test]
+fn what_is_armed_or_shown_ends_with_the_turn() {
+    let soul = vitae::Power::Soul;
+    let mut p = Play::new(Phase::Player, 60.);
+    p.g.settings.confirm = true;
+    p.press(FOE, NONE);
+    assert!(p.g.hud.world.shown.is_some());
+    p.g.hud.world.power = Some(soul);
+    p.g.end_turn();
+    assert_eq!((p.g.hud.world.shown, p.g.hud.world.power), (None, None));
+    // Running asks for a place, so nothing may be aimed at any more.
+    let mut p = Play::new(Phase::Player, 280.);
+    p.g.hud.world.power = Some(soul);
+    p.g.act(&p.h, Action::Sprint);
+    assert!(p.g.sprint, "{}", p.g.note);
+    p.press(floor(-250., 0.), NONE);
+    assert!(p.g.walk.is_some(), "{}", p.g.note);
+}
+
+#[test]
+fn awkward_moments_keep_the_promise_too() {
+    use proof::{Outcome, prove};
+    type Set = fn(&mut Gate);
+    fn held(g: &mut Gate, clinch: bool, holder: usize) {
+        g.rules.grip = Some(tactics::Grip {
+            foe: 1,
+            clinch,
+            holder,
+        });
+    }
+    fn bow(g: &mut Gate, arrows: u16) {
+        let b = &mut g.campaign.bag;
+        b.ranged = true;
+        while b.take(Item::Arrow) {}
+        b.add(Item::Arrow, arrows);
+        assert!(b.worn(Item::Bow));
+        g.units[HERO].f = Gate::equipped_fighter(&g.campaign, 0);
+    }
+    let moments: [(&str, Set); 14] = [
+        ("no arrows", |g| bow(g, 0)),
+        ("the last arrow", |g| bow(g, 1)),
+        ("somebody in the line", |g| {
+            bow(g, 5);
+            let mut u = Unit::new(9, 90, Kind::Szlachta, [g.units[1].at[0] / 2., 0., 0.], 0);
+            u.engaged = true;
+            u.f = Kind::Szlachta.opponent(&g.campaign);
+            g.units.push(u);
+            g.hud.views.visible.push(true);
+            g.order.push(2);
+        }),
+        ("held by a foe", |g| held(g, false, 1)),
+        ("holding a foe", |g| held(g, false, HERO)),
+        ("clinched by a foe", |g| held(g, true, 1)),
+        ("clinching a foe", |g| held(g, true, HERO)),
+        ("lying down", |g| g.units[HERO].condition.prone = true),
+        ("the foe lies down", |g| g.units[1].condition.prone = true),
+        ("a dead foe", |g| g.units[1].f.wounds = 99),
+        ("a foe outside the fight", |g| g.units[1].engaged = false),
+        ("a run", |g| g.sprint = true),
+        ("stumbling and hurt", |g| {
+            g.units[HERO].condition.stumble = true;
+            g.units[HERO].f.wounds = 5;
+        }),
+        ("a furious foe", |g| g.units[1].condition.nerve.fury = 9),
+    ];
+    let mut seen = std::collections::BTreeMap::<Outcome, usize>::new();
+    for (name, set) in moments {
+        for away in [55., 130., 280., 700.] {
+            for armed in [None, Some(Attack::Great), Some(Attack::Clinch)] {
+                for (at, held) in [
+                    (FOE, NONE),
+                    (FOE, SHIFT),
+                    (FOE, CTRL),
+                    (floor(-100., 40.), NONE),
+                    (Pointed::at(Action::Target(HERO)), CTRL),
+                ] {
+                    let mut p = Play::new(Phase::Player, away);
+                    set(&mut p.g);
+                    p.g.armed = armed;
+                    println!("{name} {away} {armed:?} {at:?} {held:?}");
+                    let Play { g, h, input, .. } = &mut p;
+                    let end = prove(g, h, (at, held), &mut |g| g.update(h, input, FRAME));
+                    *seen.entry(end).or_default() += 1;
+                }
+            }
+        }
+    }
+    println!("{seen:?}");
+    assert!(
+        seen[&Outcome::Struck] > 20 && seen[&Outcome::Refused] > 100,
+        "{seen:?}"
+    );
 }

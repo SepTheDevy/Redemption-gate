@@ -49,6 +49,51 @@ fn a_foe_shows_what_the_old_window_told() {
 }
 
 #[test]
+fn a_foe_with_powers_does_not_say_what_it_is() {
+    let mut g = company();
+    g.units
+        .push(Unit::new(50, 500, Kind::Rat, [90., 0., 0.], 0));
+    g.hud.views.visible.push(true);
+    let f = &mut g.units.last_mut().unwrap().f;
+    (f.potence, f.celerity, f.fortitude, f.vampire) = (0, 0, 0, false);
+    let mut told = [0; 2];
+    for i in g.team()..g.units.len() {
+        let u = &g.units[i];
+        let powers = !u.discipline_ranks().is_empty();
+        let nature = g.dossier(i).nature;
+        assert_eq!(nature == Fact::Unknown, powers, "{} {nature:?}", u.name());
+        told[usize::from(powers)] += 1;
+    }
+    assert!(told.iter().all(|&n| n > 0), "{told:?}");
+}
+
+#[test]
+fn a_foe_out_of_sight_keeps_its_troubles_to_itself() {
+    let mut g = company();
+    let i = g.team();
+    g.units[i].thought_mut().sight = 2;
+    g.units[i].rites_mut().bent = 2;
+    let names = |g: &Gate| -> Vec<String> {
+        let d = g.dossier(i);
+        let all = figures(&d).into_iter().flat_map(|f| f.parts.clone());
+        all.map(|p| p.name.into_owned()).collect()
+    };
+    let causes = |list: Vec<String>| -> usize {
+        let is = |n: &&String| Cause::ALL.iter().any(|c| c.label() == *n);
+        list.iter().filter(is).count()
+    };
+    assert!(causes(names(&g)) > 0, "{:?}", names(&g));
+    let near = g.dossier(i);
+    g.hud.views.visible[i] = false;
+    assert_eq!(causes(names(&g)), 0, "{:?}", names(&g));
+    // The numbers stay the same. Only their reasons are gone.
+    let far = g.dossier(i);
+    let worth = |d: &Dossier| -> Vec<Worth> { figures(d).iter().map(|f| f.worth).collect() };
+    assert_eq!(worth(&near), worth(&far));
+    figures(&far).into_iter().for_each(sound);
+}
+
+#[test]
 fn a_member_has_no_secrets() {
     let g = company();
     for i in 0..g.team() {

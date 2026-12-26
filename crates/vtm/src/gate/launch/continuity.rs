@@ -178,10 +178,13 @@ impl LoadCheck {
                 return Ok(false);
             }
             5 if self.bones => {
-                if g.campaign.level().fallen.is_empty() {
+                if g.campaign.level().fallen.is_empty() && g.nearby_dead().is_empty() {
                     return Err("No bodies to check".into());
                 }
-                click_action(g, input, Action::Focus(Person::Serena), t)?;
+                // Her own portrait offers no change of lead.
+                if g.campaign.party.lead != Person::Serena {
+                    click_action(g, input, Action::Focus(Person::Serena), t)?;
+                }
             }
             6 if self.bones => {
                 if g.campaign.party.lead != Person::Serena {
@@ -455,7 +458,7 @@ impl Focus {
                 self.step = Some(Probe::World(tags.clone()));
                 format!("resume-{tags}")
             }
-            Some(Probe::World(tags)) if g.panel == Panel::World && !g.hud.zones.is_empty() => {
+            Some(Probe::World(tags)) if g.panel == Panel::World && !blank(g) => {
                 println!(
                     "Input restored after {tags} in {}. Pause held the party and Resume returned to the HUD.",
                     g.campaign.title()

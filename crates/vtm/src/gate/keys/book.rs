@@ -25,6 +25,12 @@ pub(in crate::gate) struct Clash {
     col: usize,
     key: u16,
 }
+impl Clash {
+    /// The pressed key, as it is printed.
+    pub(in crate::gate) fn key_name(&self) -> String {
+        label(self.key)
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::gate) enum Settle {
     /// The other command gets the key this one had.
@@ -82,6 +88,114 @@ impl Set {
         }
     }
 }
+/// What the page calls a command in few plain words, where the table of keys
+/// has the longer name of the old one.
+pub(super) fn plain(b: Bind) -> Option<&'static str> {
+    use Bind::*;
+    Some(match b {
+        Camera => "Tactical view",
+        Labels => "Hold: show names",
+        Cones => "Hold: guard sight",
+        Prepare => "Hold: only attack",
+        Sneak => "Sneak",
+        Throw => "Throw a weapon",
+        Swap => "Change weapon",
+        Dual => "Off-hand dagger",
+        Sheathe => "Draw or sheathe",
+        End => "End turn, take all",
+        Step => "Explore in turns",
+        Party => "Walk alone",
+        Resolve => "Willpower",
+        Examine => "Examine",
+        Focus => "Active character",
+        Person1 => "First character",
+        Person2 => "Second character",
+        Person3 => "Third character",
+        Person4 => "Fourth character",
+        Belt1 => "First belt item",
+        Belt2 => "Second belt item",
+        Belt3 => "Third belt item",
+        HideUi => "Hide the interface",
+        Undo => "Undo bar change",
+        Route => "Follow the goal",
+        Recent => "Recent rolls",
+        Proceed => "Confirm or strike",
+        Pain => "Ignore wounds",
+        Fullscreen => "Fullscreen",
+        Borderless => "Borderless",
+        AddRow => "Add a bar row",
+        LessRow => "Remove a bar row",
+        Lock => "Lock the bar",
+        CycleBar => "Next bar tab",
+        Bigger => "Larger interface",
+        Smaller => "Smaller interface",
+        _ => return None,
+    })
+}
+/// What else a player may call it when he searches the page.
+fn also(b: Bind) -> &'static str {
+    use Bind::*;
+    match b {
+        Inventory => "inventory equipment items",
+        Camp => "stash chest camp",
+        Sheet => "stats attributes",
+        Skills => "attacks abilities",
+        Powers => "spells spellbook disciplines magic",
+        Resolve => "inspiration",
+        Journal => "quests",
+        History => "combat log",
+        Labels => "highlight items loot tooltips",
+        Cones => "vision stealth",
+        Sneak => "stealth crouch",
+        Swap => "bow ranged melee switch",
+        End => "skip pass",
+        Step => "turn-based mode",
+        Party => "group ungroup split",
+        Interact => "use open talk",
+        Previous | Next => "enemy target",
+        QuickSave => "save game",
+        QuickLoad => "load game",
+        HideUi => "hud screenshot",
+        Help => "tutorial hints",
+        _ => "",
+    }
+}
+/// What the mouse does on the new screen, for its page of the keys. The long
+/// list in `gestures.rs` belongs to the old windows.
+pub(super) const MOUSE: &[(&str, &str, &str)] = &[
+    (
+        "World",
+        "Click the ground",
+        "Walk there. Hold to keep walking.",
+    ),
+    ("World", "Click a person or chest", "Talk or open."),
+    ("World", "Click a foe", "Strike with the weapon in hand."),
+    ("World", "Right-click a foe", "See all attacks and chances."),
+    ("World", "Right-click", "Put a chosen move away."),
+    ("World", "Shift + click", "Only walk, never strike."),
+    ("World", "Ctrl + click", "Only strike, never walk."),
+    ("World", "Alt + right-click", "Mark a place for the party."),
+    ("Camera", "Scroll wheel", "Zoom in or out."),
+    ("Camera", "Drag the middle button", "Turn the view."),
+    ("Party", "Click a portrait", "Lead with that character."),
+    (
+        "Party",
+        "Double-click a portrait",
+        "Look at that character.",
+    ),
+    ("Items", "Double-click an item", "Equip, use or take it."),
+    (
+        "Items",
+        "Right-click an item",
+        "See all you can do with it.",
+    ),
+    ("Items", "Shift + drag", "Take part of a stack."),
+    (
+        "Bar",
+        "Drag to the bar",
+        "Put an item, move or power there.",
+    ),
+];
 impl Keys {
     pub fn set(&self) -> Set {
         self.profile.set
@@ -113,7 +227,10 @@ impl Keys {
         let words = words(query);
         lines.retain(|l| {
             let [a, b] = &l.keys;
-            let text = format!("{} {} {a} {b}", l.section, l.name).to_lowercase();
+            // The names of before are found as well.
+            let old = l.bind.info().1;
+            let more = format!("{old} {}", also(l.bind));
+            let text = format!("{} {} {a} {b} {more}", l.section, l.name).to_lowercase();
             words.iter().all(|w| text.contains(w.as_str()))
         });
         lines
@@ -121,7 +238,7 @@ impl Keys {
     /// The same search in the list of mouse gestures.
     pub fn mouse_book(&self, query: &str) -> Vec<Gesture> {
         let words = words(query);
-        let all = GESTURES.iter().map(|&(a, b, c)| (a, b, self.effect(c)));
+        let all = MOUSE.iter().map(|&(a, b, c)| (a, b, c.to_owned()));
         all.filter(|(a, b, c)| {
             let text = format!("{a} {b} {c}").to_lowercase();
             words.iter().all(|w| text.contains(w.as_str()))
@@ -161,7 +278,7 @@ impl Keys {
     }
 }
 impl Clash {
-    /// "I belongs to Inventory and equipment."
+    /// "I belongs to Bag."
     pub fn text(&self, keys: &Keys) -> String {
         let owner = keys.description(self.owner);
         format!("{} belongs to {owner}.", label(self.key))
@@ -169,14 +286,19 @@ impl Clash {
 }
 
 impl Gate {
-    pub(in crate::gate) fn set_reaction(&mut self, reaction: Reaction) {
-        self.keys.profile.reaction = reaction;
+    /// The answer to every attack, chosen in the settings.
+    pub(in crate::gate) fn set_answer(&mut self, habit: Habit) {
+        self.keys.set_habit(habit);
         self.keys.persist(self.saves.as_deref());
     }
     /// Every change of the page passes here: remembered, made and saved.
     fn change_keys(&mut self, f: impl FnOnce(&mut Keys)) {
         let (profile, bindings) = (self.keys.profile.clone(), self.keys.bindings.clone());
         f(&mut self.keys);
+        let p = &self.keys.profile;
+        if bindings == self.keys.bindings && (profile.set, profile.hotbar) == (p.set, p.hotbar) {
+            return;
+        }
         self.desk.keys = Some(Kept {
             profile,
             bindings,
@@ -260,6 +382,8 @@ impl Gate {
         let now = std::mem::replace(&mut self.keys.profile, kept.profile);
         // The answer to an attack is a setting of its own page.
         self.keys.profile.reaction = now.reaction;
+        (self.keys.profile.never, self.keys.profile.usual) = (now.never, now.usual);
+        self.keys.profile.kinds = now.kinds;
         // A slot filled since then stays.
         if now.hotbar != kept.hotbar {
             self.keys.profile.hotbar = now.hotbar;

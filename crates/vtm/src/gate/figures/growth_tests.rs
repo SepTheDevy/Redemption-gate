@@ -176,6 +176,25 @@ fn a_plan_keeps_its_owner_and_waits_for_a_quiet_moment() {
     assert!(g.commit_plan(&h, &mut plan).is_err());
     // A refused plan is still there.
     assert_eq!(plan.slots(), [slot]);
+    // The same dot was bought somewhere else, so only the other one is left.
+    let other = open(&{
+        g.phase = Phase::Explore;
+        g.growth(&plan).unwrap()
+    })[0];
+    g.plan_dot(&mut plan, other).unwrap();
+    assert!(g.trim_plan(&mut plan));
+    let mut same = StudyPlan::new(g.units[1].person.unwrap());
+    g.plan_dot(&mut same, slot).unwrap();
+    // A lesson takes the action of an exploration turn.
+    g.rules.stepping = true;
+    g.commit_plan(&h, &mut same).unwrap();
+    assert!(g.growth(&plan).is_none() && g.commit_plan(&h, &mut plan).is_err());
+    assert!(!g.trim_plan(&mut plan));
+    assert_eq!(plan.slots(), [other]);
+    assert!(g.growth(&plan).unwrap().why.is_some());
+    assert!(g.commit_plan(&h, &mut plan).is_err());
+    g.units[HERO].acted = false;
+    assert_eq!(g.growth(&plan).unwrap().why, None);
     // Its owner has left the party.
     g.phase = Phase::Explore;
     g.campaign.party.others.remove(0);

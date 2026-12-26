@@ -15,6 +15,11 @@ pub(in crate::gate) enum Holder {
     Site(usize),
     Merchant(prague::Visit),
 }
+impl From<Person> for Holder {
+    fn from(p: Person) -> Self {
+        Self::Person(p)
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::gate) enum Pick {
@@ -64,12 +69,10 @@ impl Moved {
         kinds.dedup();
         let mut s = match kinds[..] {
             [] => String::new(),
-            [i] if self.count(i) == 1 => format!("{to}   /   {}", i.name()),
-            [i] => format!("{to}   /   {} x{}", i.name(), self.count(i)),
-            _ => {
-                let n: u32 = self.done.iter().map(|l| u32::from(l.n)).sum();
-                format!("{to}   /   {n} things")
-            }
+            [i] if self.count(i) == 1 => format!("{to}: {}", i.name()),
+            [i] => format!("{to}: {} x{}", i.name(), self.count(i)),
+            // Counted as the windows count them: a stack is one item.
+            _ => format!("{to}: {} items", self.done.len()),
         };
         if let Some(r) = self.refused.first() {
             if !s.is_empty() {
@@ -95,7 +98,7 @@ pub(super) fn take_off(b: &mut Bag, s: Slot) {
 }
 
 /// Ordinary copies of a kind: all of them, and those nobody wears or holds.
-pub(super) fn ordinary(b: &Bag, i: Item) -> (u16, u16) {
+pub(in crate::gate) fn ordinary(b: &Bag, i: Item) -> (u16, u16) {
     let own = b.pieces.0.iter().filter(|p| p.item == i);
     let (all, idle) = (own.clone().count(), own.filter(|p| !p.in_use(b)).count());
     (
@@ -328,7 +331,7 @@ impl Campaign {
         Ok(())
     }
 
-    fn full(&self, h: Holder) -> String {
+    pub(super) fn full(&self, h: Holder) -> String {
         match h {
             Holder::Person(p) => format!("{} cannot carry more.", p.name()),
             Holder::Storage => "No room in storage for that stack.".into(),

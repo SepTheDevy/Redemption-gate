@@ -150,6 +150,10 @@ pub(super) struct Condition {
     /// The last round in which a blow, a hold or a spell cost a hero the turn.
     #[serde(default)]
     pub denied: u32,
+    /// The last round in which the turn of a hero went into the answer to a
+    /// blow and nothing else came of it.
+    #[serde(default)]
+    pub answered: u32,
     /// Attacks on this hero by enemies who could have reached somebody else.
     #[serde(default)]
     pub pressed: u16,
@@ -485,7 +489,7 @@ impl Gate {
             .add(Cause::Ghosted, self.units[to].hostile().defense());
         let warned = self.units[to].rites().familiar || self.units[to].thought().sight > 0;
         f.shift(Cause::Warned, warned.into());
-        if !now.used.met(who) {
+        if who != to && !now.used.met(who) {
             f.shift(Cause::Memory, self.units[who].thought().memory as i8);
         }
         if to == HERO {
@@ -714,11 +718,9 @@ impl Gate {
             Phase::React => "Choose a defense first.",
             Phase::Defeat => "Party defeated.",
             _ if own.acted => "No action left this turn.",
-            _ if self.rules.extra.is_some() => "Use the declared follow-up or end the turn.",
+            _ if self.rules.extra.is_some() => "Use this move or end the turn.",
             _ if self.sprint => "Running leaves no time to attack this turn.",
-            _ if grip.is_some_and(|g| g.clinch) => {
-                "Clinched. Crush or break free through Maneuvers."
-            }
+            _ if grip.is_some_and(|g| g.clinch) => "Clinched. Crush or break free through Moves.",
             _ if grip.is_some_and(|g| g.holder != HERO) => "Break free first.",
             _ if own.condition.prone && !kind.ranged() => "Stand up first.",
             _ => self.hands_lack(kind).unwrap_or_else(|| self.nobody(kind)),
@@ -865,7 +867,7 @@ impl Gate {
             })
             .collect();
         if near.is_empty() {
-            "No enemy is within reach.".into()
+            "No foe is within reach.".into()
         } else if near.iter().all(|(_, f)| f.attack_pool(a.attack) == 0) {
             format!("{name} has no attack dice left.")
         } else if near

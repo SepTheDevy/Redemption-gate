@@ -102,7 +102,7 @@ impl Paint<'_, '_> {
     }
     /// The ground of everything that can be pressed, with its edge and the
     /// light on its upper side.
-    pub(super) fn slab(&mut self, r: Rect, edge: Edge) {
+    pub fn slab(&mut self, r: Rect, edge: Edge) {
         let [a, b] = edge.ground();
         self.fall(r, &[(0., a), (1., b)]);
         let [x, y, w, h] = self.c.area(r);
@@ -155,6 +155,11 @@ impl Paint<'_, '_> {
         self.c
             .frame()
             .shadow([x, y + down * u, w, h], 0., blur, faint(0xff000000, by));
+    }
+    /// A soft dark breath behind words that stand free over the world, so that
+    /// they are read over bright stone as well.
+    pub fn breath(&mut self, r: Rect) {
+        self.shade(r, 0., 26., 0.5);
     }
     /// The bevelled silver frame of a chief window: outside the box, four units
     /// wide, the light running across all of it.
@@ -283,6 +288,14 @@ impl Paint<'_, '_> {
         self.stone(r, 0xb807060b);
         self.border(r, RIM);
         self.engraving(r, 24.);
+    }
+    /// The strong frame of a window, for a box that is none.
+    pub fn stand(&mut self, r: Rect) {
+        self.shade(r, 24., 60., 0.72);
+        self.shade(r, 6., 16., 0.6);
+        self.moulding(r);
+        self.stone(r, 0x4d09080e);
+        self.engraving(r, 42.);
     }
     /// A framed panel of the main screen: stone, engraved line, garnets.
     pub fn panel(&mut self, r: Rect) {

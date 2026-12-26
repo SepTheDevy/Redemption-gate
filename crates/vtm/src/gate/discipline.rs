@@ -12,7 +12,7 @@ use super::{
     vitae::{Power, Vitae},
     *,
 };
-pub(super) use arts::{Art, Caster};
+pub(super) use arts::{Around, Art, Caster};
 pub(super) use sorcery::{YARDS, casting_in, will_in};
 /// Metres. A touch, and the crowd around a caster.
 pub(super) const TOUCH: f32 = 2.;
@@ -134,12 +134,21 @@ impl Gate {
         self.phase == Phase::Player && self.hero().condition.powers.late
     }
 
+    /// Why a power that takes the action of a turn cannot be used now.
+    pub(super) fn too_late(&self) -> &'static str {
+        match self.phase {
+            Phase::Explore => "Only in a fight.",
+            _ => "Use before your regular action.",
+        }
+    }
+
     pub(super) fn physical_reason(&self, p: Power, v: Vitae) -> Option<&'static str> {
         let hero = self.hero();
         let state = &hero.condition.powers;
         match p {
             Power::Potence if hero.f.potence == 0 => Some("Requires Potence."),
             Power::Potence if state.potence => Some("Already active this round."),
+            Power::Potence if self.phase == Phase::Explore => Some(self.too_late()),
             Power::Potence
                 if self.phase != Phase::React && (self.phase != Phase::Player || hero.acted) =>
             {
@@ -153,7 +162,7 @@ impl Gate {
                     || state.late
                     || self.rules.surprise.is_some() =>
             {
-                Some("Use before your regular action.")
+                Some(self.too_late())
             }
             _ if v.pool == 0 => Some("No blood left."),
             Power::Potence if v.allowance() == 0 => Some("Blood limit reached this turn."),
@@ -229,6 +238,8 @@ impl Gate {
         let u = &mut self.units[who];
         u.acted = false;
         u.condition.moved = 0.;
+        // Something else comes of this round.
+        u.condition.answered = 0;
         let p = &mut u.condition.powers;
         p.pending -= 1;
         p.late = true;

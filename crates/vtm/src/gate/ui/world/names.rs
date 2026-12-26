@@ -1,8 +1,11 @@
 //! The names over everything that can be used, for the held key.
 use super::*;
 
-/// How far the names reach, as far as the markers of the things do.
-const FAR: f32 = 600.;
+/// How far the names reach and the pointer finds a thing: across a hall and a
+/// street, as long as nothing stands between.
+const FAR: f32 = 1500.;
+/// The old screen has markers only for what is close.
+const CLOSE: f32 = 600.;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Name {
@@ -14,6 +17,11 @@ pub struct Name {
 }
 
 impl Gate {
+    /// How far a person or a thing answers the pointer. Whoever can be seen
+    /// can be pressed.
+    pub(in crate::gate) fn pointer_reach(&self) -> f32 {
+        if self.new_screen() { FAR } else { CLOSE }
+    }
     /// Names are shown while the key is held, or always with the setting.
     pub(in crate::gate) fn names_on(&self) -> bool {
         self.settings.names || self.hud.labels
@@ -22,10 +30,11 @@ impl Gate {
     /// Things, people and bodies in sight, the nearest first.
     pub(in crate::gate) fn names(&self, h: &Handle) -> Vec<Name> {
         let own = self.hero().at;
-        let reach = FAR * if self.auspex() { 2. } else { 1. };
+        let reach = self.pointer_reach() * if self.auspex() { 2. } else { 1. };
         let things = self.sites.iter().enumerate().filter_map(|(i, s)| {
             // A place that was seen once and never held anything has no name.
-            if s.used && !s.container || distance(own, s.at) >= reach {
+            let gone = s.used && (!s.container || s.kind == SiteKind::Dropped);
+            if gone || distance(own, s.at) >= reach {
                 return None;
             }
             self.map.site_clear(h, own, s).then(|| Name {
@@ -61,13 +70,13 @@ impl Gate {
         all
     }
 
-    fn thing_state(&self, i: usize) -> Option<&'static str> {
+    pub(super) fn thing_state(&self, i: usize) -> Option<&'static str> {
         let s = &self.sites[i];
         if s.used {
             Some("Empty")
         } else if self.barrier(i).is_some() || !self.available(s) {
             Some("Locked")
-        } else if s.container {
+        } else if s.container && s.kind != SiteKind::Dropped {
             Some("Closed")
         } else {
             None

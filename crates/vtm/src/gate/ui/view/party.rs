@@ -150,7 +150,10 @@ pub fn view(g: &Gate, s: &super::State) -> View {
     let explore = g.phase == Phase::Explore && !g.rules.stepping;
     let cards = members
         .iter()
-        .filter_map(|&p| card(g, p, viewed == p, many && explore, block.as_ref()))
+        .filter_map(|&p| {
+            let learns = s.windows.sheet.learns(p);
+            card(g, p, viewed == p, many && explore, block.as_ref(), learns)
+        })
         .map(|c| Card {
             hot: s.hover == Some(c.unit),
             ..c
@@ -165,7 +168,7 @@ pub fn view(g: &Gate, s: &super::State) -> View {
             Does::Order(Order::Toggle(Win::Party, 0)),
         )
         .key(g.keys.name(Bind::PartyView))
-        .say("Bags and worn things of everybody, side by side."),
+        .say("Bags and equipment of everybody, side by side."),
         ground: bits::ground(g, Part::Party),
         group: many.then(|| group(g, block)),
         sneak: Some({
@@ -196,7 +199,14 @@ fn group(g: &Gate, block: Option<String>) -> Knob {
         .off(block)
 }
 
-fn card(g: &Gate, p: Person, selected: bool, links: bool, block: Option<&String>) -> Option<Card> {
+fn card(
+    g: &Gate,
+    p: Person,
+    selected: bool,
+    links: bool,
+    block: Option<&String>,
+    learns: bool,
+) -> Option<Card> {
     let i = g.campaign.party.index(p)?;
     let u = g.units.get(i)?;
     let (vitality, waiting) = if i == HERO {
@@ -240,16 +250,21 @@ fn card(g: &Gate, p: Person, selected: bool, links: bool, block: Option<&String>
         };
         marks.insert(0, missing);
     }
-    let learn = (i == HERO && g.campaign.can_afford_lesson()).then(|| {
+    // Counting a companion's points copies his sheet, so the sheet's own
+    // watch keeps that answer.
+    let learn = ((i == HERO && g.campaign.can_afford_lesson()) || learns).then(|| {
+        let said = if i == HERO {
+            let left = g.campaign.available_xp();
+            format!("{left} XP left. Open the character sheet.")
+        } else {
+            "Experience to spend. Open the character sheet.".into()
+        };
         Knob::new(
             spot(p, LEARN),
             "Experience to spend",
             Does::Order(Order::Open(p, Win::Character, SHEET)),
         )
-        .say(format!(
-            "{} XP left. Open the character sheet.",
-            g.campaign.available_xp()
-        ))
+        .say(said)
     });
     Some(Card {
         person: p,
@@ -270,7 +285,7 @@ fn card(g: &Gate, p: Person, selected: bool, links: bool, block: Option<&String>
         link: links.then(|| link(g, p, waiting, block)),
         closed: give_block(g),
         tip: tip(g, i, p, &life, will),
-        menu: menu(g, i, p, waiting, links, block),
+        menu: member_menu(g, i),
         life,
     })
 }
@@ -282,8 +297,8 @@ fn give_block(g: &Gate) -> Option<String> {
 
 fn no_armour(g: &Gate, i: usize) -> Tip {
     let search = match g.kit_bag(i).spare_armor() {
-        Some(a) => format!("Equip {} in inventory.", a.name()),
-        None => "Search a supply chest or check storage.".into(),
+        Some(a) => format!("{} is in the bag. Equip it.", a.name()),
+        None => "Look in a supply chest or in the storage.".into(),
     };
     Tip {
         title: "No armour".into(),
@@ -315,6 +330,8 @@ fn link(g: &Gate, p: Person, waiting: bool, block: Option<&String>) -> Link {
 
 fn tip(g: &Gate, i: usize, p: Person, life: &Life, will: (u8, u8)) -> Tip {
     let u = &g.units[i];
+    // Who can take the lead has a key row of its own below.
+    let can_lead = u.alive() && i != HERO && g.phase == Phase::Explore;
     let state = if !u.alive() {
         "Down"
     } else if i == HERO {
@@ -324,8 +341,6 @@ fn tip(g: &Gate, i: usize, p: Person, life: &Life, will: (u8, u8)) -> Tip {
             Phase::Explore => "Leads the group",
             _ => "Acts on initiative",
         }
-    } else if g.phase == Phase::Explore {
-        "Click to lead"
     } else if g.turns.get(i - 1).is_some_and(|t| t.guard != Defense::None) {
         "Defending"
     } else if g.turns.get(i - 1).is_some_and(|t| t.rules.delayed) {
@@ -346,16 +361,21 @@ fn tip(g: &Gate, i: usize, p: Person, life: &Life, will: (u8, u8)) -> Tip {
     if i == HERO && will.0 < will.1 {
         rows.push(Row::Text(g.campaign.recovery_hint()));
     }
-    rows.push(Row::Text(state.into()));
-    rows.push(Row::Key("Twice".into(), "Show on screen".into()));
+    if can_lead {
+        rows.push(Row::Key("Click".into(), format!("Lead as {}", p.name())));
+    } else if g.team() > 1 || g.phase != Phase::Explore {
+        rows.push(Row::Text(state.into()));
+    }
+    rows.push(Row::Key("Double-click".into(), "Show on screen".into()));
     Tip {
         rows,
         ..who(p.name().into(), Tone::Friend, "")
     }
 }
 
-/// The right button on a member, wherever it is shown.
-pub(super) fn member_menu(g: &Gate, i: usize) -> Vec<Line> {
+/// The right button on a member: the same lines on the card, on the tile and
+/// on the figure, and the first is what the left button does.
+pub(in crate::gate::ui) fn member_menu(g: &Gate, i: usize) -> Vec<Line> {
     let Some(&p) = g
         .members()
         .iter()
@@ -363,34 +383,32 @@ pub(super) fn member_menu(g: &Gate, i: usize) -> Vec<Line> {
     else {
         return Vec::new();
     };
-    let waiting = match i {
-        HERO => g.campaign.party.waiting,
-        _ => g.campaign.party.others[i - 1].waiting,
-    };
-    menu(g, i, p, waiting, false, None)
-}
-fn menu(
-    g: &Gate,
-    i: usize,
-    p: Person,
-    waiting: bool,
-    links: bool,
-    block: Option<&String>,
-) -> Vec<Line> {
     let page = |n| Does::Order(Order::Open(p, Win::Character, n));
     let mut rows = Vec::new();
-    if links {
-        let text = match (waiting, i == HERO) {
+    if g.phase == Phase::Explore && g.team() > 1 {
+        let block = || g.order_block().map(str::to_owned);
+        if i != HERO {
+            let does = Does::Act(Action::Lead(p));
+            let mut lead = line(&format!("Lead as {}", p.name()), does, block());
+            lead.strong = true;
+            rows.push(lead);
+        }
+        let text = match (waits(g, i), i == HERO) {
             (true, false) => "Follow me",
             (false, false) => "Wait here",
             (true, true) => "Lead the group",
             (false, true) => "Scout alone",
         };
-        rows.push(line(text, Does::Act(Action::Link(p)), block.cloned()));
+        rows.push(line(text, Does::Act(Action::Link(p)), block()));
+        if (0..g.team()).any(|n| waits(g, n)) {
+            rows.push(line(
+                "Gather the group",
+                Does::Act(Action::Regroup),
+                block(),
+            ));
+        }
     }
-    let mut show = Line::new("Show on screen", Does::Act(Action::Centre(i)));
-    show.strong = true;
-    rows.push(show);
+    rows.push(Line::new("Show on screen", Does::Act(Action::Centre(i))));
     let mut bag = Line::new("Open bag", page(BAG));
     bag.gap = true;
     rows.push(bag);
@@ -404,6 +422,49 @@ fn menu(
     look.gap = true;
     rows.push(look);
     rows
+}
+
+fn waits(g: &Gate, i: usize) -> bool {
+    let party = &g.campaign.party;
+    match i {
+        HERO => party.waiting,
+        _ => party.others.get(i - 1).is_some_and(|m| m.waiting),
+    }
+}
+
+/// Where a carried portrait is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    Card(Person),
+    /// Between the cards or on their small signs.
+    Column,
+    Away,
+}
+/// What letting go of a portrait does: away from the others it stays behind,
+/// among them it comes along again. No words where nothing would change.
+pub fn carried(
+    g: &Gate,
+    p: Person,
+    over: Over,
+) -> Result<(&'static str, Option<Action>), &'static str> {
+    if g.team() < 2 {
+        return Err("Nobody is with you.");
+    }
+    if let Some(why) = g.order_block() {
+        return Err(why);
+    }
+    let alone = |p| {
+        let i = g.campaign.party.index(p);
+        i.is_some_and(|i| waits(g, i))
+    };
+    Ok(match over {
+        Over::Away if alone(p) => ("", None),
+        Over::Away if g.campaign.party.lead == p => ("Scout alone", Some(Action::Link(p))),
+        Over::Away => ("Leave the group", Some(Action::Link(p))),
+        _ if alone(p) => ("Join the group", Some(Action::Link(p))),
+        Over::Card(q) if alone(q) => ("Join the group", Some(Action::Link(q))),
+        _ => ("", None),
+    })
 }
 
 /// What a hand on this part does. A drop on a card is answered by the bags.

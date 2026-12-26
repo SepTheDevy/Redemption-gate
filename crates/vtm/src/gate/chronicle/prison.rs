@@ -113,7 +113,7 @@ impl Gate {
                 h.run(|r, _| {
                     r.discard_thing(211);
                 });
-                self.message("Ainkurn  /  Taken");
+                self.message("You took Ainkurn.");
                 self.save(false);
             }
             (49, Event(302)) if !p.escaped => {

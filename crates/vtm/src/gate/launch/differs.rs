@@ -9,6 +9,11 @@ pub(super) fn turns(want: &[u8], got: &[u8]) -> String {
     differs(&read(want).unwrap_or_default(), read(got).as_ref())
 }
 
+pub(super) fn named<T: serde::Serialize>(want: &T, got: &T) -> String {
+    let read = |v: &T| serde_json::to_value(v).ok();
+    differs(&read(want).unwrap_or_default(), read(got).as_ref())
+}
+
 pub(in crate::gate) fn differs(want: &Value, got: Option<&Value>) -> String {
     let mut out = Vec::new();
     walk("", want, got.unwrap_or(&Value::Null), &mut out);

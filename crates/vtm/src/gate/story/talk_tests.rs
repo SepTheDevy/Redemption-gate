@@ -81,7 +81,7 @@ fn event(name: &str, nodes: Vec<Node>) -> Event {
     }
 }
 /// Anezka waits. One answer leaves her in danger.
-fn commission() -> Talk {
+pub(in crate::gate) fn commission() -> Talk {
     Talk::scripted(
         Cue::Commission,
         vec![
@@ -139,11 +139,11 @@ fn story_talk_new_answers_take_no_press_for_a_moment() {
     assert_eq!(g.talk_press(Press::Digit(1), 5000), None);
     assert!(!g.talk_board(5000).unwrap().open);
     for press in [Press::Digit(1), Press::Reply(0)] {
-        assert_eq!(g.talk_press(press, 5149), None);
-        assert_eq!(g.talk_press(press, 5150), Some(Action::Answer(0)));
+        assert_eq!(g.talk_press(press, 5399), None);
+        assert_eq!(g.talk_press(press, 5400), Some(Action::Answer(0)));
     }
-    assert!(g.talk_board(5150).unwrap().open);
-    assert_eq!(g.talk_press(Press::Digit(2), 5150), Some(Action::Answer(1)));
+    assert!(g.talk_board(5400).unwrap().open);
+    assert_eq!(g.talk_press(Press::Digit(2), 5400), Some(Action::Answer(1)));
     for press in [
         Press::Digit(0),
         Press::Digit(3),
@@ -327,4 +327,24 @@ fn story_talk_nothing_is_left_when_it_breaks_off() {
     g.story.talk = Some(t);
     let b = g.talk_board(1000).unwrap();
     assert!(!b.open && b.earlier.is_empty() && b.answers.len() == 2);
+}
+
+#[test]
+fn notes_for_the_actor_are_not_shown() {
+    for (raw, shown) in [
+        (
+            "In their place! (pause) Thou shalt",
+            "In their place! Thou shalt",
+        ),
+        ("(smiling): It would seem so.", "It would seem so."),
+        (
+            "Nothing to hide (looks around). Go.",
+            "Nothing to hide. Go.",
+        ),
+        ("Soon...(weeping) Oh Lily", "Soon... Oh Lily"),
+        ("(sob)", "(sob)"),
+        ("An open (bracket", "An open (bracket"),
+    ] {
+        assert_eq!(spoken(raw), shown);
+    }
 }

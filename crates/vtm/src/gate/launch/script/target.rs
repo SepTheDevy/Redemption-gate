@@ -1,7 +1,7 @@
 //! Finds the place on the screen that a name in a script means.
 use super::super::*;
 use super::parse::{number, person, split};
-use crate::menus::rollover::ground_under_cursor;
+use crate::{gate::ui::Spot, menus::rollover::ground_under_cursor};
 use render::world3d::projection::View;
 
 type Point = (i32, i32);
@@ -12,9 +12,13 @@ pub(super) enum Target {
     At(i32, i32),
     /// The debug text of an action without its spaces, and which copy of it.
     Region(String, Option<usize>),
+    /// A place of the new interface by its name in `spot::Id`.
+    Spot(String),
     Foe(usize),
     NearestFoe,
     Hero(Option<Person>),
+    /// The nearest door, chest, body or pile with this in its name or kind.
+    Thing(String),
     /// Metres from the leader along the two level axes.
     Ground(f32, f32),
     /// Some free spot this many metres away.
@@ -34,6 +38,7 @@ impl Target {
                 let (x, y) = pair(r)?;
                 Self::At(number(&x, "a column")?, number(&y, "a row")?)
             }
+            ("spot", r) if !r.is_empty() => Self::Spot(squeezed(r)),
             ("foe", "near") => Self::NearestFoe,
             ("foe", r) => match number(r, "the number of a foe")? {
                 0 => return Err("foes are counted from 1".into()),
@@ -41,6 +46,7 @@ impl Target {
             },
             ("hero", "") => Self::Hero(None),
             ("hero", r) => Self::Hero(Some(person(r)?)),
+            ("thing", r) => Self::Thing(squeezed(r)),
             ("ground", r) => match split(r) {
                 ("free", m) => Self::Free(number(m, "metres")?),
                 _ => {
@@ -75,11 +81,35 @@ impl Target {
                 Ok((x, y))
             }
             Self::Region(name, copy) => region(g, name, *copy),
+            Self::Spot(name) => place(g, name),
             Self::Foe(_) | Self::NearestFoe => unit(g, self.unit(g)?),
             Self::Hero(_) => unit(g, self.unit(g)?),
             &Self::Ground(x, y) => ground(g, h, x, y),
+            Self::Thing(_) => {
+                let mut at = self.place(g)?.0;
+                at[2] += METRE * 0.3;
+                let p = g.hud.views.screen(at);
+                p.ok_or_else(|| "this thing is behind the camera".into())
+            }
             &Self::Free(m) => free(g, h, m),
         }
+    }
+    /// Where somebody or something stands, and the name.
+    pub fn place(&self, g: &Gate) -> Result<(Pos, String), String> {
+        let Self::Thing(name) = self else {
+            let u = &g.units[self.unit(g)?];
+            return Ok((u.at, u.name().into()));
+        };
+        let from = g.hero().at;
+        g.sites
+            .iter()
+            .filter(|s| squeezed(&format!("{} {:?}", s.name, s.kind)).contains(name))
+            .min_by(|a, b| distance(from, a.at).total_cmp(&distance(from, b.at)))
+            .map(|s| (s.at, s.name.into()))
+            .ok_or_else(|| {
+                let all: Vec<_> = g.sites.iter().map(|s| s.name.to_string()).collect();
+                format!("no thing \"{name}\", only {}", all.join(", "))
+            })
     }
     /// The unit this target means, for commands about somebody in the world.
     pub fn unit(&self, g: &Gate) -> Result<usize, String> {
@@ -117,13 +147,16 @@ pub(super) fn squeezed(s: &str) -> String {
 }
 /// Compares an action with a squeezed name. A star at the end stands for any rest.
 pub(super) fn named(a: Action, name: &str) -> bool {
+    same(&a, name)
+}
+fn same(a: &impl std::fmt::Debug, name: &str) -> bool {
     let text = squeezed(&format!("{a:?}"));
     name.strip_suffix('*')
         .map_or(text == name, |start| text.starts_with(start))
 }
 /// Everything that can be clicked, in units and in the order it was painted.
 /// On the new screen a place is named by the command a click there gives.
-pub(super) fn zones(g: &Gate) -> Vec<([i32; 4], Action)> {
+pub(in crate::gate::launch) fn zones(g: &Gate) -> Vec<([i32; 4], Action)> {
     if !g.new_screen() {
         return g.hud.regions().collect();
     }
@@ -171,6 +204,23 @@ pub(super) fn region(g: &Gate, name: &str, copy: Option<usize>) -> Result<Point,
             .next_back()
             .ok_or_else(|| format!("\"{name}\" is covered or off the screen")),
     }
+}
+/// Where a press reaches a cell, a row or a button of the new windows.
+pub(super) fn place(g: &Gate, name: &str) -> Result<Point, String> {
+    let own = |s: &&Spot| same(&s.id, name);
+    let mut all = g.ui.spots.iter().filter(own).peekable();
+    if all.peek().is_none() {
+        return Err(format!("no spot \"{name}\" in the picture"));
+    }
+    let open = all.filter_map(|s| {
+        let [x, y, w, h] = g.hud.units(s.rect);
+        [4, 2, 6]
+            .into_iter()
+            .flat_map(|j| [4, 2, 6].map(|i| (x + w * i / 8, y + h * j / 8)))
+            .find(|p| g.ui.hit(g.hud.pixel(*p)).id == s.id)
+    });
+    open.last()
+        .ok_or_else(|| format!("\"{name}\" is covered or off the screen"))
 }
 fn unit(g: &Gate, i: usize) -> Result<Point, String> {
     let u = &g.units[i];

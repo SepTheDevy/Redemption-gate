@@ -2,7 +2,10 @@ use super::*;
 use vtm_platform::input::{Injection, InputConfig};
 
 mod edges;
+mod lines;
 mod marked;
+mod quiet;
+mod signs;
 
 const FRAME: u32 = 16;
 
@@ -406,9 +409,14 @@ fn the_first_line_of_a_menu_is_the_left_button() {
     let first = &menu.lines[0];
     assert!(first.strong && first.off.is_none());
     assert!(first.text.starts_with(&p.g.deed_name(&aim)));
-    assert!(first.text.ends_with('%'), "{}", first.text);
+    assert!(first.note.ends_with('%'), "{}", first.note);
     let parts = menu.lines.iter().find(|l| l.text == "Called shot").unwrap();
-    assert!(parts.sub.iter().any(|l| l.text.starts_with("Head   ")));
+    assert!(
+        parts
+            .sub
+            .iter()
+            .any(|l| l.text == "Head" && !l.note.is_empty())
+    );
     assert!(menu.lines.iter().any(|l| l.text.starts_with("Great")));
     // Impossible lines stay and say why.
     p.g.units[HERO].acted = true;
@@ -510,7 +518,9 @@ fn the_guard_is_asked_with_the_hero_turned_to_the_foe() {
     let hit = p.g.pending.as_ref().expect("no strike");
     assert_ne!(hit.defense, Defense::None);
     let (f, v, guard) = p.g.meeting(&p.h, hit);
-    let real = odds::weigh(f, v, hit.kind, guard).0.hit;
+    let real = odds::weigh(f, v, hit.kind, guard, p.g.terms(&p.h, hit))
+        .0
+        .hit;
     assert!((shown.chance.unwrap() - real).abs() < 0.001);
 }
 

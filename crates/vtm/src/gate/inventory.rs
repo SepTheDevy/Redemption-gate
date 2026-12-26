@@ -297,7 +297,7 @@ Bracelet:("Silver bracelet","braceletSilver",Some(Hands),1,"Lily’s silver brac
     Ford: (1, Sapphire, "River ford", "Step", [Stride:1], None, "+1 m movement"),
     Quill: (1, Diamond, "Quill", "Gap", [Gap:1], None, "+1 die to attack armour gaps"),
     Matins: (1, Diamond, "Matins", "Swift", [Quick:1], None, "+1 initiative"),
-    Pulse: (1, Bloodstone, "First blood", "Fresh", [Fresh:1], None, "+1 attack die against unhurt enemies"),
+    Pulse: (1, Bloodstone, "First blood", "Fresh", [Fresh:1], None, "+1 attack die against unhurt foes"),
     Scar: (1, Bloodstone, "Scab", "Reply", [Reprisal:1], None, "+1 attack die while wounded"),
     Noose: (2, Emerald, "Hangman's knot", "Grip", [Clinch:2, Dodge:-1], None, "+2 grapple / -1 dodge"),
     Hook: (2, Emerald, "Reaping hook", "Trip", [Sweep:1, Maul:1], None, "+1 Sweep and +1 against prone foes"),

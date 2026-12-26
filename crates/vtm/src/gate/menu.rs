@@ -299,18 +299,24 @@ impl Gate {
     pub(super) fn draw_menu(&self, c: &mut Canvas) {
         let start = self.panel == Panel::Start;
         let rules = self.panel == Panel::Options && self.startup;
-        let rows = self.choices();
+        // The new title draws its own rows over the picture and the logo.
+        let own = ui::windows::parts::menus::titled(self);
+        let rows = if own { Vec::new() } else { self.choices() };
         let x = if start { 302 } else { 640 };
         let n = rows.len() as i32;
         let step = if start { 62 } else { 52 };
         let y = if start {
-            c.center(x, 134, "D A R K    A G E S", GOLD, CAPS);
-            c.heading(x + 2, 199, "Redemption Gate", 462, 0xff100914);
-            c.heading(x, 197, "Redemption Gate", 462, PALE);
             if render::DLSS_SDK {
                 c.center(x, 625, "NVIDIA RTX (TM)", IVORY, BODY);
                 c.center(x, 649, "Uses the NVIDIA DLSS SDK", IVORY, BODY);
             }
+            // A new window over the title would cut its words in two.
+            if own && self.ui.windows.front().is_some() {
+                return;
+            }
+            c.center(x, 134, "D A R K    A G E S", GOLD, CAPS);
+            c.heading(x + 2, 199, "Redemption Gate", 462, 0xff100914);
+            c.heading(x, 197, "Redemption Gate", 462, PALE);
             flourish(c, x, 222, 172);
             c.center(
                 x,

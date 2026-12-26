@@ -79,6 +79,16 @@ impl Picked {
             anchor: anchor.or(order.first().copied()),
         };
     }
+    /// A whole row or everything means the loose things: what somebody has on
+    /// comes along only where nothing else is marked. The starting point stays.
+    pub fn loosen(&mut self, on: impl Fn(Grid, Key) -> bool) {
+        let Some(grid) = self.grid else {
+            return;
+        };
+        if self.keys.iter().any(|k| !on(grid, *k)) {
+            self.keys.retain(|k| !on(grid, *k));
+        }
+    }
     /// Things that are no longer shown leave the selection, so that a command
     /// never reaches something the player cannot see.
     pub fn keep(&mut self, order: &[Key]) {
@@ -137,6 +147,21 @@ mod tests {
         assert_eq!(p.keys, keys(&[3]));
         p.click(Grid::Storage, Key::Exact(9), BOTH, &keys(&[9]));
         assert_eq!((p.grid, p.keys), (Some(Grid::Storage), keys(&[9])));
+    }
+
+    #[test]
+    fn a_range_leaves_what_is_worn() {
+        let order = keys(&[1, 2, 3, 4]);
+        let on = |_: Grid, k: Key| matches!(k, Key::Exact(1 | 2));
+        let mut p = Picked::default();
+        click(&mut p, 1, Mods::default(), &order);
+        click(&mut p, 4, SHIFT, &order);
+        p.loosen(on);
+        assert_eq!(p.keys, keys(&[3, 4]));
+        // The next one starts at the same thing, which is all that is worn.
+        click(&mut p, 2, SHIFT, &order);
+        p.loosen(on);
+        assert_eq!(p.keys, keys(&[1, 2]));
     }
 
     #[test]

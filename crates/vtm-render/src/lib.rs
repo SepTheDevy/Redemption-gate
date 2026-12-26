@@ -15,6 +15,7 @@ pub mod lights;
 pub mod magic;
 pub mod marks;
 pub mod movers;
+pub mod outline;
 /// True for builds linked with the NVIDIA DLSS SDK, even on a non-RTX computer.
 pub const DLSS_SDK: bool = cfg!(vtm_dlss);
 #[cfg(vtm_dlss)]

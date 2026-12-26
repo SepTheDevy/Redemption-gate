@@ -117,7 +117,7 @@ impl Gate {
             (72, Event(190)) if !a.tome => {
                 self.campaign.journey.story.castle.tome = true;
                 self.blood_bar();
-                self.log("Hands of Destruction   /   Christof learned Decay".into());
+                self.log("Christof learned Decay from Hands of Destruction.".into());
                 self.hex_take(h, 190);
             }
             (73, Event(104)) if !a.door => self.story.castle_ms = 1,

@@ -1,12 +1,15 @@
 //! Places of everything that scrolls. All lengths are design pixels.
 use super::{
-    ease::{SCROLL, mix, part, soft},
+    ease::{SCROLL, begun, mix, part, soft},
     gesture::Ms,
     spot::Track,
 };
 
 /// One notch of the wheel: two rows of cells.
 pub const NOTCH: f32 = 100.;
+/// So long after the last move the content settles. A touchpad moves it in
+/// small steps, and none of them may be taken back.
+const REST: Ms = 160;
 /// The thumb never gets smaller than the smallest target.
 pub const THUMB: f32 = 30.;
 
@@ -30,7 +33,7 @@ impl Scroll {
     fn go(&mut self, to: f32, now: Ms, glide: bool) {
         self.from = self.at(now, SCROLL);
         self.to = to.clamp(0., self.most());
-        self.since = now;
+        self.since = begun(now);
         if !glide {
             self.from = self.to;
         }
@@ -74,6 +77,18 @@ impl Scrolls {
         (s.view, s.full) = (view.max(0.), full.max(0.));
         let most = s.most();
         (s.to, s.from) = (s.to.clamp(0., most), s.from.clamp(0., most));
+    }
+    /// Once nobody moves it any more, the content goes on to a better place
+    /// close by, such as the edge of a row.
+    pub fn rest(&mut self, track: Track, now: Ms, place: impl FnOnce(&Scroll) -> f32) {
+        let s = self.entry(track);
+        if now.saturating_sub(s.since) < REST {
+            return;
+        }
+        let to = place(s).clamp(0., s.most());
+        if (to - s.to).abs() > 0.25 {
+            s.go(to, now, true);
+        }
     }
     /// Notches, up is positive.
     pub fn wheel(&mut self, track: Track, steps: f32, now: Ms) {
@@ -137,5 +152,25 @@ mod tests {
         s.show(Track::Log, 400., 50., 0);
         assert_eq!(s.get(Track::Log).to, 250.);
         assert_eq!(Scroll::default().thumb(100., 0.), (0., 100.));
+    }
+
+    #[test]
+    fn content_settles_only_after_the_last_move() {
+        let mut all = Scrolls::default();
+        let track = Track::Page(crate::gate::ui::window::Win::Loot);
+        all.measure(track, 100., 1000.);
+        let mut now = 1000;
+        let row = |s: &Scroll| (s.to / 50.).round() * 50.;
+        // Small steps of a touchpad add up.
+        for _ in 0..6 {
+            all.wheel(track, -0.1, now);
+            all.rest(track, now, row);
+            now += 30;
+        }
+        assert_eq!(all.get(track).to, 60.);
+        now += REST;
+        all.rest(track, now, row);
+        assert_eq!(all.get(track).to, 50.);
+        assert_eq!(all.get(track).at(now + SCROLL, SCROLL), 50.);
     }
 }

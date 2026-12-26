@@ -70,7 +70,8 @@ fn card(p: &mut Paint<'_, '_>, r: Rect, c: &Card) {
     let [x, y, w, h] = r;
     let one = p.one();
     let feel = p.feel(c.id);
-    p.put(r, c.id, Traits::TIP | Traits::TAKES | Traits::MENU);
+    let hand = Traits::TIP | Traits::TAKES | Traits::MENU | Traits::LIFT;
+    p.put(r, c.id, hand);
     let face = [x + one, y + one, w - 2. * one, h - NAME - one];
     p.fall(face, &[(0., 0xff211e29), (1., 0xff100e15)]);
     head(p, face, c.face, c.down);

@@ -449,7 +449,7 @@ fn the_menu_uses_moves_and_removes() {
     let (mut g, h, mut s) = fight(1);
     let id = Id::Bar(place(&g, STRIKE));
     let (title, rows) = menu(&g, id).unwrap();
-    assert_eq!(title, "Weapon strike");
+    assert_eq!(title, "Strike");
     assert!(rows[0].strong && !rows[0].key.is_empty());
     let ways = &find(&rows, "Variants").sub;
     assert_eq!(menu(&g, more(place(&g, STRIKE))).unwrap().1, *ways);
@@ -483,7 +483,8 @@ fn the_menu_uses_moves_and_removes() {
     click(&mut g, &h, &mut s, LOCK);
     let (_, rows) = menu(&g, id).unwrap();
     for text in ["Put on another place", "Take off the bar"] {
-        assert_eq!(find(&rows, text).off.as_deref(), Some(hotbar::LOCKED));
+        let off = find(&rows, text).off.as_deref();
+        assert_eq!(off, hotbar::LOCKED.strip_suffix('.'), "one line, no stop");
     }
     g.settings.tab = 1;
     settle(&mut g, &mut s, None);
@@ -510,7 +511,7 @@ fn a_rank_of_fire_is_a_variant() {
     if let Some(n) = g.bar_picture().iter().position(|&t| t == FIRE) {
         let t = tip(&g, Id::Bar(n as u8), true).unwrap();
         let old = |r: &Row| matches!(r, Row::Text(t) if t.contains("ight-click"));
-        assert!(!t.rows.iter().any(old) && t.foot.starts_with("Right button"));
+        assert!(!t.rows.iter().any(old) && t.foot.starts_with("Right-click"));
     }
     assert_eq!(g.casting_level(discipline::Art::Flame), 1);
     g.act(&h, Action::FlameRank(3));

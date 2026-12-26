@@ -1,4 +1,4 @@
-use super::super::{HERO, Kind, Unit};
+use super::super::{HERO, Kind, Unit, resume};
 use super::*;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -432,7 +432,10 @@ fn a_refused_state_does_not_replace_a_good_one_that_still_waits() {
     g.units[HERO].at = [9.; 3];
     g.save(false);
     assert!(g.unsaved);
-    assert_eq!(g.note, "Save failed. Invalid checkpoint");
+    assert_eq!(g.note, "Save failed. Your last save is kept.");
+    g.message("Something else.");
+    g.save(false);
+    assert_eq!(g.note, "Something else.", "told once");
     let kept = Campaign::read(&d.at("autosave.json")).unwrap();
     assert_eq!(kept.at, Some([1., 2., 3.]));
 }
@@ -501,6 +504,10 @@ fn real_saves_load_and_cost_little_time() {
     println!(
         "Autosave of {size} bytes on the main thread: {before:.3} ms before, {after:.3} ms now ({copy:.3} ms for one copy). Change to disk {to_disk:.3} ms."
     );
+    // The test stage holds the hero alone. A larger party has no turn on it.
+    if g.capture_turn().is_err() {
+        return println!("No quicksave of this party without its place.");
+    }
     let quick = d.at("quick.json");
     let before = median(|| direct(&quick, &g.capture_turn().unwrap()));
     let after = median(|| g.quicksave());

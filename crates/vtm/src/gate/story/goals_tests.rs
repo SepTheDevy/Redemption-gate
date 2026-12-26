@@ -219,6 +219,52 @@ fn every_chapter_has_its_open_goal_and_keeps_the_past() {
         }
     });
 }
+/// The old window goes on asking for what is done.
+const RETOLD: &[(&str, &str)] = &[
+    (
+        "Take up the sword and save Anezka",
+        "You took up the sword and saved Anezka.",
+    ),
+    ("Speak to Anezka", "You spoke to Anezka."),
+    (
+        "Old Town / East Gate",
+        "You left through the East Gate of Old Town.",
+    ),
+    ("Old Town", "You left through the East Gate of Old Town."),
+    (
+        "Return to Unorna for remedies",
+        "Unorna sells remedies in Golden Lane.",
+    ),
+    (
+        "Find Jiri at the smithy and trade for armor",
+        "Jiri trades in armour.",
+    ),
+    (
+        "Find Jiri at the smithy and trade for armor",
+        "Find Jiri at the smithy and trade for armour.",
+    ),
+    (
+        "Come back to Anezka if you are hurt",
+        "Anezka heals you at the convent.",
+    ),
+    (
+        "Visit Anezka after speaking with Geza",
+        "The Embrace came before you could return.",
+    ),
+    (
+        "Take the road to St. Thomas from Old Town",
+        "The Embrace came before your report.",
+    ),
+    (
+        "0 / 12 teal finds",
+        "0 of 12 for hands, neck and ring found.",
+    ),
+    ("Hands, neck and ring", "for hands, neck and ring found."),
+    ("0 / 31 defeated", "0 of 31 foes defeated"),
+    ("0 / 27 defeated", "0 of 27 foes defeated"),
+    ("0 / 1 defeated", "0 of 1 foe defeated"),
+    ("0 caches and finds", "0 finds opened."),
+];
 /// The journal window of today is drawn, and every piece of its text has to
 /// be in the new entries. `more` are the headings and buttons around it.
 /// Returns what is missing.
@@ -244,6 +290,10 @@ fn lost(name: &str, c: &Campaign, stage: &mut Stage, more: &[&str]) -> Vec<Strin
     let purse = format!("{} XP", c.available_xp());
     let told = |piece: &str| {
         let piece = piece.trim_end_matches(['.', '…']);
+        // What is done is told as done.
+        if (RETOLD.iter()).any(|(old, now)| *old == piece && new.contains(now)) {
+            return true;
+        }
         new.contains(piece) || piece == "/" || piece == purse || more.contains(&piece)
     };
     old.iter()
@@ -276,6 +326,10 @@ fn every_word_of_the_old_window_is_in_the_new_journal() {
         "Training",
         "Dark Ages",
         "View and change all keybindings",
+        // The new journal calls them by today's words: fight, moves and bag.
+        "Combat",
+        "Maneuvers",
+        "Inventory",
     ];
     // Nobody can go on an errand before the talk with Anezka.
     let mut early = more.to_vec();
@@ -432,11 +486,11 @@ fn the_first_nights_keep_every_line() {
     );
     let text: String = of(&c, Section::Goals).iter().map(words).collect();
     for line in [
-        "Humanity -1 / 5 XP",
+        "Humanity -1, 5 XP",
         "Speak to the innkeeper.",
         "Cross Judith Bridge to reach the apothecary.",
-        "Find Jiri at the smithy and trade for armor.",
-        "Take up the sword and save Anezka.",
+        "Find Jiri at the smithy and trade for armour.",
+        "You took up the sword and saved Anezka.",
     ] {
         assert!(text.contains(line), "{line}");
     }
@@ -451,8 +505,8 @@ fn an_expedition_shows_only_the_mines() {
     assert_eq!(goals.len(), 1);
     let text = words(&goals[0]);
     for line in [
-        "I. Upper galleries: 2 / 31 defeated",
-        "/ 12 teal finds",
+        "2 of 31 foes defeated in 0 fights. 0 finds opened.",
+        "of 12 for hands, neck and ring found.",
         "Find the lever near the waterwheel on level II.",
         "Search the chest by the crypt entrance for a blessed blade.",
         "Use holy water or stake Ahzra through the heart.",
@@ -476,9 +530,9 @@ fn the_notes_tell_all_that_the_old_window_told() {
         "Willpower ",
         " per turn",
         "Only blood can heal you now.",
-        "Advance at the haven sarcophagus.",
+        "Learn at the sarcophagus in the haven.",
         "Each further defense in a round rolls one less die.",
-        " / Camera",
+        ": Camera",
     ] {
         assert!(text.contains(line), "{line}");
     }

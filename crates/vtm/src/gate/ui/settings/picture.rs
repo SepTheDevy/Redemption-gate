@@ -85,8 +85,7 @@ pub(super) const ITEMS: &[Item] = &[
         kind: Kind::Choice(MODES),
         source: Source::Window,
         write: |g, v| {
-            g.display.request =
-                Some([Mode::Windowed, Mode::Borderless, Mode::Fullscreen][v as usize]);
+            g.display.request = Mode::at(v);
         },
         blocked: free,
     },
@@ -177,6 +176,7 @@ impl Gate {
         };
         let skin = name(TEXTURES, d.hd_drawn.into());
         let rays = name(RAYS, d.rt_drawn);
-        format!("Active: {size}, {scaler}, ray tracing {rays}, textures {skin}")
+        let rays = rays.to_lowercase();
+        format!("Active: {size}, {scaler}, Ray tracing {rays}, {skin} textures")
     }
 }

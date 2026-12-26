@@ -12,7 +12,7 @@ pub const DELAYS: [Ms; 3] = [0, 200, 500];
 pub const WARM: Ms = 300;
 /// Pinned tooltips at the same time.
 pub const PINS: usize = 4;
-const GAP: f32 = 8.;
+pub const GAP: f32 = 8.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Tone {
@@ -121,6 +121,11 @@ impl Tips {
     pub fn again(&mut self) {
         (self.rest, self.shown, self.gone) = (None, None, None);
     }
+    /// So does an arrow key, also after a click.
+    pub fn led(&mut self) {
+        self.again();
+        self.mute = false;
+    }
     /// What shows now, and since when.
     pub fn now(&mut self, now: Ms) -> Option<(Id, Ms)> {
         if self.shown.is_none()
@@ -135,8 +140,9 @@ impl Tips {
         self.shown
     }
     pub fn strength(&self, now: Ms, motion: Motion) -> f32 {
-        self.shown
-            .map_or(0., |s| ease::part(s.1, now, motion.span(ease::TIP)))
+        self.shown.map_or(0., |s| {
+            ease::part(ease::begun(s.1), now, motion.span(ease::TIP))
+        })
     }
 }
 
@@ -195,8 +201,36 @@ pub fn place(spot: Rect, [w, h]: Point, area: Point, free: &[Rect]) -> Point {
         let top = on[1] - GAP - h;
         (top >= 0.).then_some(([along, top], top))
     };
+    // At the upper edge, such as the order of the turns: below all of it.
+    let below = || {
+        let on = free.iter().find(|f| overlap(**f, spot))?;
+        let mut top = on[1] + on[3] + GAP;
+        for f in free.iter().filter(|f| f[1] >= on[1] + on[3] - 1.) {
+            if overlap(*f, [along, top, w, h]) {
+                top = f[1] + f[3] + GAP;
+            }
+        }
+        (top + h <= area[1]).then_some(([along, top], top))
+    };
+    // A knob on the round map or below the portraits: beside all of it, where
+    // that is nearer than above it.
+    let beside = || {
+        let on = free.iter().find(|f| overlap(**f, spot))?;
+        let (left, right) = (on[0] - GAP - w, on[0] + on[2] + GAP);
+        let ways = [(x - on[0], left), (on[0] + on[2] - x - sw, right)];
+        let fits = |at: f32| {
+            let r = [at, level, w, h];
+            at >= 0. && at + w <= area[0] && !free.iter().any(|f| overlap(*f, r))
+        };
+        let near = ways.into_iter().filter(|s| fits(s.1));
+        let (way, at) = near.min_by(|a, b| a.0.total_cmp(&b.0))?;
+        let deep = on[1] < h + GAP && 2. * on[3] > on[2];
+        (way <= y - on[1] || deep).then_some(([at, level], 0.))
+    };
     if let Some(s) = (fits().find(clear).copied())
+        .or_else(beside)
         .or_else(above)
+        .or_else(below)
         .or_else(|| fits().next().copied())
     {
         return s.0;
@@ -310,6 +344,24 @@ mod tests {
     }
 
     #[test]
+    fn a_tooltip_stands_beside_the_map_the_portraits_and_the_log() {
+        let (map, party) = ([1580., 0., 340., 330.], [10., 170., 110., 560.]);
+        let (log, dock) = ([1480., 670., 430., 170.], [240., 900., 1250., 170.]);
+        let free = [map, party, log, dock];
+        let at = |spot: Rect| place(spot, [380., 110.], [1920., 1080.], &free);
+        // The knob that makes the map larger, and one on its left side.
+        for spot in [[1860., 170., 34., 34.], [1600., 100., 34., 34.]] {
+            assert_eq!(at(spot), [1580. - GAP - 380., spot[1]]);
+        }
+        // The two below the portraits, whose place is longer than a small company.
+        assert_eq!(at([20., 550., 34., 34.]), [120. + GAP, 550.]);
+        // A line of the log, a knob in its head, a cell of the bar.
+        assert_eq!(at([1490., 740., 400., 24.])[0], 1480. - GAP - 380.);
+        assert_eq!(at([1850., 675., 30., 30.])[1], 675. - GAP - 110.);
+        assert_eq!(at([700., 920., 46., 46.])[1], 900. - GAP - 110.);
+    }
+
+    #[test]
     fn the_worn_twin_stands_on_the_far_side() {
         let area = [1000., 700.];
         let (a, b) = place_pair([100., 0., 46., 46.], [300., 200.], [280., 90.], area, &[]);
@@ -331,5 +383,18 @@ mod tests {
         p.drop(2);
         assert_eq!(p.pin(tip(9)), 2);
         assert_eq!(p.pin(tip(9)), 1);
+    }
+
+    #[test]
+    fn below_the_order_of_the_turns_and_never_over_it() {
+        let (strip, target) = ([330., 0., 1260., 104.], [770., 104., 380., 72.]);
+        for x in (340..1500).step_by(70) {
+            let spot = [x as f32, 10., 62., 86.];
+            for h in [120., 300., 600.] {
+                let at = place(spot, [384., h], [1920., 1080.], &[strip, target]);
+                let r = [at[0], at[1], 384., h];
+                assert!(!overlap(r, strip) && !overlap(r, target), "{x}: {r:?}");
+            }
+        }
     }
 }

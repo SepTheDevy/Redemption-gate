@@ -7,7 +7,7 @@
 //!
 //! `cargo test --locked -p vtm --lib ui::check -- --include-ignored`
 pub(in crate::gate) mod alloc;
-mod clicks;
+pub(in crate::gate) mod clicks;
 mod contrast;
 mod faces;
 mod golden;

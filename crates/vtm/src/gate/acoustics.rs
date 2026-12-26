@@ -49,6 +49,7 @@ impl Gate {
         } else {
             system.begin_mines(events, t);
         }
+        Self::load_ui_sounds(system);
         if self.sound.recording {
             self.sound.capture = Some(system.mixer());
         }
@@ -72,6 +73,7 @@ impl Gate {
         events: &mut EventLog,
         t: u64,
     ) {
+        self.play_ui(system, events, t);
         if self.units.is_empty() {
             return;
         }

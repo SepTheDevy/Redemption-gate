@@ -1,5 +1,8 @@
 //! The turn order of a fight.
-use super::super::super::{Action, Gate, HERO, Phase, Unit, marks::Stance, portrait::Face};
+use super::super::super::{
+    Action, Gate, HERO, Phase, Unit, dice::attack_name, marks::Stance, portrait::Face,
+    tactics::Follow,
+};
 use super::super::{
     gesture::{Kind, Touch},
     menu::{Does, Line},
@@ -116,6 +119,8 @@ enum Who {
     Unit(usize),
     Torch,
     Servants(usize, usize),
+    /// The other moves of a combined turn, after everybody.
+    Later(usize),
 }
 
 /// `None` between fights.
@@ -138,10 +143,13 @@ pub fn view(g: &Gate, s: &super::State) -> Option<View> {
     if torch.is_some_and(|k| k >= live.len()) {
         all.push(Who::Torch);
     }
+    let team = 0..g.team();
+    all.extend((team.filter(|&i| !waiting(g, i).is_empty())).map(Who::Later));
     let own = |w: &Who| match w {
         Who::Torch => g.phase == Phase::Ally,
-        Who::Unit(i) => g.phase != Phase::Ally && *i == g.current(),
+        Who::Unit(i) => g.phase != Phase::Ally && !g.following() && *i == g.current(),
         Who::Servants(..) => false,
+        Who::Later(i) => g.following() && *i == HERO,
     };
     let acting = all.iter().position(own);
     let next =
@@ -158,6 +166,7 @@ pub fn view(g: &Gate, s: &super::State) -> Option<View> {
                 Who::Unit(i) => tile(g, i, n),
                 Who::Torch => anezka(g),
                 Who::Servants(i, count) => servants(g, i, count),
+                Who::Later(i) => later(g, i, n),
             };
             (t.acting, t.next) = (acting == Some(n), next == Some(n));
             t.done &= !t.acting;
@@ -167,7 +176,12 @@ pub fn view(g: &Gate, s: &super::State) -> Option<View> {
         .collect();
     Some(View {
         round: format!("Round {}", g.round),
-        status: g.turn_status().into(),
+        // The own blow is still the own turn.
+        status: if g.following() || g.phase == Phase::Resolve && !g.others_act() {
+            "Your turn".into()
+        } else {
+            g.turn_status().into()
+        },
         tiles,
         hidden,
         ground: bits::ground(g, Part::Turns),
@@ -264,7 +278,7 @@ fn tile(g: &Gate, i: usize, n: usize) -> Tile {
 }
 
 /// What a fighter is about to do, in the words of the marker above the head.
-pub(super) fn plan(g: &Gate, i: usize, stance: Option<Stance>) -> Option<String> {
+pub(in crate::gate) fn plan(g: &Gate, i: usize, stance: Option<Stance>) -> Option<String> {
     if let Some(Stance::Power(art)) = stance {
         return Some(format!("Ready: {}", art.label()));
     }
@@ -299,7 +313,7 @@ fn tip(g: &Gate, i: usize, name: String, life: &Life, stance: Option<Stance>) ->
     } else {
         rows.push(Row::Key("Click".into(), "Show on screen".into()));
         if i != HERO && g.delay_block(i).is_none() {
-            let text = "Delay until after this turn";
+            let text = "Act after this turn";
             rows.push(Row::Key("Shift + click".into(), text.into()));
         }
     }
@@ -359,6 +373,45 @@ fn servants(g: &Gate, i: usize, count: usize) -> Tile {
             Face::Revenant,
             &["Servants in this area", &master],
         )
+    }
+}
+
+/// The moves somebody of the own side still has after everybody has acted.
+fn waiting(g: &Gate, i: usize) -> Vec<Follow> {
+    let rules = match i {
+        HERO => Some(&g.rules),
+        _ => g.turns.get(i - 1).map(|t| &t.rules),
+    };
+    let now = rules.and_then(|r| r.extra).filter(|_| g.following());
+    let all = now
+        .into_iter()
+        .chain(rules.iter().flat_map(|r| r.queue.iter().copied()));
+    all.filter(|_| g.units.get(i).is_some_and(Unit::alive))
+        .collect()
+}
+fn later(g: &Gate, i: usize, n: usize) -> Tile {
+    let u = &g.units[i];
+    let moves = waiting(g, i);
+    let mut rows: Vec<Row> = (moves.iter())
+        .map(|a| {
+            let what = attack_name(a.attack, u.f.weapon);
+            Row::Text(match g.units.get(a.target).filter(|t| t.alive()) {
+                Some(t) => format!("{what}: {}", full(t.name(), g.same_name(a.target))),
+                None => what.into(),
+            })
+        })
+        .collect();
+    rows.push(Row::Text("Comes when everyone has acted.".into()));
+    let id = Id::Button(Button::Other(FIRST + (n * 10 + 9) as u16));
+    Tile {
+        small: true,
+        side: Side::Party,
+        number: (moves.len() > 1).then_some(moves.len()),
+        tip: Tip {
+            rows,
+            ..who(u.name().into(), Tone::Friend, "Combined turn")
+        },
+        ..ally(id, u.name(), u.portrait(), &[])
     }
 }
 

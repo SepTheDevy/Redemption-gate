@@ -1,11 +1,17 @@
 //! What the save window shows and does, without drawing it.
 //!
 //! The twelve files keep their names and places, so an older build and the
-//! launcher find them. Everything around them is optional: the name stands in
+//! launcher find them. More saves of the player follow them as files of their
+//! own, which an older build leaves alone. Everything around them is optional:
+//! the name stands in
 //! the save, the picture beside it, deleted saves lie in a folder of their
 //! own. The writer of the saves does all of this work in its turn, so nothing
 //! here can meet a save that is still being written.
-use super::{Gate, Panel, resume, saver};
+use super::{
+    Campaign, Gate, Person,
+    resume::{self, SLOTS},
+    saver,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -13,6 +19,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 mod change;
 mod date;
+pub(in crate::gate) use date::span;
 mod picture;
 mod read;
 #[cfg(test)]
@@ -63,13 +70,57 @@ impl Kind {
     }
 }
 fn own(slot: usize) -> bool {
-    (2..resume::PREVIOUS).contains(&slot)
+    (2..resume::PREVIOUS).contains(&slot) || (SLOTS.len()..PLACES).contains(&slot)
+}
+/// So many saves of the player find a place.
+const OWN: usize = 99;
+/// All places: the twelve of every build, then the rest of the player's.
+const PLACES: usize = SLOTS.len() + OWN - (resume::PREVIOUS - 2);
+/// The places of the player, in the order they are filled.
+fn own_places() -> impl Iterator<Item = usize> {
+    (0..PLACES).filter(|&n| own(n))
+}
+/// The file of a place.
+pub(super) fn file_name(slot: usize) -> String {
+    match SLOTS.get(slot) {
+        Some(name) => (*name).into(),
+        None => format!("manual-{}.json", resume::own_number(slot)),
+    }
+}
+/// The place of a file, if it is the file of one.
+pub(super) fn place_of(name: &str) -> Option<usize> {
+    (0..PLACES).find(|&n| file_name(n) == name)
+}
+
+/// What the window tells about the game a save holds.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Facts {
+    pub goal: &'static str,
+    pub wealth: u32,
+    /// What the wealth counts in.
+    pub currency: &'static str,
+    /// The company, in an order that does not follow who leads.
+    pub party: Vec<Person>,
+}
+impl Facts {
+    fn of(c: &Campaign) -> Self {
+        let mut party = vec![c.party.lead];
+        party.extend(c.party.others.iter().map(|m| m.person));
+        party.sort();
+        Self {
+            goal: c.objective(),
+            wealth: c.bag.wealth(),
+            currency: c.currency(),
+            party,
+        }
+    }
 }
 
 /// One save as the window shows it.
 #[derive(Clone, Debug)]
 pub(super) struct Save {
-    /// Its number in [`resume::SLOTS`], the same as in `Action::ReadSlot`.
+    /// Its place, see [`file_name`]. The first twelve are the numbers in
+    /// `Action::ReadSlot`.
     pub slot: usize,
     pub kind: Kind,
     /// What the player called it, or empty.
@@ -78,6 +129,8 @@ pub(super) struct Save {
     pub chapter: String,
     /// Health, experience and what was going on.
     pub detail: String,
+    /// Empty for a damaged save.
+    pub facts: Facts,
     pub when: SystemTime,
     /// Seconds, zero for a save from before the clock.
     pub played: u64,
@@ -89,7 +142,9 @@ pub(super) struct Save {
 }
 impl Save {
     pub fn title(&self) -> String {
-        if self.name.is_empty() {
+        if self.slot == resume::PREVIOUS && self.name.is_empty() {
+            "Previous game".into()
+        } else if self.name.is_empty() {
             resume::slot_label(self.slot)
         } else {
             self.name.clone()
@@ -98,6 +153,10 @@ impl Save {
     /// "5 minutes ago", or the day once it is a week old.
     pub fn date(&self, now: SystemTime) -> String {
         date::text(self.when, now)
+    }
+    /// The same in the middle of a sentence.
+    pub fn since(&self, now: SystemTime) -> String {
+        self.date(now).replace("Just now", "just now")
     }
     /// "3 h 25 min", or none if nobody counted.
     pub fn playing_time(&self) -> Option<String> {
@@ -111,6 +170,11 @@ pub(super) struct Deleted {
     pub file: String,
     pub title: String,
     pub when: SystemTime,
+}
+impl Deleted {
+    pub fn date(&self, now: SystemTime) -> String {
+        date::text(self.when, now)
+    }
 }
 
 /// The list as it was read last, and the work that is on its way.
@@ -141,6 +205,9 @@ pub(super) struct Slots {
     viewed: Option<Instant>,
     shots: Vec<mpsc::Receiver<Arc<Shot>>>,
     autosaved: Option<Instant>,
+    /// How long the world was seen since the last autosave, slow pictures
+    /// counted as short ones: the light in it moves on with the pictures.
+    seen: Duration,
     clock: Option<Instant>,
 }
 impl Slots {
@@ -150,18 +217,22 @@ impl Slots {
             .find(|s| s.slot == slot)
             .map(AsRef::as_ref)
     }
+    /// The world just before the window opened: the picture of a save made now.
+    pub fn view(&self) -> Option<&Arc<Shot>> {
+        self.view.as_ref()
+    }
     /// The save for "Continue": the newest that loads. The starts of the
     /// chapters are looked for in the list only.
     pub fn newest(&self) -> Option<&Save> {
         self.saves
             .iter()
-            .find(|s| s.slot < resume::PREVIOUS && s.damaged.is_none())
+            .find(|s| (s.slot < resume::PREVIOUS || own(s.slot)) && s.damaged.is_none())
             .map(AsRef::as_ref)
     }
     /// A place for one more save of the player. One that is just being emptied
     /// comes last, because saving there has to wait for the disk.
     pub fn free(&self) -> Option<usize> {
-        let empty = || (2..resume::PREVIOUS).filter(|&n| self.get(n).is_none());
+        let empty = || own_places().filter(|&n| self.get(n).is_none());
         let quiet = |n: &usize| self.orders.iter().all(|o| o.slot != *n);
         empty().find(quiet).or_else(|| empty().next())
     }
@@ -202,12 +273,14 @@ impl Gate {
     }
     fn play_on(&mut self, time: Duration) {
         self.campaign.played.0 += time.min(PAUSE).as_millis() as u64;
+        self.desk.slots.seen += time.min(picture::STEP);
         // A second try goes on counting where the first one ended.
         self.checkpoint.played = self.campaign.played;
     }
     fn forget_view(&mut self, now: Instant) {
+        let hidden = self.world_hidden();
         let s = &mut self.desk.slots;
-        if self.panel == Panel::World && s.viewed.is_none_or(|t| now.duration_since(t) > VIEW) {
+        if !hidden && s.viewed.is_none_or(|t| now.duration_since(t) > VIEW) {
             s.view = None;
         }
     }

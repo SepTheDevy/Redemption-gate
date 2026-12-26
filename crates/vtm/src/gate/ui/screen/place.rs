@@ -158,6 +158,8 @@ const GAP: f32 = 8.0;
 /// one line 28. From the left: portrait 132, 10, weapons 104, 10, bar 832, 10, end of the turn
 /// 132, 12, small button 58. Swapped: small button, end of the turn, bar, weapons, portrait.
 pub const DOCK: [f32; 2] = [1300.0, 234.0];
+/// The line of words at the upper edge of the bottom group.
+pub const NOTE: f32 = 28.0;
 /// Fewest and most rows of the hotbar.
 pub const ROWS: [u8; 2] = [2, 4];
 /// Height of one more row. Only the hotbar with its costs and the line above it goes up,
@@ -182,7 +184,7 @@ const LOG_W: f32 = 420.0;
 pub const LOG_BUTTON: f32 = 44.0;
 const WORD: [f32; 2] = [720.0, 72.0];
 /// First line and four rows of 40.
-pub const CHOICE: [f32; 2] = [620.0, 206.0];
+pub const CHOICE: [f32; 2] = [680.0, 206.0];
 
 /// Real pixels per unit before a part has to shrink.
 pub fn unit(size: [f32; 2], scale: f32) -> f32 {
@@ -334,6 +336,13 @@ pub fn lay(wish: &Wish) -> Screen {
 impl Screen {
     pub fn at(&self, part: Part) -> Place {
         self.places[part as usize]
+    }
+
+    /// The panel of the foe goes to the upper edge while nobody waits for a turn.
+    pub fn without_turns(mut self) -> Self {
+        let target = &mut self.places[Part::Target as usize];
+        target.rect[1] = (4.0 * target.unit).ceil();
+        self
     }
 
     /// Ground on which windows do not hide the party, the turns or the bottom group.
@@ -620,5 +629,25 @@ mod tests {
                 );
             }
         });
+    }
+
+    #[test]
+    fn outside_a_fight_the_panel_of_the_foe_is_at_the_edge() {
+        for size in SHAPES {
+            for scale in SIZES {
+                let usual = lay(&Wish {
+                    size,
+                    scale,
+                    heads: 4,
+                    log: LogSize::Small,
+                    rows: 2,
+                });
+                let calm = usual.without_turns();
+                let (at, was) = (calm.at(Part::Target), usual.at(Part::Target));
+                assert!(at.rect[1] <= 5. * at.unit, "{size:?} {scale}");
+                assert_eq!((at.rect[0], at.rect[2]), (was.rect[0], was.rect[2]));
+                assert_eq!(calm.at(Part::Word), usual.at(Part::Word));
+            }
+        }
     }
 }

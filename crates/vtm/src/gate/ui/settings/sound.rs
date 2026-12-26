@@ -1,6 +1,9 @@
-//! The five levels and the switch for everything.
+//! The levels and the switch for everything.
 use super::{
-    super::super::{Gate, menu::Audio},
+    super::{
+        super::{Gate, menu::Audio},
+        sounds::Sound as Heard,
+    },
     Item, Kind, Source, Unit, free,
 };
 
@@ -40,6 +43,19 @@ pub(super) const ITEMS: &[Item] = &[
     level!(2, "dialogue", "Dialogue", "Spoken words."),
     level!(3, "effects", "Effects", "Steps, blows, shots and powers."),
     level!(4, "ambience", "Ambience", "Wind, water, fire and crowds."),
+    Item {
+        id: "interface",
+        group: "Volume",
+        name: "Interface",
+        hint: "Buttons, windows and items.",
+        kind: LEVEL,
+        source: Source::Settings(|s| s.audio.interface.into()),
+        write: |g, v| {
+            sound(g, |a| a.interface = v as u8);
+            g.hear(Heard::Level);
+        },
+        blocked: free,
+    },
 ];
 
 fn sound(g: &mut Gate, f: impl FnOnce(&mut Audio)) {

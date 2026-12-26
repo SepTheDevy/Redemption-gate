@@ -1076,6 +1076,10 @@ fn victim_moved_heart(kind: Kind) -> bool {
 }
 
 impl Gate {
+    /// Whether a stake finds the heart of this one where it should be.
+    pub(super) fn heart_in_place(&self, i: usize) -> bool {
+        !victim_moved_heart(self.units[i].kind)
+    }
     /// The ground a boss has marked, in red, and wards that still stand.
     pub(super) fn boss_marks(&self, c: &mut canvas::Canvas) {
         if self.panel != Panel::World {

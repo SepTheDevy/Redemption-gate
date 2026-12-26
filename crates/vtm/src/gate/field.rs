@@ -117,7 +117,7 @@ impl Gate {
     /// Why nothing can be put into the storage or taken out of it now.
     pub(super) fn storage_block(&self) -> Option<&'static str> {
         if self.phase != Phase::Explore {
-            Some("Storage is available between encounters.")
+            Some("The storage opens between fights.")
         } else if !self.ready() {
             Some(bench::BUSY)
         } else if !self.action_free() {

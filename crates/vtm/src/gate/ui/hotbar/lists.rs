@@ -25,7 +25,7 @@ impl Cost {
             Self::Movement => "Movement",
             Self::Blood => "Blood",
             Self::Willpower => "Willpower",
-            Self::Arrows => "Arrows",
+            Self::Arrows => "Shots",
         }
     }
 }
@@ -198,7 +198,7 @@ impl Gate {
         picture
     }
     /// The player's own combinations, then the ones everybody knows.
-    fn combined(&self) -> Vec<Tile> {
+    pub(in crate::gate) fn combined(&self) -> Vec<Tile> {
         let own = |t: &Tile| matches!(t, Tile::Skill(Plan::Series(_)));
         let mut all: Vec<Tile> = vec![];
         let bar = self.own_bar();
@@ -279,25 +279,30 @@ impl Gate {
                 let leaves = p == vitae::Power::Art(discipline::Art::WolfForm)
                     && self.units.first().is_some_and(|u| u.wild().in_form());
                 let blood = p.costs_blood() && !leaves;
-                [(act, Action), (blood, Blood), (will, Willpower)]
+                [(act && !leaves, Action), (blood, Blood), (will, Willpower)]
                     .into_iter()
                     .filter_map(|(on, c)| on.then_some(c))
                     .collect()
             }
             Tile::Skill(Plan::Will | Plan::Pain) => vec![Willpower],
-            Tile::Skill(Plan::Delay | Plan::Release) => vec![],
+            Tile::Skill(Plan::Delay | Plan::Release | Plan::Torch) => vec![],
+            // A vampire heals with blood and keeps the action.
+            Tile::Skill(Plan::Salve) if self.campaign.vitae().is_some() => vec![Blood],
+            Tile::Skill(Plan::Feint) if self.focus_foe().is_some_and(|k| self.free_feint(k)) => {
+                vec![]
+            }
             Tile::Skill(p) => {
-                let gun = self.campaign.bag.gun().is_some();
-                let bow = |k: Attack| k.bow() && !(gun && k == Attack::Shot);
+                // Every shot leaves a bow, a crossbow or a magazine.
+                let shoots = |k: Attack| k.bow() || k.fire().is_some();
                 let (rise, arrows) = match p {
-                    Plan::Run | Plan::Rise(_) => (true, false),
-                    Plan::Single(k) | Plan::Pair(_, k) => (false, bow(k)),
+                    Plan::Rise(_) => (true, false),
+                    Plan::Single(k) | Plan::Pair(_, k) => (false, shoots(k)),
                     Plan::Hail(_) => (false, true),
                     Plan::Series(s) => (
                         s.0.contains(&Some(series::Step::Rise)),
                         s.0.iter()
                             .flatten()
-                            .any(|s| matches!(s, series::Step::Attack(k, _) if bow(*k))),
+                            .any(|s| matches!(s, series::Step::Attack(k, _) if shoots(*k))),
                     ),
                     _ => (false, false),
                 };
@@ -347,7 +352,10 @@ impl Gate {
         };
         match done {
             Ok(()) => self.keep_bars(),
-            Err(why) => self.note = why.into(),
+            Err(why) => {
+                self.note = why.into();
+                self.hear_no();
+            }
         }
     }
     fn press_place(&mut self, h: &Handle, place: usize) {
@@ -359,6 +367,7 @@ impl Gate {
         // During a step or a swing the queue keeps the press for a moment.
         if let Some(why) = self.tile_reason(tile).filter(|_| !self.may_wait(action)) {
             self.note = why.into();
+            self.hear_no();
             return;
         }
         if let Some(bar) = self.own_bar_mut() {

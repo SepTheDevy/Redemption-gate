@@ -5,8 +5,8 @@ use super::super::{prague::dialogue::Cue, ui::gesture::Ms, *};
 use vtm_formats::conv::Node;
 
 /// New answers take no press for this long: the click that ended the line
-/// before must not choose one of them.
-const CALM: Ms = 150;
+/// before must not choose one of them. As long as a double click may take.
+const CALM: Ms = 400;
 /// Earlier lines kept for reading back.
 const LINES: usize = 200;
 
@@ -153,6 +153,28 @@ pub(in crate::gate) enum Press {
     Reply(usize),
 }
 
+/// The words without the notes for the actor. "Oh. (relaxes) Come in."
+fn spoken(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('(') {
+        let Some(end) = rest[at..].find(')') else {
+            break;
+        };
+        out.push_str(rest[..at].trim_end());
+        rest = rest[at + end + 1..].trim_start();
+        // "(smiles): Welcome" and "nothing to hide (looks around)."
+        rest = rest.strip_prefix(':').unwrap_or(rest).trim_start();
+        if !out.is_empty() && !rest.starts_with(['.', ',', '!', '?']) {
+            out.push(' ');
+        }
+    }
+    out.push_str(rest);
+    let out = out.trim();
+    // Somebody who only sighs still has a line.
+    if out.is_empty() { text } else { out }.to_owned()
+}
+
 impl Gate {
     /// Whose Conscience a deed of this level puts to the test, with the dice
     /// and the difficulty. None when the deed is no stain on his road.
@@ -191,8 +213,13 @@ impl Gate {
         let last = pages.lines.len().saturating_sub(1);
         Some(Board {
             speaker: talk.speaker.clone(),
-            text: talk.text.clone(),
-            earlier: pages.lines[..last].to_vec(),
+            text: spoken(&talk.text),
+            earlier: (pages.lines[..last].iter())
+                .map(|l| Said {
+                    text: spoken(&l.text),
+                    ..l.clone()
+                })
+                .collect(),
             answers: answers
                 .map(|(i, text)| (i, text, pages.offers.get(i)))
                 .map(|(i, text, o)| Reply {

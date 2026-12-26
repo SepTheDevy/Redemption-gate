@@ -756,7 +756,7 @@ impl Gate {
                 889,
                 444,
                 264,
-                "Check chests, loose jewels and fallen enemies. Click a fitted gem to use it again.",
+                "Check chests, loose gems and fallen foes. Click a fitted gem to use it again.",
                 DIM,
                 5,
             );

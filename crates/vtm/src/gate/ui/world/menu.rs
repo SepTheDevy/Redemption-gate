@@ -4,9 +4,13 @@ use super::*;
 use crate::gate::{
     turns::Maneuver,
     ui::{
+        flow::Order,
         menu::{Does, Line},
         spot::{Id, Point},
-        view::bits::fighter,
+        view::{
+            bits::{fighter, foe_menu},
+            party::member_menu,
+        },
     },
 };
 use vtm_game::rpg::dark_ages::Location;
@@ -27,7 +31,8 @@ impl Choices {
         self.lines
             .iter()
             .filter_map(|l| match (l.does, l.sub.first()) {
-                (Some(Does::Act(a)), _) => Some((l.text.clone(), a)),
+                (Some(Does::Act(a)), _) if l.note.is_empty() => Some((l.text.clone(), a)),
+                (Some(Does::Act(a)), _) => Some((format!("{}   {}", l.text, l.note), a)),
                 (_, Some(first)) => match first.does {
                     Some(Does::Act(a @ Action::Body(..))) => Some((l.text.clone(), a)),
                     _ => None,
@@ -65,9 +70,13 @@ impl Gate {
             Target::Ground(_) | Target::Nothing => "Here".into(),
         };
         let mut lines = Vec::new();
-        self.first_line(h, on, &mut lines);
+        let ours = self.new_screen() && matches!(on, Target::Friend(_));
+        if !ours {
+            self.first_line(h, on, &mut lines);
+        }
         match on {
             Target::Foe(i) => self.foe_lines(h, i, &mut lines),
+            Target::Friend(i) if ours => self.member_lines(i, &mut lines),
             Target::Friend(i) => self.friend_lines(h, i, &mut lines),
             Target::Thing(i) => self.thing_lines(h, i, &mut lines),
             Target::Ground(p) => self.ground_lines(h, p, &mut lines),
@@ -96,12 +105,53 @@ impl Gate {
     /// The menu itself only reads, but to know what is possible the attacks
     /// have to be tried.
     pub(in crate::gate) fn ready_menu(&mut self, h: &Handle, at: Point) {
-        let who = match self.ui.hit(at).id {
-            Id::Act(Action::Target(i)) => Some(i),
-            id => fighter(self, id),
+        let id = self.ui.hit(at).id;
+        let on = match id {
+            Id::Act(a @ (Action::Target(_) | Action::Focus(_) | Action::Site(_))) => {
+                self.menu_at(a)
+            }
+            id => fighter(self, id)
+                .filter(|&i| i < self.units.len())
+                .map(|i| self.whom(i)),
         };
-        if let Some(i) = who.filter(|&i| i < self.units.len()) {
-            self.hud.world.menu = Some(self.menu_for(h, self.whom(i)));
+        if let Some(on) = on {
+            self.hud.world.menu = Some(self.menu_for(h, on));
+        }
+    }
+    /// Whom or what in the world the right button offers a menu for. Nothing
+    /// else may be going on, and with Alt it marks the place instead. While
+    /// others act a foe can still be looked at, as on its portrait.
+    pub(in crate::gate) fn menu_at(&self, a: Action) -> Option<Target> {
+        let others = matches!(self.phase, Phase::Enemy | Phase::Ally | Phase::Resolve);
+        let still = match self.phase {
+            Phase::Explore => true,
+            Phase::Player => self.walk.is_none(),
+            _ => others && matches!(a, Action::Target(i) if i >= self.team()),
+        };
+        let calm = self.new_screen()
+            && self.panel == Panel::World
+            && still
+            && self.armed.is_none()
+            && self.hud.world.power.is_none()
+            && !self.queue.waiting();
+        let on = match a {
+            Action::Target(i) if i > 0 && i < self.units.len() => self.whom(i),
+            Action::Focus(p) => Target::Friend(self.campaign.party.index(p)?),
+            Action::Site(i) if i < self.sites.len() => Target::Thing(i),
+            _ => return None,
+        };
+        (calm && !self.keys.alt()).then_some(on)
+    }
+    /// The title and the lines that were made ready for it.
+    pub(in crate::gate) fn world_menu(&self, on: Target) -> Option<(String, Vec<Line>)> {
+        match on {
+            Target::Foe(i) if self.units[i].alive() => {
+                Some((self.units[i].name().into(), foe_menu(self, i)))
+            }
+            _ => {
+                let menu = self.hud.world.menu.as_ref().filter(|c| c.on == on)?;
+                (!menu.lines.is_empty()).then(|| (menu.title.clone(), menu.lines.clone()))
+            }
         }
     }
     /// The lines that were made ready for this one.
@@ -169,7 +219,7 @@ impl Gate {
 
     fn add_chance(&self, line: &mut Line, aim: &Aim) {
         if let Some(chance) = aim.chance {
-            line.text = format!("{}   {:.0}%", line.text, chance * 100.);
+            line.note = crate::gate::figures::percent(chance);
         }
     }
 
@@ -318,6 +368,29 @@ impl Gate {
             .collect()
     }
 
+    /// The lines of the card. Whoever was pressed needs no showing, and what is
+    /// selected in a bag is given on the card.
+    fn member_lines(&mut self, i: usize, out: &mut Vec<Line>) {
+        out.extend(member_menu(self, i));
+        out.retain(|l| {
+            let give = matches!(l.does, Some(Does::Order(Order::Items(_))));
+            !give && l.does != Some(Does::Act(Action::Centre(i)))
+        });
+        if self.phase != Phase::Player {
+            return;
+        }
+        let from = out.len();
+        if i == HERO {
+            let why = (!self.usable(Action::Delay)).then(|| self.reason(Action::Delay));
+            out.push(line("Delay", Action::Delay, why));
+        } else {
+            self.wait_line(i, out);
+        }
+        if let Some(l) = out.get_mut(from) {
+            l.gap = true;
+        }
+    }
+    /// The same for the old screen, which has no cards.
     fn friend_lines(&mut self, _: &Handle, i: usize, out: &mut Vec<Line>) {
         let Some(p) = self.units[i].person else {
             return;

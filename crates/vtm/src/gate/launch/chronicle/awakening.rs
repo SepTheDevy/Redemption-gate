@@ -98,6 +98,8 @@ impl JourneyAudit {
         }
         legacy.first = true;
         forecast.at = c.at;
+        // The first save in London has numbered what is left in the pack.
+        forecast.number_goods();
         let v = c.vitae().unwrap();
         let prev = before.vitae().unwrap();
         if !self.gate
@@ -125,9 +127,9 @@ impl JourneyAudit {
             || !same_turn(before, &c)
         {
             return Err(format!(
-                "Awakening transfer error. film {} equal {} turn {} blood {} xp {} vs {}",
+                "Awakening transfer error. film {} differs {} turn {} blood {} xp {} vs {}",
                 self.gate,
-                c == forecast,
+                differs::named(&forecast, &c),
                 same_turn(before, &c),
                 v.pool,
                 c.xp(),

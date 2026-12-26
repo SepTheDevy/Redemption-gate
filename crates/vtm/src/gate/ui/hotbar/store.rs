@@ -36,6 +36,12 @@ impl Bars {
             .find(|p| p.0 == who)
             .map(|p| &mut p.1)
     }
+    /// Another thing wherever this one stands, on the bar of everybody.
+    pub fn exchange(&mut self, old: Tile, new: Tile) {
+        for (_, bar) in &mut self.people {
+            bar.exchange(old, new);
+        }
+    }
     pub fn insert(&mut self, who: Person, bar: Bar) {
         self.people.push((who, bar));
     }

@@ -35,6 +35,8 @@ pub(super) enum Command {
     Start(Start),
     Company(Vec<Person>),
     Seed(u64),
+    /// About this much experience to spend.
+    Learned(u32),
     NewScreen,
     /// The player's own settings and keys go along, from the folder with their saves.
     Settings(String),
@@ -57,6 +59,8 @@ pub(super) enum Command {
     },
     Key(Chord),
     Hold(Chord, u32),
+    /// A key that stays down or is let go, for pictures of what it shows.
+    Stay(Chord, bool),
     Type(String),
     Wheel(i32, Option<Target>),
     Wait(u32),
@@ -69,6 +73,8 @@ pub(super) enum Command {
     Random(u32, u64),
     Stand(f32, Target),
     SkipScene,
+    /// The test window with this many things on each side.
+    Crowd(usize),
     Regions,
 }
 impl Command {
@@ -76,7 +82,12 @@ impl Command {
     pub fn opens(&self) -> bool {
         matches!(
             self,
-            Self::Start(_) | Self::Company(_) | Self::Seed(_) | Self::NewScreen | Self::Settings(_)
+            Self::Start(_)
+                | Self::Company(_)
+                | Self::Seed(_)
+                | Self::Learned(_)
+                | Self::NewScreen
+                | Self::Settings(_)
         )
     }
 }
@@ -147,6 +158,7 @@ fn command(text: &str) -> Result<Command, String> {
         ),
         "new-screen" => return none(Command::NewScreen),
         "settings" => Command::Settings(filled(rest, "a folder")?),
+        "xp" => Command::Learned(number(rest, "experience")?),
         "seed" => Command::Seed(number::<u64>(rest, "a seed")?.max(1)),
         "step" => match number(rest, "milliseconds")? {
             n @ 5..=100 => Command::Step(n),
@@ -195,6 +207,7 @@ fn command(text: &str) -> Result<Command, String> {
             let (k, ms) = last(rest).ok_or("write it as hold KEY 500")?;
             Command::Hold(chord(k)?, number(ms, "milliseconds")?)
         }
+        "down" | "up" => Command::Stay(chord(rest)?, word == "down"),
         "type" => Command::Type(unquoted(&filled(rest, "a text")?).into()),
         "wheel" => {
             let (n, at) = split(rest);
@@ -230,6 +243,7 @@ fn command(text: &str) -> Result<Command, String> {
             Command::Stand(number(m, "metres")?, Target::read(at)?)
         }
         "skip" if rest == "scene" => Command::SkipScene,
+        "crowd" => Command::Crowd(number(rest, "how many things")?),
         "regions" => return none(Command::Regions),
         _ => return Err(format!("unknown command \"{word}\"")),
     })
@@ -253,7 +267,7 @@ pub(super) fn number<T: std::str::FromStr>(s: &str, what: &str) -> Result<T, Str
         }
     })
 }
-fn filled(s: &str, what: &str) -> Result<String, String> {
+pub(super) fn filled(s: &str, what: &str) -> Result<String, String> {
     if s.is_empty() {
         Err(format!("{what} is missing"))
     } else {

@@ -116,6 +116,8 @@ pub(crate) struct Kit {
     pub(in crate::gate) shots: Shots<Face>,
     /// The live figure of this frame, when a window shows one.
     pub(in crate::gate) figure: Option<UiTexture>,
+    /// The picture of the large map and its number.
+    pub(in crate::gate) mapsheet: Option<(u64, UiTexture)>,
     pub(in crate::gate) letters: Letters,
     /// The texture of the letters.
     pub(in crate::gate) sheet: Option<UiTexture>,
@@ -133,6 +135,8 @@ pub(crate) struct Kit {
     marbles: Vec<(u32, UiTexture, u64)>,
     /// Counts the frames.
     beat: u64,
+    /// The pictures of the saves.
+    pub(in crate::gate) photos: crate::gate::canvas::Photos,
     /// The title picture or the film, what it shows, and the frames since then.
     scene: Option<(u64, UiTexture, u32)>,
     /// The floor of the small and of the large map.
@@ -155,6 +159,7 @@ impl Kit {
             frame: UiFrame::default(),
             shots: Shots::default(),
             figure: None,
+            mapsheet: None,
             room: Room::default(),
             textures,
             letters,
@@ -167,6 +172,7 @@ impl Kit {
             smalls: HashMap::new(),
             marbles: vec![],
             beat: 0,
+            photos: Default::default(),
             scene: None,
             grounds: Default::default(),
             memo: Memo::default(),
@@ -181,6 +187,7 @@ impl Kit {
     /// body text, 1 is as usual.
     pub(in crate::gate) fn begin(&mut self, size: (u32, u32), scale: f32, text: f32) {
         self.beat += 1;
+        self.photos.begin(&mut self.textures, self.beat);
         self.room.begin(text);
         self.letters.set_scale(scale);
         self.letters.begin();
@@ -198,6 +205,11 @@ impl Kit {
             }
         }
         self.frame.begin(size);
+    }
+
+    /// The number of this frame.
+    pub(in crate::gate) fn beat(&self) -> u64 {
+        self.beat
     }
 
     /// A picture as large as the screen. `paint` makes it when `key` is new.

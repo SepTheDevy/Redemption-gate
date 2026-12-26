@@ -50,7 +50,7 @@ fn a_drop_that_is_not_possible_says_why_and_moves_nothing() {
     let last = s.outs.last().cloned();
     assert_eq!(
         last,
-        Some(Out::Refused(Id::Face(Person::Erik), "Too far away".into()))
+        Some(Out::Unfit(Id::Face(Person::Erik), "Too far away".into()))
     );
     s.drag(cell(2), Id::Title(Win::Character));
     assert_eq!(s.toy.bags, before);
@@ -187,7 +187,7 @@ fn esc_order_when_everything_is_there_at_once() {
     let menu = s.ui.menu.clone();
     s.ui.question(Ask::capture("Key", Then::Game(1)));
     (s.ui.menu, s.ui.carry) = (menu, carry);
-    s.ui.focus = Some(Win::Character);
+    s.ui.focus = Some(Field::Search(Win::Character));
     let state = |s: &Stage| {
         [
             s.ui.focus.is_some(),
@@ -248,13 +248,19 @@ fn t_pins_a_tooltip_and_alt_shows_the_long_form() {
     s.raw(Motion::Move, s.at);
     assert_ne!(long(&mut s), short);
     s.mods.alt = false;
-    s.key("T");
-    assert_eq!(s.open(), [Win::Character, Win::Tip(0)]);
-    let (tip, cell_1) = (s.ui.windows.place(Win::Tip(0)), s.centre(cell(1)));
-    assert!(!within(tip, cell_1), "beside the thing");
-    assert!(s.ui.pins.get(0).is_some());
     s.outs.clear();
     s.key("T");
+    assert!(
+        matches!(s.outs[..], [Out::Key(_)]),
+        "its window examines it"
+    );
+    s.key("Alt+T");
+    assert_eq!(s.open(), [Win::Character, Win::Tip(0)]);
+    let (tip, place) = (s.ui.windows.place(Win::Tip(0)), s.centre(cell(1)));
+    assert!(!within(tip, place), "beside the place");
+    assert!(s.ui.pins.get(0).is_some());
+    s.outs.clear();
+    s.key("Alt+T");
     assert!(matches!(s.outs[..], [Out::Key(_)]), "nothing to pin");
     s.key("Esc");
     assert!(s.ui.pins.get(0).is_none() && s.open() == [Win::Character]);
@@ -319,8 +325,8 @@ fn two_small_windows_and_a_large_one() {
     assert_eq!(s.open(), [Win::Character, Win::Loot, Win::Storage]);
     // Moving raises, and the place holds.
     let from = s.ui.windows.place(Win::Loot);
-    s.pull(Id::Title(Win::Loot), [-60., 200.]);
-    let moved = [from[0] - 60., from[1] + 200., from[2], from[3]];
+    s.pull(Id::Title(Win::Loot), [-60., 100.]);
+    let moved = [from[0] - 60., from[1] + 100., from[2], from[3]];
     assert_eq!(s.ui.windows.place(Win::Loot), moved);
     assert_eq!(s.open().last(), Some(&Win::Loot));
     // Resizing gives more columns, never less than the smallest size.
@@ -671,6 +677,7 @@ fn a_window_closes_under_the_pointer() {
 #[test]
 fn the_scale_changes_during_a_drag() {
     let mut s = bag();
+    s.ui.windows.put(Win::Loot, [1286., 128., 416., 344.]);
     s.toggle(Win::Loot, 0);
     s.wait(200);
     s.lift(Id::Title(Win::Loot));

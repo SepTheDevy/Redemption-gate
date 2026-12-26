@@ -20,6 +20,15 @@ macro_rules! arts {
     };
 }
 
+/// Who and what the leader sees nearby.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Around {
+    /// Foes in sight within ten metres.
+    pub foes: Vec<usize>,
+    /// Whether a body lies in sight within six metres.
+    pub remains: bool,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Pace {
     Quick,
@@ -34,11 +43,11 @@ arts! {
     Cloak => (OBFUSCATE,5,"Cloak the Gathering","cloakTheGatheringIcon",0,Action,"Extend Vanish to nearby companions. Attacking breaks concealment."),
 
     Seal => (BONE,1,"Seal of Abamixtra","vigorMortisIcon",1,Quick,"Order a corpse to shield you. Block up to 3 dice on the next attack."),
-    Familiar => (BONE,2,"Homuncular Servant","FXsummonedIcon",1,Action,"Use remains to create a lookout. Gain 1 defense die this encounter."),
+    Familiar => (BONE,2,"Homuncular Servant","FXsummonedIcon",1,Action,"Use remains to create a lookout. Gain 1 defense die this fight."),
     Exorcise => (BONE,4,"Baleful Exorcism","summonSoulIcon",0,Action,"Contest Willpower. A mortal or ghoul loses an action until struck."),
     Possess => (BONE,5,"Daemonic Possession","possessionIcon",0,Action,"Bind a spirit. Raised dead gain 1 Strength and 2 Brawl dice."),
     Flame => (FLAMES,1,"Lure of Flames","fireballIcon",1,Action,"Hurl aggravated fire. Each casting success gives 9 m reach."),
-    Decay => (RUIN,1,"Decay","decayIcon",1,Quick,"Touch an enemy’s gear. Remove 2 armour dice or 1 weapon damage die."),
+    Decay => (RUIN,1,"Decay","decayIcon",1,Quick,"Touch a foe’s gear. Remove 2 armour dice or 1 weapon damage die."),
     Gnarl => (RUIN,2,"Gnarl Wood","WoodBucklerIcon",1,Action,"Warp wood for 2 turns. No parry or block. Lose 1 attack die."),
     Acid => (RUIN,3,"Acidic Touch","acidicTouchIcon",1,Quick,"Sheathe weapons. Unarmed strikes deal aggravated damage this round."),
     Atrophy => (RUIN,4,"Atrophy","AtrophyIcon",1,Action,"Wither an arm on contact. Weaken attacks, parries and blocks."),
@@ -284,6 +293,7 @@ impl Pool {
 }
 
 impl Gate {
+    /// Every foe the leader sees within some metres.
     pub(in crate::gate) fn visible_foes(&self, h: &Handle, metres: f32) -> Vec<usize> {
         (self.team()..self.units.len())
             .filter(|&i| {
@@ -416,15 +426,15 @@ impl Gate {
                 || self.late_action()
                 || self.rules.surprise.is_some())
         {
-            return Some("Use before your regular action.");
+            return Some(self.too_late());
         }
         let m = &self.hero().condition.powers.magic;
         if a.aimed() && self.focus_foe().is_none() {
-            return Some("Select a visible enemy.");
+            return Some("Select a visible foe.");
         }
         if a.aimed() && a.discipline().0 == training::PRESENCE {
             let Some(k) = self.focus_foe() else {
-                return Some("Select a visible enemy.");
+                return Some("Select a visible foe.");
             };
             let u = &self.units[k];
 
@@ -444,7 +454,7 @@ impl Gate {
             }
         }
         match a {
-            Awe if m.awed => Some("Once per encounter."),
+            Awe if m.awed => Some("Once per fight."),
             Majesty if m.majesty > 0 => Some("Already active."),
             _ if a.spends_will() && (self.rules.spent || self.campaign.willpower == 0) => {
                 Some("Requires available Willpower.")
@@ -486,7 +496,9 @@ impl Gate {
             let n = self.casting_level(Flame);
             let (harm, _) = Self::flame_scale(n);
             let cycle = if self.campaign.has_dots(training::FLAMES) > 1 {
-                if self.settings.locked {
+                if self.new_screen() {
+                    "   /   Right-click for levels"
+                } else if self.settings.locked {
                     "   /   Right-click rank"
                 } else {
                     "   /   Right-click in Powers"
@@ -549,7 +561,9 @@ impl Gate {
                 lines.push(format!("{n} {kind}   /   Fortitude at {d}"));
                 if self.campaign.has_dots(training::FLAMES) > 1 {
                     lines.push(
-                        if self.settings.locked {
+                        if self.new_screen() {
+                            "Right-click to change level"
+                        } else if self.settings.locked {
                             "Right-click to change rank"
                         } else {
                             "Right-click in Powers to change rank"
@@ -599,20 +613,30 @@ impl Gate {
         if a.aimed() {
             return (!clear()).then_some("Select a foe in clear view.");
         }
+        self.around_reason(p, &self.around(h))
+    }
+    /// Looks around the leader once, for all powers that need no aim.
+    pub(in crate::gate) fn around(&self, h: &Handle) -> Around {
+        Around {
+            foes: self.visible_foes(h, AROUND),
+            remains: self.visible_remains(h),
+        }
+    }
+    /// What such a power misses here.
+    pub(in crate::gate) fn around_reason(&self, p: Power, near: &Around) -> Option<&'static str> {
         let nobody = |mind: bool| {
-            !self
-                .visible_foes(h, AROUND)
-                .iter()
-                .any(|&i| !mind || self.units[i].has_mind())
+            let mut all = near.foes.iter().filter_map(|&i| self.units.get(i));
+            !all.any(|u| !mind || u.has_mind())
         };
-        match a {
-            Seal | Familiar if !self.visible_remains(h) => {
+        match p {
+            Power::Hordes if !near.remains => Some("No visible body in reach."),
+            Power::Art(Seal | Familiar) if !near.remains => {
                 Some("No visible remains within six metres.")
             }
-            Call | Subsume | Vanish | Cloak if nobody(false) => {
+            Power::Art(Call | Subsume | Vanish | Cloak) if nobody(false) => {
                 Some("No visible foes within 10 m.")
             }
-            Awe | Majesty if nobody(true) => Some("No susceptible foe within 10 m."),
+            Power::Art(Awe | Majesty) if nobody(true) => Some("No susceptible foe within 10 m."),
             _ => None,
         }
     }

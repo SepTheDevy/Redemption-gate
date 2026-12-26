@@ -6,7 +6,7 @@
 #![allow(dead_code)] // The new windows arrive one after another.
 use super::*;
 use std::borrow::Cow;
-use vtm_game::rpg::dark_ages::{Damage, Part, WEAPON};
+use vtm_game::rpg::dark_ages::{Damage, FIRE_SOAK, Part, WEAPON};
 
 pub(in crate::gate) mod arms;
 pub(in crate::gate) mod body;
@@ -248,11 +248,20 @@ pub(in crate::gate) fn short(n: f32) -> String {
         format!("{n:.1}")
     }
 }
+/// A chance as every part of the interface shows it: never 100 while it can
+/// fail and never 0 while it can work. A sum of many small chances may miss a
+/// whole one by a hair.
+pub(in crate::gate) fn hundredths(p: f32) -> u8 {
+    const HAIR: f32 = 0.00001;
+    let n = (p * 100.).round().clamp(0., 100.) as u8;
+    match p {
+        p if p < HAIR => 0,
+        p if p > 1. - HAIR => 100,
+        _ => n.clamp(1, 99),
+    }
+}
 pub(in crate::gate) fn percent(p: f32) -> String {
-    let n = (p * 100.).round() as i32;
-    let n = if p > 0. { n.max(1) } else { 0 };
-    let n = if p < 1. { n.min(99) } else { n };
-    format!("{n}%")
+    format!("{}%", hundredths(p))
 }
 fn line(parts: &[Reason], total: f32) -> String {
     let mut s = String::new();

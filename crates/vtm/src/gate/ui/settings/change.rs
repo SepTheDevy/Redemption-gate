@@ -29,7 +29,21 @@ impl Gate {
         let Some(item) = Item::find(id) else {
             return false;
         };
-        let value = item.kind.fit(value);
+        self.take_value(item, item.kind.fit(value))
+    }
+    /// Puts an earlier value back as it was. A value that came from an older
+    /// version may lie between two steps of its slider, and stays there.
+    pub(in crate::gate) fn restore_setting(&mut self, id: &str, value: i32) -> bool {
+        let Some(item) = Item::find(id) else {
+            return false;
+        };
+        let value = match item.kind {
+            super::Kind::Slider { least, most, .. } => value.clamp(least, most),
+            kind => kind.fit(value),
+        };
+        self.take_value(item, value)
+    }
+    fn take_value(&mut self, item: &Item, value: i32) -> bool {
         if (item.blocked)(self, value).is_some() {
             return false;
         }
@@ -91,6 +105,16 @@ impl Gate {
         }
         changed
     }
+    /// Why this value cannot be chosen now.
+    pub(in crate::gate) fn setting_blocked(&self, id: &str, value: i32) -> Option<&'static str> {
+        let item = Item::find(id)?;
+        (item.blocked)(self, item.kind.fit(value))
+    }
+    /// Some settings of a page back to the start, as one change to take back.
+    pub(in crate::gate) fn reset_settings(&mut self, page: Page, ids: &[&str]) -> bool {
+        let items = ids.iter().filter_map(|id| Item::find(id));
+        self.reset_items(Some(page), items)
+    }
     /// What the last reset did, for the button that takes it back.
     pub(in crate::gate) fn settings_undo(&self) -> Option<&Undo> {
         self.desk.undo.as_ref()
@@ -106,7 +130,7 @@ impl Gate {
         let mut untouched = undo.changes;
         untouched.retain(|(id, [_, reset])| self.setting(id) == Some(*reset));
         for (id, [old, _]) in &untouched {
-            self.set_setting(id, *old);
+            self.restore_setting(id, *old);
         }
         // The size of the icons has just moved them once more.
         if kept != self.settings.cuts {

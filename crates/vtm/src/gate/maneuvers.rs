@@ -54,7 +54,7 @@ pub(super) fn choices(page: usize) -> Vec<Entry> {
         0 => vec![
             (
                 Single(Strike),
-                "Weapon strike",
+                "Strike",
                 "Move into reach and strike",
                 Sword,
             ),
@@ -710,7 +710,7 @@ impl Gate {
                 if self.phase == Phase::Explore {
                     &self.note
                 } else {
-                    "Storage is available between encounters."
+                    "The storage opens between fights."
                 },
                 BODY,
                 1028,
@@ -843,7 +843,7 @@ mod tests {
     fn a_refused_transfer_names_the_real_reason() {
         type Change = fn(&mut Gate);
         let cases: [(Change, &str); 3] = [
-            (|g| g.phase = Phase::Player, "between encounters"),
+            (|g| g.phase = Phase::Player, "between fights"),
             (|g| g.timer = 300, "finish your move or action"),
             (
                 |g| {

@@ -173,7 +173,7 @@ impl Gate {
             (84, Coffin) => {
                 self.campaign.journey.story.coffin = true;
                 self.panel = Panel::Training;
-                self.note = "Bridge haven / Advance or store equipment.".into();
+                self.note = "Your haven at the bridge. Train or store equipment here.".into();
                 self.save(false);
             }
             _ => return false,

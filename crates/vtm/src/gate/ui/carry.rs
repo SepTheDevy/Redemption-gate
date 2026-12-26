@@ -1,5 +1,5 @@
 //! Drag and drop: one state for everything that can be carried.
-use super::super::{party::Person, tactics::Plan};
+use super::super::{party::Person, series::Step, tactics::Plan};
 use super::{
     gesture::Mods,
     spot::{Grid, Id, Point, Reason, Rect, Surface, Track},
@@ -12,6 +12,8 @@ pub enum Load {
     Items(Grid),
     Bar(u8),
     Card(Plan),
+    /// A step of the row of moves, with its place there.
+    Step(u8, Step),
     Power(super::super::vitae::Power),
     Face(Person),
     Window(Win),

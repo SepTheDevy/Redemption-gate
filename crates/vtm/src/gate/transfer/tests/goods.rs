@@ -277,6 +277,62 @@ fn view_sorts_and_keeps_the_choice() {
     assert_eq!(order(&c), shown);
 }
 
+/// The order by hand: two change places, several move in, what is new stands at
+/// the end, and nothing else moves in any bag.
+#[test]
+fn view_keeps_the_order_by_hand() {
+    let mut c = company();
+    for i in [Item::Torch, Item::Kettle, Item::Minor, Item::Sword] {
+        c.bag.add(i, 1);
+        c.stash[i as usize] = 1;
+    }
+    let order = |c: &Campaign, h| -> Vec<Key> {
+        c.grid(h, Filter::All, "").iter().map(Cell::key).collect()
+    };
+    c.tags.sort = Sort::Value;
+    let (mut mine, stored) = (order(&c, CHRISTOF), order(&c, Holder::Storage));
+    let last = mine.len() - 1;
+    let first = mine[0];
+    c.lay_out(CHRISTOF, &[first], Some(mine[last]));
+    mine.swap(0, last);
+    assert_eq!(c.tags.sort, Sort::Own);
+    assert_eq!(order(&c, CHRISTOF), mine);
+    let among = |all: &[Key], k| all.iter().position(|x| *x == k);
+    let two = [mine[0], mine[last]];
+    let still =
+        |v: &[Key]| -> Vec<Key> { v.iter().copied().filter(|k| !two.contains(k)).collect() };
+    assert_eq!(still(&order(&c, Holder::Storage)), still(&stored));
+    // Two of them before a third, in the order they had.
+    let (a, b, to) = (mine[last - 1], mine[last], mine[1]);
+    c.lay_out(CHRISTOF, &[b, a], Some(to));
+    mine.truncate(last - 1);
+    mine.splice(1..1, [a, b]);
+    assert_eq!(order(&c, CHRISTOF), mine);
+    // Onto free ground.
+    let gone = mine.remove(0);
+    c.lay_out(CHRISTOF, &[gone], None);
+    mine.push(gone);
+    assert_eq!(order(&c, CHRISTOF), mine);
+    // A thing that comes in later, and a save in between.
+    let c2: Campaign = serde_json::from_value(serde_json::to_value(&c).unwrap()).unwrap();
+    assert!(c2 == c);
+    let news = Item::ALL
+        .iter()
+        .find(|&&i| c.count_in(CHRISTOF, i) == 0)
+        .unwrap();
+    c.bag.add(*news, 1);
+    let now = order(&c, CHRISTOF);
+    let at = among(&now, Key::Kind(*news));
+    assert!(at.is_some());
+    assert_eq!(
+        now.iter()
+            .copied()
+            .filter(|&k| k != Key::Kind(*news))
+            .collect::<Vec<_>>(),
+        mine
+    );
+}
+
 #[test]
 fn view_search_knows_plain_words() {
     let mut c = Campaign::default();

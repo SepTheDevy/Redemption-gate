@@ -78,6 +78,9 @@ impl Canvas<'_> {
     pub fn end_clip(&mut self) {
         self.kit.frame.pop_clip();
     }
+    pub fn has_figure(&self) -> bool {
+        self.kit.figure.is_some()
+    }
     /// The live figure of this frame. See [`super::super::Gate::preview`].
     pub fn figure(&mut self, r: Box2) {
         let area = self.area(r);

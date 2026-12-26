@@ -408,7 +408,7 @@ impl Gate {
         match p {
             Power::Mend if f.wounds == 0 => Some("No wounds."),
             Power::Mend if f.wounds == f.aggravated => {
-                Some("Heal aggravated wounds at a haven sarcophagus.")
+                Some("Heal aggravated wounds at the sarcophagus in the haven.")
             }
             Power::Fortitude if f.fortitude == 0 => Some("No Fortitude."),
             Power::Fortitude

@@ -55,16 +55,20 @@ pub(in crate::gate) struct Tags {
     marks: Vec<Mark>,
     /// One order for every bag. It stays until the player changes it.
     pub sort: Sort,
+    /// The order by hand, one row for every bag.
+    row: Vec<Key>,
 }
 #[derive(serde::Serialize)]
 struct Out<'a> {
     sort: Sort,
     marks: &'a [Mark],
+    #[serde(skip_serializing_if = "<[Key]>::is_empty")]
+    row: &'a [Key],
 }
 impl serde::Serialize for Tags {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        let (sort, marks) = (self.sort, &self.marks[..]);
-        Out { sort, marks }.serialize(s)
+        let (sort, marks, row) = (self.sort, &self.marks[..], &self.row[..]);
+        Out { sort, marks, row }.serialize(s)
     }
 }
 /// A mark this build does not know is dropped. The rest of the save counts.
@@ -74,6 +78,9 @@ impl<'de> serde::Deserialize<'de> for Tags {
         let marks = v.get("marks").and_then(|m| m.as_array());
         let own = |m: &serde_json::Value| serde_json::from_value(m.clone()).ok();
         let sort = v.get("sort").cloned();
+        let row = v.get("row").and_then(|r| r.as_array());
+        let known = |k: &serde_json::Value| serde_json::from_value(k.clone()).ok();
+        let row = row.into_iter().flatten().filter_map(known).collect();
         let mut marks: Vec<Mark> = marks.into_iter().flatten().filter_map(own).collect();
         let mut known = Vec::new();
         marks.retain(|m| {
@@ -84,6 +91,7 @@ impl<'de> serde::Deserialize<'de> for Tags {
         });
         Ok(Self {
             marks,
+            row,
             sort: sort
                 .and_then(|s| serde_json::from_value(s).ok())
                 .unwrap_or_default(),
@@ -109,6 +117,13 @@ impl Tags {
     }
     pub fn number(&self, key: Key) -> u32 {
         self.get(key).map_or(0, |m| m.number)
+    }
+    /// Where the order by hand has it. What came in since stands behind.
+    pub fn place(&self, key: Key) -> usize {
+        self.row
+            .iter()
+            .position(|&k| k == key)
+            .unwrap_or(usize::MAX)
     }
     fn entry(&mut self, key: Key) -> &mut Mark {
         let k = self.marks.iter().position(|m| m.key == key);
@@ -200,6 +215,43 @@ impl Campaign {
         out.extend(kinds.filter(|k| k.1 > 0));
         out
     }
+    /// Lays things of one bag where another lies: one changes places with it,
+    /// several move in before it. On free ground they go to the end. Every
+    /// other thing stays where it was seen last.
+    pub(in crate::gate) fn lay_out(&mut self, h: Holder, moved: &[Key], onto: Option<Key>) {
+        let holders = self.people().into_iter().map(Holder::Person);
+        let holders = std::iter::once(h).chain(holders).chain([Holder::Storage]);
+        let mut known = std::collections::HashSet::new();
+        let mut cells: Vec<Cell> = holders.flat_map(|h| self.cells(h)).collect();
+        // The bag at hand counts first, so that nothing in it jumps.
+        cells.retain(|c| known.insert(c.key()));
+        view::sort(&mut cells, self.tags.sort);
+        let mut row: Vec<Key> = cells.iter().map(Cell::key).collect();
+        if self.tags.sort == Sort::Own {
+            row.sort_by_cached_key(|&k| self.tags.place(k));
+        }
+        let at = |row: &[Key], key| row.iter().position(|&k| k == key);
+        match (moved, onto.and_then(|k| at(&row, k))) {
+            (&[one], Some(to)) => {
+                if let Some(from) = at(&row, one) {
+                    row.swap(from, to);
+                }
+            }
+            (_, to) => {
+                let end = match to {
+                    Some(to) => row[to..].iter().find(|k| !moved.contains(k)).copied(),
+                    None => None,
+                };
+                let shown: Vec<Key> = { row.iter().copied() }
+                    .filter(|k| moved.contains(k))
+                    .collect();
+                row.retain(|k| !moved.contains(k));
+                let to = end.and_then(|k| at(&row, k)).unwrap_or(row.len());
+                row.splice(to..to, shown);
+            }
+        }
+        (self.tags.row, self.tags.sort) = (row, Sort::Own);
+    }
     /// Called before every save: number what came in since the last one.
     pub(in crate::gate) fn number_goods(&mut self) {
         let owned = self.owned();
@@ -219,6 +271,18 @@ impl Gate {
     }
     pub(in crate::gate) fn mark_ware(&mut self, key: Key, on: bool) {
         self.campaign.tags.set_ware(key, on);
+        self.keep_mark();
+    }
+    /// The same mark on several things, one save.
+    pub(in crate::gate) fn mark_all(
+        &mut self,
+        keys: &[Key],
+        set: fn(&mut Tags, Key, bool),
+        on: bool,
+    ) {
+        for &key in keys {
+            set(&mut self.campaign.tags, key, on);
+        }
         self.keep_mark();
     }
     /// Looking at a thing is not worth a save of its own.

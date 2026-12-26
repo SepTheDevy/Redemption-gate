@@ -167,7 +167,7 @@ pub(in crate::gate) fn prove(
     let hit = g.pending.as_ref().unwrap();
     assert_eq!((hit.to, hit.kind), (i, k));
     let (f, v, guard) = g.meeting(h, hit);
-    let real = odds::weigh(f, v, k, guard).0.hit;
+    let real = odds::weigh(f, v, k, guard, g.terms(h, hit)).0.hit;
     let shown = aim.chance.expect("a strike without a chance");
     let now = (
         g.hero().at,

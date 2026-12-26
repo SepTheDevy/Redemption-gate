@@ -62,7 +62,9 @@ impl Gate {
             return None;
         }
         let (mode, part, gap) = k.aimed()?;
-        let switching = to != i && (part != Location::Body || gap || k.spray());
+        // On the new screen a click on somebody else only turns the aim there.
+        let plain = part == Location::Body && !gap && !k.spray();
+        let switching = to != i && (self.new_screen() || !plain);
         // Keep a called shot when switching foes, but recheck their protection.
         // Show the changed location and odds before the second click commits.
         let aimed = Attack::called(mode, part, gap && part.armor_rating(self.profile(i)) > 0);
@@ -70,10 +72,22 @@ impl Gate {
     }
 
     pub(super) fn attack_at(&mut self, h: &Handle, i: usize) {
-        let Panel::Targeting(_, _, origin) = self.panel else {
+        let Panel::Targeting(to, k, origin) = self.panel else {
             return;
         };
+        let own = self.new_screen() && origin == Origin::World;
         let Some((aimed, switching)) = self.target_choice(i) else {
+            // Nothing happens in silence.
+            if own {
+                let why = if to == i {
+                    self.strike_reason(k, i)
+                } else {
+                    None
+                };
+                let usual = || self.plan_reason(Plan::Single(k)).into();
+                self.note = why.unwrap_or_else(usual);
+                self.hear_no();
+            }
             return;
         };
         if switching {
@@ -81,6 +95,8 @@ impl Gate {
             if self.aim_at(i, Attack::called(mode, Location::Body, false), origin) {
                 self.adjust_target(h, Action::AimPart(aimed));
             }
+        } else if own {
+            self.strike_at(h, i, aimed);
         } else {
             self.panel = Panel::Targeting(i, aimed, origin);
             self.adjust_target(h, Action::ConfirmAttack);

@@ -16,6 +16,7 @@ pub(super) struct Setup {
     pub start: Start,
     pub company: Vec<Person>,
     pub seed: u64,
+    pub xp: u32,
     pub new_screen: bool,
     pub settings: Option<String>,
 }
@@ -25,6 +26,7 @@ impl Default for Setup {
             start: Start::Mine,
             company: vec![],
             seed: 1234,
+            xp: 0,
             new_screen: false,
             settings: None,
         }
@@ -36,6 +38,7 @@ impl Setup {
             Command::Start(s) => self.start = s.clone(),
             Command::Company(p) => self.company.clone_from(p),
             Command::Seed(n) => self.seed = *n,
+            Command::Learned(n) => self.xp = *n,
             Command::NewScreen => self.new_screen = true,
             Command::Settings(from) => self.settings = Some(from.clone()),
             _ => {}
@@ -61,6 +64,23 @@ impl Setup {
                 return Err("a save in the middle of a turn keeps its own company".into());
             }
             join(&mut campaign, p)?;
+        }
+        // Foes of the second mine, a state that can be saved.
+        for key in 0..256 {
+            let paid = training::enemy_xp(2, key) > 0;
+            let more = campaign.available_xp() < self.xp;
+            let beaten = &mut campaign.floors[1].defeated;
+            if paid && more && !beaten.contains(&key) {
+                beaten.push(key);
+            }
+        }
+        // For more, foes that stand nowhere, so that nobody is missing on the
+        // way. Such a game cannot be saved.
+        for id in 50_000..60_000 {
+            if campaign.available_xp() >= self.xp {
+                break;
+            }
+            campaign.journey.night.defeated.push(id);
         }
         Ok(First {
             campaign,
@@ -181,6 +201,16 @@ mod tests {
             ..Default::default()
         };
         assert!(alone.first(None).err().unwrap().contains("Pink first"));
+    }
+    #[test]
+    fn some_experience_can_be_saved_with_the_game() {
+        let s = Setup {
+            xp: 40,
+            ..Default::default()
+        };
+        let c = s.first(None).unwrap().campaign;
+        assert!(c.available_xp() >= 40 && c.valid());
+        assert_eq!(Setup::default().first(None).unwrap().campaign.xp(), 0);
     }
     #[test]
     fn a_save_is_copied_and_the_original_stays_as_it_was() {

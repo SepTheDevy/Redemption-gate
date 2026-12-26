@@ -1,0 +1,42 @@
+// Carrying things in the bag, in all five shapes.
+new-screen
+mine
+shapes
+skip scene
+key I
+until spot Close(Character) 500
+wait 300
+expect bag Arrow 16
+expect not text "save failed"
+shot open
+
+// The dagger takes the place of the sword and the other way round. Both by
+// carrying and with two clicks.
+expect worn Sword
+drag spot Cell(Bag(Christof),1) -> spot Worn(Christof,Main)
+wait 300
+expect worn Dagger
+expect not worn Sword
+shot dagger
+key ctrl+Z
+wait 300
+expect worn Sword
+
+// Dropped on nothing a thing stays where it was.
+drag spot Cell(Bag(Christof),4) -> spot Title(Character)
+wait 200
+expect bag Arrow 16
+expect spot Close(Character)
+
+// It hangs on the pointer until the release, and ESC puts it back.
+press spot Cell(Bag(Christof),8)
+move spot Worn(Christof,Off)
+wait 100
+shot carried
+key ESC
+release
+expect bag Torch 1
+expect spot Close(Character)
+key ESC
+until not spot Close(Character) 500
+expect panel World

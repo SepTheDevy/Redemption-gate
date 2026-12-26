@@ -123,18 +123,22 @@ const TOLD: [&str; 9] = [
     "Fortitude",
     "Wounds",
 ];
-/// Everything else in the sums of a foe.
-const REST: &str = "Skill and gear";
 
-/// Puts what the player cannot know about a foe into one part.
-fn veil(mut f: Figure) -> Figure {
-    let seen =
-        |p: &Reason| TOLD.contains(&&*p.name) || Cause::ALL.iter().any(|c| c.label() == p.name);
+/// Puts what the player cannot know about a foe into one part. What works on
+/// it right now is known only while somebody sees it, as with its states.
+fn veil(mut f: Figure, near: bool) -> Figure {
+    let cause = |p: &Reason| Cause::ALL.iter().any(|c| c.label() == p.name);
+    let seen = |p: &Reason| TOLD.contains(&&*p.name) || near && cause(p);
+    let rest = if near {
+        "Skill and gear"
+    } else {
+        "Everything else"
+    };
     let hidden: f32 = f.parts.iter().filter(|p| !seen(p)).map(|p| p.n).sum();
     f.parts.retain(seen);
     if hidden != 0. {
         f.parts.push(Reason {
-            name: REST.into(),
+            name: rest.into(),
             n: hidden,
         });
     }
@@ -152,7 +156,7 @@ impl Gate {
         let met = ours || !(u.dormant() || u.unseen());
         let near = ours || met && self.hud.views.visible.get(i) == Some(&true);
         let f = self.profile(i);
-        let own = |x: Figure| if ours { x } else { veil(x) };
+        let own = |x: Figure| if ours { x } else { veil(x, near) };
         let plain = |name: &'static str, n: u8, note: &'static str| {
             Figure::new(name, Worth::Count(n.into()), Vec::new()).note(note)
         };
@@ -163,7 +167,10 @@ impl Gate {
         };
         Dossier {
             name: Fact::when(met, || u.name()),
-            nature: Fact::when(met, || Self::nature(u, f)),
+            // The old window names it only where no power gives it away.
+            nature: Fact::when(met && (ours || u.discipline_ranks().is_empty()), || {
+                Self::nature(u, f)
+            }),
             faction: Fact::when(met, || {
                 let faction = u.faction().filter(|_| !ours && u.boss().is_none())?;
                 Some((faction.name(), self.advice(faction)))
@@ -174,12 +181,12 @@ impl Gate {
                     let c = self.sheet_of(i);
                     TRAITS.map(|t| self.trait_on(&c, i, t)).into()
                 } else {
-                    TRAITS.map(|t| foe_trait(&f, t)).into()
+                    TRAITS.map(|t| foe_trait(&f, t, near)).into()
                 }
             }),
             // The old window never named the weapon of a foe.
             weapon: Fact::when(ours, || {
-                let bag = &self.sheet_of(i).bag;
+                let bag = self.kit_bag(i);
                 let slot = if bag.ranged { Slot::Ranged } else { Slot::Main };
                 let held = bag.get(slot).filter(|_| bag.ranged || !bag.sheathed);
                 held.map_or("Bare hands", Item::name)
@@ -210,12 +217,12 @@ impl Gate {
                 )
             }),
             walk: Fact::when(met, || {
-                let walk = Figure::metres("Walk", |l| self.walk_metres_in(i, l));
+                let walk = Figure::metres("Move", |l| self.walk_metres_in(i, l));
                 if ours {
                     walk.note("Beside an action.")
                 } else {
                     // Its speed is known, but not where it comes from.
-                    Figure::new("Walk", walk.worth, Vec::new()).note("Beside an action.")
+                    Figure::new("Move", walk.worth, Vec::new()).note("Beside an action.")
                 }
             }),
             distance: Fact::when(near, || self.range(i) / METRE),
@@ -383,9 +390,13 @@ impl Gate {
     }
 }
 
-/// What a foe is born with, and what weighs on it now.
-fn foe_trait(f: &Fighter, t: Trait) -> Figure {
+/// What a foe is born with, and what weighs on it now. Out of sight it is one
+/// number.
+fn foe_trait(f: &Fighter, t: Trait, near: bool) -> Figure {
     let now = i32::from(t.of(f));
+    if !near {
+        return Figure::new(lesson_name(t.slot()), Worth::Count(now), Vec::new()).note(t.note());
+    }
     let mut parts: Vec<Part> = Vec::new();
     if t == Trait::Dexterity {
         for &cause in Cause::ALL {

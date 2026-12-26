@@ -11,12 +11,15 @@ const WIDTH: i32 = 386;
 pub(in crate::gate) struct Audio {
     pub values: [u8; 5],
     pub muted: bool,
+    /// Buttons, windows and things in the hand. Only the new settings show it.
+    pub interface: u8,
 }
 impl Default for Audio {
     fn default() -> Self {
         Self {
             values: [100; 5],
             muted: false,
+            interface: 100,
         }
     }
 }
@@ -25,6 +28,7 @@ impl Audio {
         for v in &mut self.values {
             *v = (*v).min(100);
         }
+        self.interface = self.interface.min(100);
     }
     pub fn levels(&self) -> Levels {
         let [master, music, dialogue, effects, ambience] = self.values;
@@ -34,6 +38,7 @@ impl Audio {
             dialogue,
             effects,
             ambience,
+            interface: self.interface,
         }
     }
 }
@@ -186,6 +191,7 @@ mod tests {
         let mut a = Audio {
             values: [122, 76, 45, 21, 0],
             muted: true,
+            interface: 140,
         };
         a.sanitize();
         assert_eq!(
@@ -195,12 +201,16 @@ mod tests {
                 music: 76,
                 dialogue: 45,
                 effects: 21,
-                ambience: 0
+                ambience: 0,
+                interface: 100
             }
         );
         let mut loaded: Audio = serde_json::from_slice(&serde_json::to_vec(&a).unwrap()).unwrap();
         loaded.muted = false;
         assert_eq!(loaded.levels().master, 100);
         assert_eq!(loaded.values, [100, 76, 45, 21, 0]);
+        // An older file does not name the level of the interface.
+        let old: Audio = serde_json::from_str(r#"{"values":[1,2,3,4,5]}"#).unwrap();
+        assert_eq!((old.values, old.interface), ([1, 2, 3, 4, 5], 100));
     }
 }

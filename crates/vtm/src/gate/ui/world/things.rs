@@ -17,7 +17,7 @@ impl Gate {
             return Some("Sealed. Open this passage from the far side.".into());
         }
         let link = self.map.control_links.get(&i)?;
-        Some(format!("Sealed   /   {}", self.sites[*link].name))
+        Some(format!("Sealed. {}", self.sites[*link].name))
     }
 
     /// Where to stand for it, when the hero is not there yet.

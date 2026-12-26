@@ -66,6 +66,16 @@ pub struct Search {
     pub count: u32,
 }
 
+impl super::World {
+    /// A climb is asked about besides the way on foot, in the same picture.
+    fn kept(&mut self, goal: Goal) -> &mut Search {
+        match goal {
+            Goal::Climb => &mut self.climb,
+            _ => &mut self.search,
+        }
+    }
+}
+
 fn cell(p: Pos) -> Cell {
     p.map(|v| (v / CELL).round() as i32)
 }
@@ -113,7 +123,7 @@ impl Gate {
     /// The way to a place or a foe, from the last search if nothing changed.
     pub(in crate::gate) fn trail(&mut self, h: &Handle, to: Pos, goal: Goal) -> Option<Rc<Trail>> {
         let key = self.search_key(to, goal, self.hud.world.moving || self.walk.is_some());
-        if self.hud.world.search.key.as_ref() != Some(&key) {
+        if self.hud.world.kept(goal).key.as_ref() != Some(&key) {
             let trail = self.way(h, HERO, to, goal).and_then(|mut way| {
                 // A held foe comes along, as far as there is room for both.
                 let (route, tow) = self.tow(h, HERO, std::mem::take(&mut way.route));
@@ -136,7 +146,7 @@ impl Gate {
                     points: way.route,
                 }))
             });
-            let search = &mut self.hud.world.search;
+            let search = self.hud.world.kept(goal);
             *search = Search {
                 key: Some(key),
                 spot: to,
@@ -144,7 +154,7 @@ impl Gate {
                 count: search.count + 1,
             };
         }
-        self.hud.world.search.trail.clone()
+        self.hud.world.kept(goal).trail.clone()
     }
 
     /// The place the shown way leads to, for a press in the same small cell.

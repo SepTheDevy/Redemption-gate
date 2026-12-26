@@ -2,6 +2,7 @@ use super::super::super::{Kind, Unit};
 use super::super::settings::tests::{Folder, game};
 use super::*;
 use crate::gate::saver;
+use crate::gate::ui::ease::Motion;
 
 /// Lets the time run and gives the last line drawn.
 fn pass(g: &mut Gate, ms: u32) -> Option<String> {
@@ -131,15 +132,61 @@ fn the_fight_has_its_own_hints() {
     foe(&mut g, true);
     foe(&mut g, true);
     (g.phase, g.round, g.order) = (Phase::Player, 1, vec![0, 1, 2]);
-    g.remaining = 5.;
+    // The first strike is a click. The way on comes first, and the menu with
+    // the other strikes is still news.
+    g.note.clear();
+    g.units[0].acted = true;
+    g.hint_done(Action::Against(1, crate::gate::Attack::Strike));
+    let end = pass(&mut g, 2_000).unwrap();
+    assert!(end.ends_with("to end your turn."), "{end}");
+    g.learn("end");
+    pass(&mut g, REST);
+    assert_eq!(pass(&mut g, 2_000), None, "nothing left to do in this turn");
+    (g.round, g.units[0].acted) = (2, false);
     assert!(
         pass(&mut g, 2_000)
             .unwrap()
             .starts_with("Right-click a foe")
     );
     g.learn("attack");
+    g.learn("dice");
     pass(&mut g, REST);
     assert!(pass(&mut g, 2_000).unwrap().ends_with("pick the next foe."));
+}
+
+#[test]
+fn the_log_is_no_news_before_the_first_fight() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    let log = |g: &Gate| (Hint::find("log").unwrap().when)(g);
+    assert!(!log(&g), "a line about the place is nothing to look up");
+    let roll = crate::gate::Roll::default();
+    g.feed = vec![crate::gate::combat_log::Entry::torch(
+        "Rat".into(),
+        &roll,
+        3,
+    )];
+    assert!(log(&g));
+}
+
+#[test]
+fn the_new_windows_teach_their_own_keys() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    let learned = |g: &Gate, id: &str| (Hint::find(id).unwrap().learned)(g);
+    for (id, win, tab) in [
+        ("log", Win::Journal, LOG),
+        ("journal", Win::Journal, 0),
+        ("map", Win::Map, 0),
+        ("bag", Win::Character, BAG),
+        ("bag", Win::Party, 0),
+    ] {
+        assert!(!learned(&g, id), "{id}");
+        g.ui.windows.show(win, tab, 0);
+        assert!(learned(&g, id), "{id}");
+        g.ui.windows.close(win, 0);
+        g.ui.windows.tick(10_000, Motion { less: false });
+    }
 }
 
 #[test]

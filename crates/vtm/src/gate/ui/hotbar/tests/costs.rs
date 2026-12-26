@@ -5,7 +5,19 @@ use super::*;
 /// What a press really takes, against what the filter says it does.
 fn spend(g: &mut Gate, h: &Handle, tile: Tile, note: &str) {
     let pool = |g: &Gate| g.campaign.vitae().map_or(0, |v| v.pool);
-    let arrows = |g: &Gate| g.campaign.bag.count(Item::Arrow);
+    // Everything that can be shot: arrows, rounds in the bag and loaded ones.
+    let arrows = |g: &Gate| {
+        let bag = &g.campaign.bag;
+        let loose: u32 = (Item::ALL
+            .iter()
+            .filter(|&&i| i == Item::Arrow || i.rounds()))
+        .map(|&i| u32::from(bag.count(i)))
+        .sum();
+        let loaded: u32 = (crate::gate::Gun::ALL.into_iter())
+            .map(|k| u32::from(bag.load(k).total()))
+            .sum();
+        loose + loaded
+    };
     let (blood, shot, turn) = (pool(g), arrows(g), g.turn);
     let will = g.campaign.willpower;
     let costs = g.costs(tile);

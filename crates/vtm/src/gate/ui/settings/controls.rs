@@ -1,7 +1,7 @@
 //! Aids of the pointer. The keys themselves are in `keys/book.rs`.
 use super::{super::tip::DELAYS, Choice, Item, Kind, Source, free};
 
-const TIPS: &[Choice] = &[("At once", ""), ("0.2 seconds", ""), ("0.5 seconds", "")];
+const TIPS: &[Choice] = &[("At once", ""), ("0.2 s", ""), ("0.5 s", "")];
 pub(super) const ITEMS: &[Item] = &[
     Item {
         id: "names",

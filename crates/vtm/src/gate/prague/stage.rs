@@ -1394,7 +1394,7 @@ impl Gate {
             Cue::Recovery => {
                 let brave = branch == b"ev_brave";
                 self.log(format!(
-                    "Anezka   /   Humanity {}   /   +5 XP",
+                    "The morning with Anezka: Humanity {} and 5 XP.",
                     if brave { "+1" } else { "-1" }
                 ));
                 self.reload = Some(self.snapshot().daylight(brave));
@@ -1442,7 +1442,7 @@ impl Gate {
             Cue::Geza => j.archbishop = true,
             Cue::Reunion if !j.watch.reunion => {
                 j.watch.reunion = true;
-                self.log("Anezka   /   +15 XP".into());
+                self.log("You met Anezka again   /   +15 XP".into());
             }
             Cue::Vigil => {
                 j.watch.sworn = true;
@@ -1468,11 +1468,11 @@ impl Gate {
             }
             Cue::Locket if !j.watch.locket => {
                 j.watch.locket = true;
-                self.log("Anezka’s locket   /   +5 XP".into());
+                self.log("You have Anezka’s locket   /   +5 XP".into());
             }
             Cue::Report if !j.reported => {
                 j.reported = true;
-                self.log("Reported to Geza   /   +10 XP".into());
+                self.log("You reported to Geza   /   +10 XP".into());
             }
             Cue::Smith => {
                 j.smith = true;
@@ -1495,7 +1495,7 @@ impl Gate {
             }
             Cue::SaintJude => {
                 j.saint_jude = true;
-                self.log("Recovered   /   Amulet of Saint Jude".into());
+                self.log("You have the Amulet of Saint Jude.".into());
                 self.save(false);
                 if let Some(i) = self.story.mine_exit.take() {
                     self.use_site(h, i);

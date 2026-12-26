@@ -310,7 +310,7 @@ impl Gate {
         if !std::mem::replace(&mut foe.condition.stumble, true) {
             let line = format!(
                 "{} stumbles. One fewer die on their next attack.",
-                foe.name()
+                self.log_name(b.who)
             );
             self.relic_log(b.to, Item::Staff, Some(b.who), line);
         }

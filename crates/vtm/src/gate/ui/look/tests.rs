@@ -136,7 +136,7 @@ const BLOCKS: &[Block] = &[
         p.weight(r, 0.7, Some(1.1), 0.9)
     }),
     ("heading", [180., 28.], |p, r| p.heading(r, LONG)),
-    ("pair", [180., 24.], |p, r| p.pair(r, LONG, "+12 %", IVORY)),
+    ("pair", [180., 24.], |p, r| p.pair(r, LONG, "+12%", IVORY)),
     ("nothing", [220., 60.], |p, r| p.nothing(r, LONG)),
     ("field", [150., 30.], |p, r| {
         let entry = Entry::new(LONG, 60);

@@ -1,4 +1,5 @@
 //! What the places around the bar say and mean, at the moments that matter.
+use super::super::screen::place::LogSize;
 use super::{super::*, *};
 use crate::gate::{
     Action, Attack, FireMode, Gate, Gun, HERO, Item, Panel, Phase, Plan, Site, SiteKind,
@@ -245,23 +246,71 @@ fn click_on_a_cost_reduces_the_bar_and_escape_ends_it() {
 }
 
 #[test]
-fn line_says_what_blocks_before_what_is_aimed() {
+fn line_says_what_is_aimed_and_no_more() {
     let (mut g, _h) = fight();
     let s = State::default();
     g.armed = Some(Attack::Strike);
     let v = line::view(&g, &s);
     assert_eq!(v.kind, line::Kind::Aim);
     assert!(v.text.contains(Attack::Strike.label()));
+    // Several foes around him change neither this line nor hide the next note.
+    let at = g.units[HERO].at;
+    for (n, i) in (g.team()..g.units.len()).enumerate() {
+        g.units[i].at = [at[0] + 4., at[1] + 4. * n as f32, at[2]];
+        g.units[i].engaged = true;
+    }
+    assert!(g.outnumbered(None) > 0, "{} foes", g.units.len() - g.team());
+    assert_eq!(line::view(&g, &s).text, v.text);
+    g.armed = None;
+    g.note = "Too far away.".into();
+    assert_eq!(line::view(&g, &s).text, "Too far away.");
     g.units[HERO].acted = true;
-    let v = line::view(&g, &s);
-    assert_eq!(v.kind, line::Kind::Block);
-    assert_eq!(v.text, plain(&g.reason(Action::QuickAttack)));
+    g.note.clear();
+    // The empty diamond says it, and the order of the turns who acts.
+    assert_eq!(line::view(&g, &s).kind, line::Kind::Nothing);
     g.phase = Phase::Enemy;
     g.turn = g.team();
-    let who = g.units[g.current()].name();
-    assert_eq!(line::view(&g, &s).text, format!("{who} acts."));
+    assert_eq!(line::view(&g, &s).kind, line::Kind::Nothing);
+    assert_eq!(turns::view(&g, &s).unwrap().status, g.units[g.turn].name());
+    // What the log shows stands there alone, a refusal has only this line.
+    g.note = "Giant Rat misses.".into();
+    g.history.insert(0, g.note.clone());
+    assert_eq!(line::view(&g, &s).kind, line::Kind::Nothing);
+    g.settings.screen.log = LogSize::Shut;
+    assert_eq!(line::view(&g, &s).text, "Giant Rat misses.");
+    g.settings.screen.log = LogSize::Small;
+    g.note = "Too far away.".into();
+    assert_eq!(line::view(&g, &s).kind, line::Kind::Note);
     assert_eq!(plain("One   /   Two   three"), "One. Two. three");
     assert_eq!(plain("Fine."), "Fine.");
+}
+#[test]
+fn whoever_lies_on_the_ground_is_told_how_to_stand_up() {
+    let (mut g, h) = fight();
+    let (s, mut held) = (State::default(), State::default());
+    g.hud.new_screen = true;
+    g.units[HERO].condition.prone = true;
+    g.remaining = 0.;
+    for note in ["", "Prone   /   Shoot or stand [Shift+K]"] {
+        g.note = note.into();
+        let v = line::view(&g, &s);
+        assert_eq!(
+            v.text,
+            "On the ground. Click here to stand up and end your turn."
+        );
+        assert_eq!(line::tip(&g, &v, line::ID).unwrap().title, "Stand up");
+    }
+    assert_eq!(g.walk_reason(), "Stand up first.");
+    // A refusal is read first, then the line is back.
+    g.note = "Too far away.".into();
+    assert_eq!(line::view(&g, &s).text, "Too far away.");
+    g.note.clear();
+    let v = line::view(&g, &s);
+    let stand = act(line::touch(&v, &mut held, &click(line::ID))).unwrap();
+    g.act(&h, stand);
+    assert!(!g.units[HERO].condition.prone, "{}", g.note);
+    g.note.clear();
+    assert_eq!(line::view(&g, &s).kind, line::Kind::Nothing);
 }
 #[test]
 fn line_does_not_repeat_the_question() {
@@ -294,9 +343,11 @@ fn medallion_shows_movement_and_whose_turn_it_is() {
     let s = State::default();
     let (_, most) = cost::metres(&g);
     g.remaining = most * crate::gate::METRE / 2.;
-    assert!((close::view(&g, &s).ring - 0.5).abs() < 0.01);
+    let v = close::view(&g, &s);
+    assert!((v.ring - 0.5).abs() < 0.01 && !v.calls);
     g.units[HERO].acted = true;
-    assert!(!close::view(&g, &s).gem);
+    let v = close::view(&g, &s);
+    assert!(!v.gem && v.calls, "nothing else is left to do");
     g.phase = Phase::Enemy;
     g.turn = g.team();
     let v = close::view(&g, &s);
@@ -348,6 +399,12 @@ fn tooltip_of_a_place_names_the_key_that_does_the_same() {
         g.sites = vec![place(kind, name)];
         let v = line::view(&g, &s);
         assert_eq!((v.kind, v.text.as_str()), (line::Kind::Offer, line));
+        // Its name and key over the thing itself are enough.
+        let named = State {
+            named: Some(0),
+            ..State::default()
+        };
+        assert_eq!(line::view(&g, &named).kind, line::Kind::Nothing);
         let tip = line::tip(&g, &v, line::ID).unwrap();
         assert_eq!(tip.title, name);
         assert_eq!(
@@ -420,6 +477,20 @@ fn an_attack_asks_with_keys() {
     assert_eq!((last.act, last.name.as_ref()), (Action::End, "Take it"));
     assert_eq!(v.rows.iter().filter(|r| r.best).count(), 1);
 
+    // The best answer is the marked one from the start.
+    assert!(v.rows[v.hot.unwrap()].best);
+    // Two short columns, and the side keys go from one to the other.
+    let split = v.split().unwrap();
+    assert!(split.max(v.rows.len() - split) <= 3, "{split}");
+    let mut other = State::default();
+    choice::point(&v, &mut other, Some(choice::row(0)));
+    let first = choice::view(&g, &other).unwrap();
+    choice::press(&first, &mut other, Dik::RIGHT);
+    let side = choice::view(&g, &other).unwrap();
+    assert_eq!(side.hot, Some(split));
+    choice::press(&side, &mut other, Dik::LEFT);
+    assert_eq!(choice::view(&g, &other).unwrap().hot, Some(0));
+
     // Enter takes the row under the pointer.
     choice::point(&v, &mut s, Some(choice::row(v.rows.len() - 1)));
     let v = choice::view(&g, &s).unwrap();
@@ -427,6 +498,27 @@ fn an_attack_asks_with_keys() {
         act(choice::press(&v, &mut s, Dik::RETURN)),
         Some(Action::End)
     );
+}
+
+#[test]
+fn after_a_lost_turn_the_box_says_that_a_defense_is_free() {
+    let (mut g, _h) = open("world reaction", Fill::Plain);
+    let s = State::default();
+    let guard = |r: &&choice::Row| matches!(r.act, Action::Defend(_));
+    let pair = |r: &choice::Row| matches!(r.act, Action::Plan(_));
+    let v = choice::view(&g, &s).unwrap();
+    assert!(v.more && !v.head.contains("costs none"), "{}", v.head);
+    assert!(v.rows.iter().filter(guard).all(|r| r.cost == "your turn"));
+    assert!(v.rows.iter().any(pair));
+    // The round before went by without a turn.
+    g.round = 5;
+    g.units[HERO].condition.denied = 4;
+    let v = choice::view(&g, &s).unwrap();
+    let says = "The last turn was lost, so a defense costs none.";
+    assert!(v.head.ends_with(says), "{}", v.head);
+    assert!(!v.more && !v.rows.iter().any(pair));
+    assert!(v.rows.iter().filter(guard).count() > 1);
+    assert!(v.rows.iter().all(|r| r.cost == "no turn"));
 }
 
 /// The foe of the open fight comes to its blow.
@@ -553,11 +645,16 @@ fn second_blow_of_a_split_turn_asks() {
     let s = State::default();
     let v = choice::view(&g, &s).unwrap();
     assert!(v.kind == choice::Kind::Follow);
+    // Two foes have this name: the question tells which one, and the panel at
+    // the upper edge has nothing to add.
+    assert!(v.name.ends_with(" 1"), "{}", v.name);
+    let panel = target::view(&g, &s).unwrap();
+    assert_eq!(panel.strike, None);
     // What cannot be done has a reason and no chance.
     assert!(v.rows[0].off.is_some() != v.rows[0].chance.is_some());
     let acts: Vec<_> = v.rows.iter().map(|r| r.act).collect();
     assert_eq!(acts, [Action::QuickAttack, Action::End]);
-    assert_eq!(cost::view(&g, &s).parts[0].text, "Follow-up");
+    assert_eq!(cost::view(&g, &s).parts[0].text, "1 action");
 }
 
 fn spell(g: &mut Gate, art: Gift) {
@@ -588,7 +685,11 @@ fn a_spell_can_be_broken_in_front_of_every_question() {
     // Short in the row, whole in the tooltip.
     assert!(v.rows[n].note.ends_with("Harder to defend"));
     let tip = choice::tip(&g, &v, choice::row(n)).unwrap();
-    assert!(matches!(&tip.rows[0], Say::Text(t) if t.contains("Willpower")));
+    assert!(
+        tip.rows
+            .iter()
+            .any(|r| matches!(r, Say::Text(t) if t.contains("Willpower")))
+    );
     choice::touch(&v, &mut s, &click(choice::EVERY));
     let v = choice::view(&g, &s).unwrap();
     let does = act(choice::press(&v, &mut s, Dik(n as u8 + 2)));
@@ -675,7 +776,7 @@ fn a_follow_up_without_a_foe_asks_for_one() {
     second(&mut g, false);
     g.target = None;
     let v = choice::view(&g, &State::default()).unwrap();
-    assert_eq!(v.head, "Choose a foe for action 2.");
+    assert_eq!(v.head, "Choose a foe for move 2 of your turn.");
     assert_eq!(v.rows[0].off.as_deref(), Some("Choose a foe first."));
     assert_eq!((v.rows[1].act, v.hot), (Action::End, Some(1)));
     second(&mut g, true);

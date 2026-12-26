@@ -8,11 +8,12 @@ use super::{
     menu::{Does, Line, Menu, Pick},
     pick::Picked,
     spot::{
-        Button, Grid, Id, Key, Point, Reason, Rect, Spot, Spots, Surface, Track, Traits, Unit,
-        within,
+        Button, Field, Grid, Id, Key, Point, Reason, Rect, Spot, Spots, Surface, Track, Traits,
+        Unit, within,
     },
     tip::{self, Tip},
     window::Win,
+    windows::parts,
 };
 use crate::gate::{inventory::Slot, party::Person};
 
@@ -21,6 +22,8 @@ use crate::gate::{inventory::Slot, party::Person};
 pub enum Verb {
     /// Wear, use or take: the most useful thing of the place.
     Main,
+    /// Put on, take off or use, also where a double-click sells or stores.
+    Wear,
     Compare,
     Split,
     Give(Person),
@@ -33,6 +36,20 @@ pub enum Verb {
     Favourite,
     Bar,
     Examine,
+    /// Set the picked jewel into the piece with this mark.
+    Set(u64),
+    /// Learn this power from the picked scroll.
+    Learn(u8),
+    /// So many of the picked stack, after the question for the number.
+    Part(u16, Part),
+}
+/// Where a part of a stack goes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Part {
+    Give(Person),
+    Store,
+    Drop,
+    Sell,
 }
 /// New commands. They stand in the shared enum as `Action::Ui(Order)`, so they
 /// stay small and `Copy`, and must never hold an `Id` or an `Action`.
@@ -46,6 +63,8 @@ pub enum Order {
     Open(Person, Win, u8),
     Items(Verb),
     Press(Button),
+    /// Something a part of a window does itself.
+    Deed(parts::Deed),
 }
 
 /// What the kit has to know from the game. The rules stay there.
@@ -54,7 +73,19 @@ pub trait Game {
     /// The keys a grid shows, filtered and sorted: `Id::Cell(grid, n)` holds the
     /// n-th of them. Empty for a closed grid.
     fn order(&self, grid: Grid) -> Vec<Key>;
+    /// What Ctrl+A means. Differs where a search only dims the rest.
+    fn found(&self, grid: Grid) -> Vec<Key> {
+        self.order(grid)
+    }
+    /// Somebody has it on: a range and Ctrl+A leave it where it is.
+    fn equipped(&self, _grid: Grid, _key: Key) -> bool {
+        false
+    }
     fn count(&self, grid: Grid, key: Key) -> u16;
+    /// What it is, for the sound it makes.
+    fn item(&self, _grid: Grid, _key: Key) -> Option<super::super::Item> {
+        None
+    }
     /// May this be dropped there? `Id::World` is the ground.
     fn verdict(&self, load: Load, picked: &Picked, onto: Id) -> Verdict;
     /// Title and rows of the menu of a thing, always the same rows.
@@ -65,6 +96,14 @@ pub trait Game {
     /// What is seen at the pointer while this is carried.
     fn held(&self, _load: Load, _picked: &Picked) -> super::look::Held {
         super::look::Held::default()
+    }
+    /// What the selected things weigh together, for the head of their menu.
+    fn weight(&self, _picked: &Picked) -> String {
+        String::new()
+    }
+    /// What each number of the question "how many" costs or brings.
+    fn worth(&self, _grid: Grid, _key: Key, _then: &Then, _most: u16) -> Vec<String> {
+        Vec::new()
     }
     /// Whether this window can be drawn. The command for any other one goes
     /// back to the game.
@@ -88,8 +127,10 @@ pub enum Out {
         count: Option<u16>,
     },
     Reply(Then, Reply),
-    /// Say this at the pointer.
+    /// A click on something that is off: say this at the pointer.
     Refused(Id, Reason),
+    /// Something carried was let go where it cannot lie.
+    Unfit(Id, Reason),
     /// A key nobody in front wanted.
     Key(Stroke),
 }
@@ -113,6 +154,8 @@ pub struct Layers {
     asleep: bool,
     /// The list of the picture before, to be filled again.
     spare: Vec<Spot>,
+    /// The front window of the shown picture.
+    front: Option<Win>,
 }
 
 impl Ui {
@@ -157,6 +200,13 @@ impl Ui {
         if gone {
             self.cancel();
         }
+        let front = self.windows.front();
+        if std::mem::replace(&mut self.layers.front, front) != front && front.is_some() {
+            // The words of a place beside it would lie over the window just called.
+            self.tips.hush();
+        }
+        self.walk_ends();
+        self.step_on(now);
         self.settle(now, game, false);
     }
     /// Writes into every cell what the player sees there. Until the next picture
@@ -241,6 +291,18 @@ impl Ui {
             None => Hit::WORLD,
         }
     }
+    /// An arrow key has gone on to this thing.
+    pub fn lead(&mut self, grid: Grid, key: Key) {
+        self.led = Some((grid, key));
+        self.walk_off();
+        self.tips.led();
+    }
+    /// Not there while the list still rolls to it.
+    fn led_spot(&self) -> Option<&Spot> {
+        let (grid, key) = self.led?;
+        let here = |s: &&Spot| matches!(s.id, Id::Cell(g, _) if g == grid) && s.key == Some(key);
+        self.spots.iter().find(here)
+    }
     /// Where a thing was drawn in the last picture.
     pub fn spot(&self, id: Id) -> Option<&Spot> {
         self.spots.iter().rev().find(|s| s.id == id)
@@ -261,13 +323,24 @@ impl Ui {
         let tip = game.tip(id, self.gesture.mods.alt).or_else(why)?;
         Some((tip, rect, self.tips.strength(now, self.motion)))
     }
+    /// Ctrl+F: the next letters go into the search of this window.
+    pub fn write_in(&mut self, win: Win) {
+        self.write(Field::Search(win));
+    }
+    pub fn write(&mut self, field: Field) {
+        self.entry(field).select_all();
+        self.focus = Some(field);
+    }
     pub fn search(&mut self, win: Win) -> &mut Entry {
+        self.entry(Field::Search(win))
+    }
+    pub fn entry(&mut self, field: Field) -> &mut Entry {
         let i = self
             .searches
             .iter()
-            .position(|(w, _)| *w == win)
+            .position(|(f, _)| *f == field)
             .unwrap_or_else(|| {
-                self.searches.push((win, Entry::new("", 40)));
+                self.searches.push((field, Entry::new("", 40)));
                 self.searches.len() - 1
             });
         &mut self.searches[i].1
@@ -279,6 +352,10 @@ impl Ui {
         let lost = s.what == Motion::Lost;
         let moved = !self.layers.present || s.what == Motion::Move && s.at != self.gesture.at;
         self.fresh(game);
+        if moved || matches!(s.what, Motion::Down(_) | Motion::Wheel(_) | Motion::Lost) {
+            self.led = None;
+            self.walk_off();
+        }
         self.layers.present = !lost;
         let mut hit = if lost { Hit::WORLD } else { self.hit(s.at) };
         let mut outside = false;
@@ -294,7 +371,11 @@ impl Ui {
                 // The second half of a double-click on a cross, a row or an
                 // answer must not reach what lay behind it.
                 let first = self.gesture.second_of(s.at, s.ms, self.unit.scale);
-                outside |= side == Side::Left && first.is_some_and(|f| !self.alive(f.on));
+                let gone = |f: Hit| {
+                    let row = f.on == Surface::Screen && hit.on == Surface::World;
+                    !self.alive(f.on) || row && self.spot(f.id).is_none()
+                };
+                outside |= side == Side::Left && first.is_some_and(gone);
                 if outside {
                     hit = Hit::block(Surface::Menu);
                 }
@@ -306,6 +387,7 @@ impl Ui {
             }
             _ => {}
         }
+        self.sounds.mouse(s.what);
         for t in self.gesture.feed(s, hit, self.unit.scale) {
             self.said.push(t);
             self.touch(t, hit, s.ms, game, &mut out);
@@ -317,20 +399,28 @@ impl Ui {
         out
     }
 
-    fn touch(&mut self, t: Touch, hit: Hit, now: Ms, game: &dyn Game, out: &mut Vec<Out>) {
+    pub(super) fn touch(
+        &mut self,
+        t: Touch,
+        hit: Hit,
+        now: Ms,
+        game: &dyn Game,
+        out: &mut Vec<Out>,
+    ) {
         match t.kind {
             Kind::Press => {
+                self.hear_press(t.id);
                 if let Surface::Win(w) = hit.on {
                     self.windows.raise(w);
                 }
                 let search = match t.id {
-                    Id::Field(super::spot::Field::Search(w)) => Some(w),
+                    Id::Field(f) if f.searched().is_some() => Some(f),
                     _ => None,
                 };
-                if let Some(w) = search
+                if let Some(f) = search
                     && self.focus != search
                 {
-                    self.search(w).select_all();
+                    self.entry(f).select_all();
                 }
                 self.focus = search;
             }
@@ -402,6 +492,7 @@ impl Ui {
             Load::Old => out.push(Out::Touch(t)),
             _ => {}
         }
+        self.hear_lift(load, game);
         self.carry = Some(Carry {
             load,
             from: t.id,
@@ -420,7 +511,9 @@ impl Ui {
     /// The verdict for a target under the pointer. The same answer lights it up,
     /// gives the word at the pointer and decides at the drop.
     fn verdict(&self, load: Load, onto: Hit, game: &dyn Game) -> Option<Verdict> {
-        if load.own() || !(onto.traits.has(Traits::TAKES) || onto.id == Id::World) {
+        // A portrait can be let go anywhere: beside the others it leaves them.
+        let everywhere = matches!(load, Load::Face(_));
+        if load.own() || !(onto.traits.has(Traits::TAKES) || onto.id == Id::World || everywhere) {
             return None;
         }
         if matches!(load, Load::Items(_)) && self.picked.keys.is_empty() {
@@ -500,6 +593,7 @@ impl Ui {
                         return;
                     }
                 }
+                self.sounds.landed(c.load);
                 out.push(Out::Drop {
                     load: c.load,
                     onto,
@@ -507,7 +601,7 @@ impl Ui {
                     count: None,
                 });
             }
-            Some((onto, Verdict::No(why))) => out.push(Out::Refused(onto, why)),
+            Some((onto, Verdict::No(why))) => out.push(Out::Unfit(onto, why)),
             None => {}
         }
     }
@@ -543,6 +637,7 @@ impl Ui {
             return;
         }
         let act = spot.and_then(|s| s.act);
+        self.sounds.clicked(t, act, &hit);
         match t.id {
             Id::Block(Surface::Win(_)) => self.unpick(t.mods),
             Id::Block(_)
@@ -553,6 +648,10 @@ impl Ui {
             | Id::Rail(_)
             | Id::Ask(_) => {}
             Id::Close(w) => self.close(w, now),
+            // A page that has not come over yet is an old window.
+            Id::Page(w, page) if !game.stands(w, page) => {
+                out.push(Out::Do(Does::Order(Order::Toggle(w, page))));
+            }
             Id::Page(w, page) => self.windows.turn(w, page),
             Id::Menu(depth, row) => {
                 // The submenu of another row than the one the player saw.
@@ -571,7 +670,12 @@ impl Ui {
             }
             Id::Cell(..) => {
                 match Self::thing(&hit, game) {
-                    Some((grid, key)) => self.picked.click(grid, key, t.mods, &game.order(grid)),
+                    Some((grid, key)) => {
+                        self.picked.click(grid, key, t.mods, &game.order(grid));
+                        if t.mods.shift {
+                            self.picked.loosen(|g, k| game.equipped(g, k));
+                        }
+                    }
                     None if hit.key.is_some() => return,
                     None => self.unpick(t.mods),
                 }
@@ -625,11 +729,37 @@ impl Ui {
         self.cancel();
         self.tips.hush();
         self.focus = None;
-        self.menu = Some(Menu::new(at, title, rows));
+        let mut menu = Menu::new(at, title, rows);
+        if let (true, Some(grid)) = (items && self.picked.keys.len() > 1, self.picked.grid) {
+            let held = game.held(Load::Items(grid), &self.picked);
+            menu.icons = held.icons.into_iter().flatten().map(|i| i.0).collect();
+            menu.note = game.weight(&self.picked);
+        }
+        self.menu = Some(menu);
         self.layers.menu += 1;
         self.layers.menu_on = hit.on;
         self.layers.menu_items = items;
         true
+    }
+    /// A menu below a button, or without one a second menu for the picked
+    /// things, where the first one was.
+    pub fn show_menu(&mut self, by: Option<Id>, title: String, rows: Vec<Line>) {
+        let picked = self.picked.grid.zip(self.picked.keys.first());
+        let mut spots = self.spots.iter().rev();
+        let own = spots.find(|s| match (s.id, picked) {
+            (id, _) if by.is_some() => by == Some(id),
+            (Id::Cell(g, _), Some((grid, key))) => g == grid && s.key == Some(*key),
+            _ => false,
+        });
+        let Some((on, r)) = own.map(|s| (s.on, s.rect)) else {
+            return;
+        };
+        let at = self.unit.design([r[0] + r[2] / 2., r[1] + r[3] / 2.]);
+        self.cancel();
+        self.tips.hush();
+        (self.focus, self.menu) = (None, Some(Menu::new(at, title, rows)));
+        self.layers.menu += 1;
+        (self.layers.menu_on, self.layers.menu_items) = (on, by.is_none());
     }
     /// The menu key: the thing under the pointer, else the last one selected.
     fn menu_by_key(&mut self, game: &dyn Game) -> bool {
@@ -684,7 +814,13 @@ impl Ui {
                     _ => 0,
                 };
                 if one > 1 {
-                    let ask = self.split(one, Then::Items(Verb::Split), game);
+                    // Beside a merchant a number sells or buys.
+                    let then = Then::Items(match self.picked.grid {
+                        Some(Grid::Trader) => Verb::Buy,
+                        Some(Grid::Bag(_)) if self.windows.open(Win::Trade) => Verb::Sell,
+                        _ => Verb::Split,
+                    });
+                    let ask = self.split(one, then, game);
                     self.question(ask);
                 }
             }
@@ -695,7 +831,11 @@ impl Ui {
     fn split(&self, most: u16, then: Then, game: &dyn Game) -> Ask {
         let load = Load::Items(self.picked.grid.unwrap_or(Grid::Storage));
         let icon = game.held(load, &self.picked).icons[0].map(|i| i.0);
-        Ask::split(&self.title(game), most, then).about("", icon)
+        let mut ask = Ask::split(&self.title(game), most, then).about("", icon);
+        if let (Some(grid), [key]) = (self.picked.grid, &self.picked.keys[..]) {
+            ask.worth = game.worth(grid, *key, &ask.then, most);
+        }
+        ask
     }
     /// The name of the one selected thing.
     fn title(&self, game: &dyn Game) -> String {
@@ -735,7 +875,7 @@ impl Ui {
                         mods,
                         count: Some(n),
                     }),
-                    Verdict::No(why) => out.push(Out::Refused(onto, why)),
+                    Verdict::No(why) => out.push(Out::Unfit(onto, why)),
                 }
             }
             (Then::Do(does), Reply::Yes) => self.run(does, now, game, out),
@@ -743,7 +883,9 @@ impl Ui {
         }
     }
     fn close(&mut self, w: Win, now: Ms) {
-        self.windows.close(w, now);
+        if self.windows.close(w, now) {
+            self.windows.shut_by_hand(now);
+        }
         if let Win::Tip(n) = w {
             self.pins.drop(n);
         }
@@ -753,6 +895,11 @@ impl Ui {
         let Some((tip, rect, _)) = self.tip(now, game) else {
             return false;
         };
+        self.keep_tip(tip, rect, now);
+        true
+    }
+    /// Keeps a tooltip as a small window beside its thing.
+    pub fn keep_tip(&mut self, tip: Tip, rect: Rect, now: Ms) {
         let slot = self.pins.pin(tip);
         let win = Win::Tip(slot);
         let [_, _, w, h] = win.start(self.windows.area);
@@ -761,7 +908,6 @@ impl Ui {
         self.windows.put(win, [x, y, w, h]);
         self.windows.show(win, 0, now);
         self.tips.hush();
-        true
     }
 
     // --- keys ---------------------------------------------------------------
@@ -778,13 +924,14 @@ impl Ui {
         out
     }
     fn own_key(&mut self, s: Stroke, now: Ms, game: &dyn Game, out: &mut Vec<Out>) -> bool {
-        if let Some(w) = self.focus {
+        if let Some(f) = self.focus {
             if matches!(s.code, Code::Esc | Code::Enter) {
                 self.focus = None;
-                return true;
+                // The save window ends its name field itself.
+                return f != Field::Search(Win::Saves);
             }
             // Letters with Ctrl never reach the game from here either.
-            if self.search(w).stroke(s) || matches!(s.code, Code::Char(_)) {
+            if self.entry(f).stroke(s) || matches!(s.code, Code::Char(_)) {
                 return true;
             }
         }
@@ -808,6 +955,8 @@ impl Ui {
         }
         match s.code {
             Code::Esc => match self.windows.front() {
+                // Defeat and the end of a chapter close by their answers only.
+                Some(Win::End) => false,
                 Some(w) => {
                     self.close(w, now);
                     true
@@ -818,10 +967,17 @@ impl Ui {
                 let Some(grid) = self.grid() else {
                     return false;
                 };
-                self.picked.all(grid, &game.order(grid));
+                self.picked.all(grid, &game.found(grid));
+                self.picked.loosen(|g, k| game.equipped(g, k));
                 true
             }
-            Code::Char('T') if !s.mods.ctrl && !s.mods.shift => self.pin(now, game),
+            // A thing is examined instead, which the item windows know. With
+            // Alt its long tooltip stays.
+            Code::Char('T') if !s.mods.ctrl && !s.mods.shift => {
+                let hot = self.hot.and_then(|h| self.spot(h.0));
+                let thing = hot.is_some_and(|spot| spot.key.is_some());
+                (s.mods.alt || !thing) && self.pin(now, game)
+            }
             Code::Menu => self.menu_by_key(game),
             Code::F(10) if s.mods.shift => self.menu_by_key(game),
             _ => false,
@@ -834,7 +990,7 @@ impl Ui {
             Id::Cell(grid, _) => Some(grid),
             _ => None,
         };
-        let front = Surface::Win(self.windows.front()?);
+        let front = Surface::Win(self.windows.page()?);
         let shown = |g: &Grid| {
             let cell = |s: &Spot| of(s.id) == Some(*g) && self.alive(s.on);
             self.spots.iter().any(cell)
@@ -872,15 +1028,27 @@ impl Ui {
         {
             self.menu = None;
         }
-        if self.focus.is_some_and(|w| !self.windows.open(w)) {
+        let open = |f: Field| f.searched().is_some_and(|w| self.windows.open(w));
+        if self.focus.is_some_and(|f| !open(f)) {
             self.focus = None;
         }
+        // The next time a window opens it shows everything again.
+        let drawn = self.windows.drawn();
+        let seen = |f: Field| drawn.iter().any(|w| Some(w.win) == f.searched());
+        self.searches.retain(|(f, _)| seen(*f));
         self.follow(now, game);
         self.look(now, moved);
     }
     fn look(&mut self, now: Ms, moved: bool) {
         let awake = self.layers.present && !self.layers.asleep;
         let hit = awake.then(|| self.hit(self.gesture.at));
+        let hit = if self.led.is_some() {
+            self.led_spot().map(Hit::from)
+        } else if self.walking() && self.menu.is_none() && !self.asking() {
+            self.walk_spot().map(Hit::from)
+        } else {
+            hit
+        };
         let hold = self.gesture.hold();
         let hot = hit.filter(|h| match hold {
             // The pressed spot owns the pointer: nothing else lights up.
@@ -890,6 +1058,7 @@ impl Ui {
         let hot = hot.filter(|h| !matches!(h.id, Id::World | Id::Block(_)));
         if self.hot.map(|h| h.0) != hot.map(|h| h.id) {
             self.hot = hot.map(|h| (h.id, now));
+            self.hear_reach(moved, now);
         }
         self.glow.set(hot.map(|h| h.id), now, self.motion);
         let quiet = hold.is_some() || self.menu.is_some();

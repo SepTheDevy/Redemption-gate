@@ -10,7 +10,7 @@ mod sample;
 mod technique;
 pub use equipment::{Edge, Kit};
 pub use parts::{
-    CEILING, Cause, Causes, Field, GEAR, Ledger, Part, STANDARD, Tally, UNKNOWN, WEAPON,
+    CEILING, Cause, Causes, FIRE_SOAK, Field, GEAR, Ledger, Part, STANDARD, Tally, UNKNOWN, WEAPON,
 };
 pub use technique::{Technique, Trade};
 
@@ -1360,7 +1360,7 @@ pub fn strike_share(
     }
     if action == Attack::Jet {
         s.damage.successes = 1;
-        s.soak = Roll::make(victim.fortitude, 5, false, &mut die);
+        s.soak = Roll::make(victim.fortitude, FIRE_SOAK, false, &mut die);
         s.lost = 1u8.saturating_sub(s.soak.successes);
         s.reduce_harm(*victim, false);
         victim.injure(s.damage_type, s.lost);
@@ -1394,9 +1394,7 @@ pub fn strike_share(
     }
     // DA20 p. 221. Only a paid response to a physical attack reaches
     // this path. Fire and sunlight have separate environmental rolls.
-    if victim.mods.active_fortitude {
-        s.automatic_soak = victim.fortitude;
-    }
+    s.automatic_soak = action.sure_soak(*victim);
     s.lost = s
         .damage
         .successes

@@ -88,6 +88,7 @@ mod party;
 mod turns;
 mod ui;
 pub(crate) use ui::kit::{Files, Kit};
+pub(crate) use ui::world::ground::Marks as GroundMarks;
 mod vitae;
 mod wits;
 use party::{Party, Person};
@@ -492,6 +493,8 @@ struct Walk {
     /// What this body had walked in its turn before.
     begun: f32,
     tow: Option<relics::Tow>,
+    /// A combined move that begins where this way ends.
+    then: Option<Plan>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Goal {
@@ -597,6 +600,7 @@ pub struct Gate {
     wolf_models: Vec<i32>,
     story: prague::Stage,
     shelf: transfer::Shelf,
+    items: ui::windows::Items,
     /// The new interface. It lives only while the game runs.
     ui: ui::Ui,
     tempo: ui::world::turns::Tempo,
@@ -678,6 +682,7 @@ impl Gate {
             wolf_models: Vec::new(),
             story: Default::default(),
             shelf: Default::default(),
+            items: Default::default(),
             ui: Default::default(),
             tempo: Default::default(),
         }
@@ -772,8 +777,10 @@ impl Gate {
         } else if self.saves.is_some() {
             // The good one may still wait for the disk. Its result comes first.
             self.settle_saves();
-            self.unsaved = true;
-            self.message("Save failed. Invalid checkpoint");
+            // Told once, not again at every door.
+            if !std::mem::replace(&mut self.unsaved, true) {
+                self.message("Save failed. Your last save is kept.");
+            }
         }
     }
     fn action_free(&self) -> bool {

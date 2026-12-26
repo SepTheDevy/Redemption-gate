@@ -90,6 +90,19 @@ impl JourneyAudit {
         let id = g.map.control_links.get(&id).copied().unwrap_or(id);
         g.act(h, Action::Site(id));
         self.routes += 1;
+        // The place may belong to somebody who said his part and looks away.
+        // Then no talk opens there and the party has to go for him.
+        if g.walk.is_none()
+            && !g.cinematic()
+            && g.phase == Phase::Explore
+            && let Event(key) = visit
+            && let Some(i) = (g.team()..g.units.len()).find(|&i| {
+                g.units[i].key == key && g.units[i].alive() && !g.units[i].kind.neutral()
+            })
+            && !g.walk_to(h, HERO, g.units[i].at, Goal::Enemy(i))
+        {
+            g.open_attack(h, i, Attack::Strike);
+        }
         if g.walk.is_none()
             && !g.cinematic()
             && g.reload.is_none()
@@ -259,16 +272,20 @@ impl JourneyAudit {
             }
             9 if i != 6 => return self.guide(g, input, t),
             9 => {
+                // Whoever stood in the way out of the abbey counts as well.
+                let kills = |c: &Campaign| c.ledger().0.iter().map(|r| r.kills).sum::<u32>();
+                let earned = if self.alternate { 550 } else { 500 } + kills(&g.campaign)
+                    - kills(start).min(kills(&g.campaign));
                 if !s.warned()
                     || s.returning_nod()
                     || s.city.stock != 1
-                    || g.campaign.source_xp()
-                        != start.source_xp() + if self.alternate { 55 } else { 50 }
+                    || g.campaign.ledger().original() != start.ledger().original() + earned
                 {
                     return Err(format!(
-                        "Invalid handoff {:?} XP {}",
+                        "Invalid handoff {:?} XP {}, {} earned of {earned}",
                         s.city,
-                        g.campaign.xp()
+                        g.campaign.xp(),
+                        g.campaign.ledger().original() - start.ledger().original()
                     ));
                 }
                 self.detour = 10;

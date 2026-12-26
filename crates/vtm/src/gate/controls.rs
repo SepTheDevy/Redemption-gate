@@ -1,5 +1,6 @@
 //! Keyboard, pointer, overlays, and the same commands used by the hotbar.
 use super::transfer::{Holder, Pick};
+use super::ui::sounds::Sound as Heard;
 use super::*;
 use render::world3d::projection::View;
 impl Item {
@@ -9,6 +10,24 @@ impl Item {
         self != Self::Torch && bar::USABLE.contains(&self)
     }
 }
+impl Campaign {
+    /// What this person, who has to be in front, cannot use for a reason of
+    /// the body.
+    pub(super) fn cannot_use(&self, i: Item, wounds: u8) -> Option<&'static str> {
+        match i {
+            Item::Flask => match self.vitae() {
+                None => Some("Only vampires can drink Vitae."),
+                Some(v) if v.pool >= v.limits().0 => Some("Blood pool full."),
+                _ => None,
+            },
+            Item::Remedy if !self.infected => Some("No fever to cure."),
+            _ if i.healing() > 0 && self.vitae().is_some() => Some("Use blood healing instead."),
+            _ if i.healing() > 0 && wounds == 0 => Some("Already at full health."),
+            _ => None,
+        }
+    }
+}
+
 impl Gate {
     /// Why the hero cannot aim or delay in this turn. Extra or halved metres
     /// change how far they may walk, not whether they have walked.
@@ -136,17 +155,7 @@ impl Gate {
         if self.rules.surprise.is_some() {
             return Some("Finish the ambush first.");
         }
-        match i {
-            Item::Flask => match c.vitae() {
-                None => Some("Only vampires can drink Vitae."),
-                Some(v) if v.pool >= v.limits().0 => Some("Blood pool full."),
-                _ => None,
-            },
-            Item::Remedy if !c.infected => Some("No fever to cure."),
-            _ if i.healing() > 0 && c.vitae().is_some() => Some("Use blood healing instead."),
-            _ if i.healing() > 0 && self.hero().f.wounds == 0 => Some("Already at full health."),
-            _ => None,
-        }
+        c.cannot_use(i, self.hero().f.wounds)
     }
 
     pub(super) fn attack_item_reason(&self, k: Attack) -> &'static str {
@@ -183,13 +192,14 @@ impl Gate {
         }
     }
 
-    fn use_item(&mut self, h: &Handle, i: Item) {
+    pub(super) fn use_item(&mut self, h: &Handle, i: Item) {
         if i.is_stone() || i.is_scroll() {
             self.open_bench(Some(i));
             return;
         }
         if let Some(reason) = self.item_reason(i) {
             self.note = reason.into();
+            self.hear_no();
             return;
         }
         let b = &mut self.campaign.bag;
@@ -302,6 +312,7 @@ impl Gate {
         true
     }
     fn item_used(&mut self, h: &Handle, i: Item) {
+        self.ui.sounds.used(i, self.campaign.bag.worn(i));
         self.log(self.note.clone());
         self.armed = None;
         if i != Item::Torch {
@@ -311,7 +322,7 @@ impl Gate {
         if self.spends_action(i) {
             self.units[0].acted = true;
         }
-        if self.phase == Phase::Explore {
+        if self.phase == Phase::Explore && !self.shelf.lent {
             self.save(false);
         }
     }
@@ -351,6 +362,9 @@ impl Gate {
             return;
         }
         self.hud.world.follow = None;
+        if self.panel == Panel::World && self.unchain() {
+            return;
+        }
         if self.panel == Panel::World && self.disarm() {
             self.note = "Targeting cancelled.".into();
             return;
@@ -405,6 +419,17 @@ impl Gate {
             return;
         }
         if self.hold_back(h, cmd) {
+            return;
+        }
+        // Its hint on the screen has nothing left to teach.
+        self.hint_done(cmd);
+        if self.chained(h, cmd) {
+            return;
+        }
+        // The new window with the same things, once it has come over.
+        if let Open(panel) = cmd
+            && self.pass_on(panel, true)
+        {
             return;
         }
         match cmd {
@@ -714,7 +739,7 @@ impl Gate {
                 if let Some(i) = self.target {
                     self.panel = Panel::Examine(i);
                 } else {
-                    self.note = "Right-click an enemy to examine it.".into();
+                    self.note = "Right-click a foe to examine it.".into();
                 }
                 return;
             }
@@ -729,6 +754,7 @@ impl Gate {
                     self.note = self
                         .strike_reason(k, i)
                         .unwrap_or_else(|| self.reason(Against(i, k)));
+                    self.hear_no();
                 }
                 return;
             }
@@ -1019,16 +1045,17 @@ impl Gate {
                 return;
             }
             Focus(p) => {
-                self.focus_person(h, p);
+                self.lead(h, p);
                 return;
             }
             Target(i) if self.units.get(i).is_some_and(Unit::unseen) => {
                 self.note = "You cannot see that foe.".into();
+                self.hear_no();
                 return;
             }
             Target(i) if i > 0 && i < self.team() => {
                 if let Some(p) = self.units[i].person {
-                    self.focus_person(h, p)
+                    self.lead(h, p)
                 }
                 return;
             }
@@ -1141,6 +1168,7 @@ impl Gate {
                         .position(|&i| Some(i) == self.target)
                         .map_or(0, |n| (n + 1) % actors.len());
                     self.target = Some(actors[n]);
+                    self.hud.world.by_key = Some(self.hud.mouse);
                     if !self.hud.detached {
                         self.hud.anchor = None;
                     }
@@ -1183,7 +1211,7 @@ impl Gate {
             Aim if self.usable(cmd) => self.hold(),
             Delay if self.usable(cmd) => self.delay(),
             Sprint if self.usable(cmd) => {
-                self.armed = None;
+                self.disarm();
                 self.sprint = true;
                 self.remaining += self.walk_metres(HERO) * METRE;
                 self.aim = None;
@@ -1214,11 +1242,15 @@ impl Gate {
                 }
             }
             End if self.rules.stepping && self.phase == Phase::Explore => self.explore_turn(),
-            End if self.phase == Phase::React => self.enemy_swing(h),
+            End if self.phase == Phase::React => {
+                self.hear(Heard::EndTurn);
+                self.enemy_swing(h)
+            }
             // The strike that a relic forces falls first, then the turn ends.
             End if self.phase == Phase::Player && !self.compelled() => {
                 self.panel = Panel::World;
                 self.relic_pass();
+                self.hear(Heard::EndTurn);
                 self.end_turn();
             }
             Defend(d) if self.usable(cmd) => self.defend(h, d),
@@ -1257,7 +1289,7 @@ impl Gate {
                 if let Some(i) = self.nearby() {
                     self.use_site(h, i);
                 } else {
-                    self.note = "Move closer, or choose a gold marker on the map.".into();
+                    self.note = self.nothing_near().into();
                 }
             }
             Move(at) if self.movable() => {
@@ -1269,7 +1301,8 @@ impl Gate {
                 if let Some(i) = self.best_heal() {
                     self.use_item(h, i)
                 } else {
-                    self.note = "Out of elixirs.".into()
+                    self.note = "Out of elixirs.".into();
+                    self.hear_no();
                 }
             }
             _ => self.explain(cmd),
@@ -1373,8 +1406,10 @@ impl Gate {
                 match (self.panel, self.hud.hit(cursor)) {
                     (Panel::Maneuvers(_), Some(Action::SetSlot(n))) => self.set_slot(n, None),
                     (Panel::Inventory, Some(a)) if self.inspect(Some(a)) => {}
+                    // The new screen has its own menu, or none at this moment.
                     (Panel::World, Some(Action::Target(i)))
-                        if self.armed.is_none()
+                        if !self.new_screen()
+                            && self.armed.is_none()
                             && self.hud.world.power.is_none()
                             && self.walk.as_ref().is_none_or(|w| w.who != HERO)
                             && !self.queue.waiting()
@@ -1527,6 +1562,9 @@ impl Gate {
 
     fn key_event(&mut self, h: &Handle, k: Dik, down: bool, cursor: (i32, i32)) {
         self.keys.update_modifier(k, down);
+        if self.settings_key(k, down) {
+            return;
+        }
         if self.keys.listen.is_some() {
             self.capture_key(k, down);
             return;
@@ -1538,7 +1576,7 @@ impl Gate {
             self.act(h, Action::Screen(m));
             return;
         }
-        if self.stroke(h, k) {
+        if self.stroke(h, k) || self.held_still(k) {
             return;
         }
         if self.hud.split.is_some() {
@@ -1667,14 +1705,17 @@ impl Gate {
         self.story.enter_daylight(h, dt);
         self.watch_queue();
         let keys = input.take_key_events().events;
+        self.ui.sounds.key(keys.iter().any(|k| k.down));
         let chars = input.take_chars().events;
         let late = std::mem::take(&mut self.hud.late).into_iter();
         let mut mouse = late.chain(input.take_mouse_events().events).peekable();
         let motion = input.take_mouse_delta();
         let cursor = input.cursor();
         self.hud.point(self.layout(), input.cursor_share());
+        self.watch_windows(h);
         if self.cinematic() {
             let mut command = None;
+            self.typed(h, &chars);
             for k in keys {
                 self.keys.update_modifier(k.dik, k.down);
                 if !k.down {
@@ -1682,6 +1723,9 @@ impl Gate {
                 }
                 if let Some(Action::Screen(m)) = self.bound_key(k.dik) {
                     self.act(h, Action::Screen(m));
+                    continue;
+                }
+                if self.stroke(h, k.dik) {
                     continue;
                 }
                 let a = match k.dik {
@@ -1700,12 +1744,13 @@ impl Gate {
                     | Action::Trade(..)
                     | Action::MarketPage
                     | Action::Close),
-                ) = self.scene_mouse(e)
+                ) = self.scene_mouse(h, e)
                 {
                     command.get_or_insert(a);
                 }
             }
             self.mouse_rests(h, input);
+            self.held_keys(h, input);
             h.run(|r, _| {
                 if self.story.talk.is_some() || self.story.shop.is_some() {
                     r.camera.set_dialogue_viewport(self.target_size());
@@ -1713,6 +1758,7 @@ impl Gate {
                     r.camera.set_mines_viewport(self.target_size(), 0.);
                 }
             });
+            let command = command.or_else(|| self.ui.wire.scene.take());
             self.scene_tick(h, dt, command);
             if !self.cinematic() {
                 self.update_view(h, cursor);
@@ -1789,7 +1835,7 @@ impl Gate {
                 self.keys.update_modifier(k, true);
             }
         }
-        self.keys.quiet = self.keyboard_taken();
+        self.held_keys(h, input);
         self.hud.labels = self.keys.down(input, Bind::Labels);
         self.hud.cones = self.keys.down(input, Bind::Cones);
         self.hud.held = self.keys.down(input, Bind::Prepare);

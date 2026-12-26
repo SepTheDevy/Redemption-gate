@@ -10,6 +10,8 @@ use super::hotbar::Edit;
 /// Real time a command waits. Long enough for a swing, short enough that the
 /// player still remembers it.
 pub(in crate::gate) const PATIENCE: u32 = 800;
+/// Why nothing is done after the action, where there is little room.
+pub(in crate::gate) const SPENT: &str = "No action left";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(in crate::gate) enum Order {
@@ -309,6 +311,7 @@ impl Gate {
             }
             Verdict::Refuse => {
                 self.note = self.busy_note(busy);
+                self.hear_no();
                 true
             }
         }
@@ -417,9 +420,7 @@ impl Gate {
             Action::Blood(p) => g.power_reason(p).map(Into::into),
             // The answer of the pointer has been asked before the press.
             Action::Against(..) | Action::Cast(..) => None,
-            Action::Interact if g.nearby().is_none() => {
-                Some("Move closer, or choose a gold marker on the map.".into())
-            }
+            Action::Interact if g.nearby().is_none() => Some(g.nothing_near().into()),
             Action::ToggleTurns if !g.world_runs() => Some("Close this window first.".into()),
             Action::QuickAttack | Action::WaitFor(_) => Some(g.reason(cmd)),
             _ if g.usable(cmd) => None,
@@ -572,6 +573,17 @@ impl Gate {
         }
     }
 
+    /// Whose moment it is, while the own figure cannot be told anything.
+    pub(in crate::gate) fn moment_note(&self) -> Option<String> {
+        let busy = match self.phase {
+            Phase::React => Busy::Warned,
+            _ if self.others_act() => Busy::Others,
+            Phase::Resolve => Busy::Striking,
+            _ => return None,
+        };
+        Some(self.busy_note(busy))
+    }
+
     pub(in crate::gate) fn spent_note(&self) -> String {
         format!(
             "Your action is spent. End your turn with {}.",
@@ -579,10 +591,21 @@ impl Gate {
         )
     }
 
+    /// After the last thing that could be done now. The other moves of a
+    /// combined turn wait until everybody has acted.
+    pub(in crate::gate) fn turn_over(&self) -> String {
+        let end = format!("End your turn with {}.", self.keys.hint(Bind::End));
+        match self.rules.queue.len() {
+            n if n == 0 || !self.new_screen() => format!("Action spent. {end}"),
+            1 => format!("Your next move comes when everyone has acted. {end}"),
+            _ => format!("Your next moves come when everyone has acted. {end}"),
+        }
+    }
+
     /// The same cause where there is little room: in a menu or on a plate.
     pub(in crate::gate) fn brief(&self, why: &str) -> String {
         if why == self.spent_note() {
-            "No action left".into()
+            SPENT.into()
         } else {
             why.into()
         }
@@ -622,7 +645,7 @@ impl Gate {
             Phase::React => return "Choose a defense first.".into(),
             _ if self.hero().acted => return self.spent_note(),
             _ if self.rules.extra.is_some() => {
-                return "Use the declared follow-up or end the turn.".into();
+                return "Use this move or end the turn.".into();
             }
             _ => {}
         }
@@ -678,6 +701,7 @@ impl Gate {
                 | A::Move(_)
         ) {
             self.note = self.reason(cmd);
+            self.hear_no();
         }
     }
 

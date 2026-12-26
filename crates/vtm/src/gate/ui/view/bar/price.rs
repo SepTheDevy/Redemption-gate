@@ -15,21 +15,26 @@ pub fn prices(g: &Gate, tile: Tile) -> Vec<Price> {
                 _ => 1,
             }),
             Cost::Willpower => Price::Will(1),
-            Cost::Arrows => Price::Arrows(arrows(tile)),
+            Cost::Arrows => Price::Arrows(arrows(g, tile)),
         })
         .collect()
 }
-fn arrows(tile: Tile) -> u16 {
+/// Speed is the one thing whose blood may go past the limit of a turn.
+pub fn past(tile: Tile) -> bool {
+    tile == Tile::Blood(vitae::Power::Celerity)
+}
+/// Arrows, or the rounds that leave the magazine.
+fn arrows(g: &Gate, tile: Tile) -> u16 {
+    let rounds = |k: Attack| u16::from(g.rounds(k));
     match tile {
         Tile::Skill(Plan::Hail(n)) => n.into(),
-        Tile::Skill(Plan::Single(Attack::Suppress)) => 3,
+        Tile::Skill(Plan::Single(k) | Plan::Pair(_, k)) => rounds(k).max(1),
         Tile::Skill(Plan::Series(s)) => {
             let shots = (s.0.iter().flatten()).map(|step| match step {
-                Step::Attack(Attack::Suppress, _) => 3,
-                Step::Attack(k, _) if k.bow() => 1,
+                Step::Attack(k, _) => rounds(*k),
                 _ => 0,
             });
-            shots.sum()
+            shots.sum::<u16>().max(1)
         }
         _ => 1,
     }
@@ -39,7 +44,9 @@ fn arrows(tile: Tile) -> u16 {
 pub(super) struct Purse {
     acted: bool,
     metres: f32,
+    /// What this turn allows, and all there is.
     blood: u8,
+    pool: u8,
     will: u8,
     arrows: u16,
 }
@@ -50,21 +57,24 @@ impl Purse {
             acted: fight && g.units.get(HERO).is_some_and(|u| u.acted),
             metres: if fight { g.remaining / METRE } else { f32::MAX },
             blood: g.campaign.vitae().map_or(0, |v| v.allowance()),
+            pool: g.campaign.vitae().map_or(0, |v| v.pool),
             will: g.campaign.willpower,
-            arrows: g.campaign.bag.count(Item::Arrow),
+            // What the gun has loaded, or the arrows.
+            arrows: (super::super::arms::shots(g))
+                .map_or_else(|| g.campaign.bag.count(Item::Arrow), |(now, _)| now),
         }
     }
-    fn short(&self, price: Price) -> bool {
+    fn short(&self, price: Price, past: bool) -> bool {
         match price {
             Price::Action(_) => self.acted,
             Price::Move(_) => self.metres <= 0.,
-            Price::Blood(n) => self.blood < n,
+            Price::Blood(n) => (if past { self.pool } else { self.blood }) < n,
             Price::Will(n) => self.will < n,
             Price::Arrows(n) => self.arrows < n,
         }
     }
     /// What is missing comes first, else what comes back last.
-    pub fn scarcest(&self, prices: &[Price]) -> Option<Toll> {
+    pub fn scarcest(&self, prices: &[Price], past: bool) -> Option<Toll> {
         let rank = |p: &Price| match p {
             Price::Will(_) => 0,
             Price::Blood(_) => 1,
@@ -72,7 +82,7 @@ impl Purse {
             Price::Action(_) => 3,
             Price::Move(_) => 4,
         };
-        let first = prices.iter().min_by_key(|p| (!self.short(**p), rank(p)))?;
+        let first = (prices.iter()).min_by_key(|p| (!self.short(**p, past), rank(p)))?;
         Some(match first {
             Price::Will(_) => Toll::Will,
             Price::Blood(_) => Toll::Blood,

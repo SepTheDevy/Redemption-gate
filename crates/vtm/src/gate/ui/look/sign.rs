@@ -4,7 +4,7 @@
 pub(in crate::gate) use super::outlines::Sign;
 
 /// One piece of a sign.
-pub(super) enum Part {
+pub(in crate::gate) enum Part {
     /// A line of the pen.
     Line(&'static str),
     /// The same with a wider pen.
@@ -29,9 +29,24 @@ type Line = Vec<Point>;
 
 /// The white picture of a sign, premultiplied, `side` pixels square.
 pub(in crate::gate) fn picture(sign: Sign, side: u32) -> Vec<u8> {
-    let scale = side as f32 / FIELD;
+    cover(sign.parts(), side, [0.; 2], side as f32 / FIELD, 0.)
+        .iter()
+        .flat_map(|v| [(v * 255.).round() as u8; 4])
+        .collect()
+}
+
+/// How much of every pixel the parts cover, 0 to 1. `at` is the corner of
+/// their field in pixels and `scale` the pixels of one of its units. `rim`
+/// makes everything so many units wider and leaves the cuts away.
+pub(in crate::gate) fn cover(
+    parts: &[Part],
+    side: u32,
+    at: Point,
+    scale: f32,
+    rim: f32,
+) -> Vec<f32> {
     let mut ink = vec![0f32; (side * side) as usize];
-    for part in sign.parts() {
+    for part in parts {
         let (path, pen, full, cut) = match part {
             Part::Line(p) => (p, PEN, false, false),
             Part::Heavy(p) => (p, HEAVY, false, false),
@@ -39,11 +54,14 @@ pub(in crate::gate) fn picture(sign: Sign, side: u32) -> Vec<u8> {
             Part::Full(p) => (p, PEN, true, false),
             Part::Cut(p) => (p, HEAVY, false, true),
         };
+        if cut && rim > 0. {
+            continue;
+        }
         // Below one pixel a line would fade instead of getting thinner.
-        let half = (pen * scale).max(if pen > 0. { 1.05 } else { 0. }) / 2.;
+        let half = ((pen + rim) * scale).max(if pen > 0. { 1.05 } else { 0. }) / 2.;
         let mut lines = flatten(path);
         for p in lines.iter_mut().flatten() {
-            *p = p.map(|v| v * scale);
+            *p = [at[0] + p[0] * scale, at[1] + p[1] * scale];
         }
         for (i, dot) in ink.iter_mut().enumerate() {
             let i = i as u32;
@@ -62,9 +80,7 @@ pub(in crate::gate) fn picture(sign: Sign, side: u32) -> Vec<u8> {
             };
         }
     }
-    ink.iter()
-        .flat_map(|v| [(v * 255.).round() as u8; 4])
-        .collect()
+    ink
 }
 
 fn nearest(lines: &[Line], p: Point) -> f32 {

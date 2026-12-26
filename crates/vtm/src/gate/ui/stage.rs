@@ -327,7 +327,7 @@ fn window(ui: &mut Ui, toy: &Toy, spots: &mut Spots, win: Win) {
     }
     spots.clip(None);
 }
-fn question(area: Point, spots: &mut Spots) {
+pub(super) fn question(area: Point, spots: &mut Spots) {
     use Traits as T;
     let [x, y] = [area[0] / 2. - 200., area[1] / 2. - 100.];
     spots.on(Surface::Ask);

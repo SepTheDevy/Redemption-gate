@@ -133,7 +133,7 @@ impl Paint<'_, '_> {
         let at = [x + LEFT, y + (h - SIDE) / 2., SIDE, SIDE];
         let sign = [at[0] + 2., at[1] + 2., 20., 20.];
         if let Some(who) = line.who {
-            let px = self.c.area(at).map(|v| v.round() as i32);
+            let px = at.map(|v| v.round() as i32);
             if !self.c.bust(who, px, off) {
                 self.c.sign(Sign::Person, sign, 0xff77758a);
             }

@@ -35,7 +35,7 @@ impl Gate {
             && self.panel == Panel::World
             && self.armed.is_none()
             && self.hud.world.power.is_none()
-            && self.walk.is_none()
+            && (self.walk.is_none() || self.phase == Phase::Explore)
             && !self.queue.waiting()
             && i > 0
             && self.units.get(i).is_some_and(|u| u.alive())

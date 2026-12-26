@@ -58,11 +58,6 @@ pub(super) const KNOWN: &[Known] = &[
     lettering("log", ALL, r#""Teutonic hammer guard 3" is shortened"#),
     // Lit although there is no search to clear.
     fault("answers in keys", "1280x720", "ClearKeys gives no answer"),
-    fault(
-        "settings interface.json",
-        ALL,
-        "an unknown card resets every setting",
-    ),
     // The card of the chest lies over its name in the world.
     lettering(
         "card on world*",

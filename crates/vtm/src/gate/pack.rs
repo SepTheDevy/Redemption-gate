@@ -951,15 +951,31 @@ impl Gate {
         }
     }
 
-    /// Lost the turn of the round before, or began it held.
+    /// Lost the turn of the round before, began it held, or spent it on the
+    /// answer to a blow.
     pub(super) fn denied_last(&self, i: usize) -> bool {
-        let last = self.units[i].condition.denied;
+        let c = &self.units[i].condition;
+        let last = c.denied.max(c.answered);
         last > 0 && last + 1 == self.round
     }
 
     /// A blow in this round cannot cost the next turn. `shake_off` sees to it.
+    /// A strike that is still to come of an answer is a turn after all.
     pub(super) fn keeps_next(&self, i: usize) -> bool {
-        i < self.team() && self.units[i].condition.denied == self.round
+        let c = &self.units[i].condition;
+        i < self.team()
+            && (c.denied == self.round
+                || c.answered == self.round && self.rules_of(i).queue.is_empty())
+    }
+
+    /// Nobody of the team goes two rounds without a turn. After a lost one the
+    /// answer to a blow is free, and it holds until the own turn begins.
+    pub(super) fn guards_free(&self) -> bool {
+        self.phase == Phase::React
+            && !self.hero().acted
+            && self.rules.guard_step == 0
+            && self.rules.queue.is_empty()
+            && self.denied_last(HERO)
     }
 
     pub(super) fn just_denied(&self, i: usize) -> bool {
@@ -1000,6 +1016,13 @@ impl Gate {
         }
         let held = grip.is_some_and(|g| g.holder >= self.team());
         let bound = self.units[i].hostile().bound();
+        let name = self.units[i].name();
+        // The leap out of a shot ends on the ground. Getting up costs no
+        // second turn.
+        if self.units[i].condition.prone && self.denied_last(i) {
+            self.units[i].condition.prone = false;
+            self.log(format!("{name} is back up at once."));
+        }
         if !held && !bound {
             return;
         }
@@ -1007,7 +1030,6 @@ impl Gate {
             self.units[i].condition.denied = self.round;
             return;
         }
-        let name = self.units[i].name();
         if held {
             self.rules.grip = None;
             self.units[i].condition.bite_foe = None;

@@ -63,7 +63,7 @@ fn several_foes_close_by_do_not_hinder_a_riposte() {
         if ring.is_some() {
             assert_eq!(costs, Ok(9));
         } else {
-            assert_eq!(costs, Err("A multiple action cannot reach difficulty 10."));
+            assert_eq!(costs, Err("A combined move cannot reach difficulty 10."));
         }
         let other = g.checked_series(Plan::Pair(PARRY, Attack::Strike));
         others.push(other.map(|x| x.1[1].1));

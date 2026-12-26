@@ -1,144 +1,233 @@
 # Redemption Gate controls
 
-Open **F11** or **Esc → Settings → Controls** to search for a command, a key or a mouse gesture. Click either keyboard column and press the new combination. **Backspace** clears a binding and **Esc** cancels. Reusing an occupied key moves it away from its old action. Choosing a preset restores its key bindings and numbered slots. Your pinned powers and section widths are separate.
+This guide names the keys of the set **New keys**, which the game starts with.
 
-**New keys** follow the [BG3 PC defaults](https://bg3.wiki/wiki/Options#Keybinds) where they apply to the Mines. **Classic keys** are the keys of the last version. **Mines keys** keep the original letter shortcuts. The lists below show the factory settings. The in-game reference always reflects your personal bindings.
+## Look up and change keys
 
-## Start in Prague
+**F12** opens the help with a search and all hints. **F11** or **Esc → Settings → Controls** lists every key and mouse gesture. To change a key:
 
-Start the game from **Redemption Gate.exe**. Choose **New Game** to start in the convent or **Load My Saves** to resume. A confirmed restart moves the current autosave to **Previous**. Manual saves and your quicksave stay in place. The menu and save list support **Up**, **Down** and **Enter**. Enter activates the highlighted choice.
+1. Click one of the two key fields of a command and press the new key, alone or with **Ctrl**, **Alt** or **Shift**.
+2. **Backspace** clears the field. **Esc** leaves it as it was.
+3. If the key belongs to another command, choose **Swap**, **Take it** or **Keep**.
 
-**Autosave** keeps the exploration checkpoint. For an exact combat turn, use **Esc → Save / Load** and select a manual slot, or press **F5** for a quicksave. Load that same slot to resume combat.
+There are three sets: **New keys**, **Classic keys** from before the new interface, and **Mines keys** from the first Silver Mines release. When you change the set, your bar stays as it is.
 
-**Esc** backs out one screen at a time. In the world, it cancels targeting or pauses the game. Use **Esc → Save / Load** to save a turn. In **Settings → Sound**, drag or scroll over Master, Music, Dialogue, Effects or Ambience. Use the arrow keys to select and adjust a channel. **Space** toggles mute. **Settings → Enemies** chooses how well they fight: Story, Standard or Ruthless. In a running game it counts at once, on the start screen it is for the next new game. Changes are saved for this profile.
+Four habits help everywhere:
 
-During the opening, **Space** advances one scene or line. **Esc** skips the opening and pauses at any conversation choice.
+- Rest the pointer on something to read about it. Hold **Alt** for more. **T** keeps the text open. On an item, **T** opens Examine instead and **Alt+T** keeps the text.
+- **Right-click** almost anything to see what you can do with it.
+- The arrow keys reach everything in the front window, and **Enter** presses it.
+- **Esc** takes back one thing at a time: a drag, a menu, a window, an aimed attack or a walk. With nothing left to take back, it pauses the game.
 
-1. Click **Take broadsword** and press **Ctrl+J** to enter the hall armed. To go unarmed, open **M** and click a red enemy marker. Anezka takes her own turn and deals one aggravated wound on a hit. Click your sword or fist, select a Szlachta and choose where to strike.
-2. Click an answer or press its number. In daylight, open **M** and select **Old Town**. Hovering over a name highlights it on the map. **J** shows your journal.
-3. Cross to **East Gate** and speak to the knights. The inn and smithy are optional. For Unorna, go through Judith Bridge and Golden Lane.
-4. Follow **Ctrl+J** between fights. Pull the waterwheel lever on level II, reach the crypt and defeat Ahzra. **F5** saves your turn and **F8** restores it.
+## Start, save and load
 
-5. Choose **Return to Prague**. Take the upper passages to East Gate, then visit Geza at St. Thomas. Press **Ctrl+J** to follow the current objective. Open **M** to choose your own route.
+Open **Redemption Gate.exe** and press **Play**. On a new installation, open **Game setup** and press **Set up & play** first. From the game menu choose **New game**, **Continue** or **Load game**. A new game moves the current autosave to **Previous**. Your own saves and the quicksave stay.
 
-## Later chapters
+- **F5** writes the quicksave, also during your turn in a fight, but not in a talk. **F8** loads it.
+- **Esc → Save and load** holds your own saves. **N** makes a new one. Double-click a save to load it. Right-click it to rename it, save over it or delete it. Only your own saves can be renamed or saved over, and the autosave cannot be deleted. **Deleted** lists what you deleted, and **Bring back** returns it.
+- The autosave keeps your last moment outside a fight, also the one just before a fight begins.
+- **Load game** also lists **Departure**, **Vienna**, **Vyšehrad**, **London** and **Finale** once you have reached them.
 
-Choose a portrait to switch characters. After loading, switching or finishing a fight, companions keep their positions. Walk to lead linked companions or choose **Regroup** to call everyone back. Click the chain to leave someone behind.
+After a defeat, choose **Try again**, **Try again, bag open** or **Load the last save**.
 
-After the Embrace, use **Mend** for bashing or lethal wounds. For aggravated wounds, select the injured character, drink enough blood and use the haven coffin. Budget five blood per level plus one to wake. Check everyone before a long trip. A companion can pass a spare flask to someone who needs one.
+## The first night in Prague
 
-Train at a haven after the Embrace. The haven screen shows the cost of each advance.
+In scenes, **Space** goes to the next line and **Esc** skips to the next choice. Click an answer or press its number. Turn the wheel up to read earlier lines again.
 
-In London and New York, equip a firearm in the ranged slot. Use **Shot** to choose a target and body part, **Aim** to spend a turn lining up a shot or **Reload** to use matching ammunition. Reloading takes your action. The turn stays open until you end it. Automatic weapons also offer **Burst**, **Auto** and **Strafe**. The turn order and defenses carry over from the Dark Ages.
+1. Click **Take broadsword** beside the bed. **Ctrl+J** walks you into the hall. To go unarmed, walk into the hall yourself, because **Ctrl+J** goes to the sword first. Click a Szlachta to attack. Anezka takes her own turn and deals one aggravated wound when she hits.
+2. Talk to Anezka. By day, open the map and double-click **Old Town**. **J** shows your goals.
+3. Go to the **East Gate** and speak to the knights. The inn and the smithy are optional. Unorna sells remedies in Golden Lane, across Judith Bridge.
+4. In the Silver Mines, **Ctrl+J** leads you on between fights. Pull the waterwheel lever on the second level, reach the crypt and defeat Ahzra. The chest by the entrance of the crypt holds a blessed sword. Holy water and a stake through the heart also work on Ahzra.
+5. Choose **Return to Prague**, or walk up to the East Gate. Then visit Archbishop Geza at St. Thomas.
 
-**Load My Saves** also lists **Departure**, **Vienna**, **Vyšehrad**, **London** and **Finale** when reached.
+## Walk and look around
 
-## Build in the Armoury
+Click the ground to walk there. Hold the button to keep walking. Right-click stops. Click a door, a chest or a person to use it or talk. **Z** uses the nearest thing.
 
-Open **Inventory** (`I`) and choose **Armoury** between encounters. The first Silver Mines floor has a cache with a matching piece and gem. On an existing save, try an unopened container or a merchant. Old equipment keeps its original properties.
+- **Ctrl+J** walks to the current goal. **Shift+O** finds supplies.
+- **Shift + click** only walks, even if a foe stands there.
+- Hold **Alt** to see the names of people and things. **Settings → Interface → Names always on** keeps them on. Rest the pointer on a foe to see its health.
+- The **`** key draws rings under all people, or takes them away again.
+- **Alt + right-click** marks a place for a moment. **F10** hides the whole interface and brings it back.
+- **C** sneaks. Hold **Shift** to see what guards can see. An attack from hiding is an ambush.
 
-1. Select the piece on the left. Search for `open` to see free sockets, or combine terms like `rare parry`. Click the sort button to cycle through five orders.
-2. Select a loose gem on the right. **Compare** previews the next five rounds. Choose **Try** to include the selected gem at no cost. Green means a higher number and red means a lower one. Hover a row for both sets of numbers. Return to **Properties** to check special attacks and curses, then choose **Fit gem** and **Equip**. Two different cuts of one family in the same piece unlock a link. Identical effects from duplicate cuts do not stack.
-3. Click a fitted gem to take it back. Use **Store** or **Give** to save a particular roll for a companion. The gems travel with that copy. Use **Recut 5** to preview a new gem before giving up five loose duplicates.
-4. To learn a new Discipline, switch to the intended student, open **Scrolls**, and choose the manuscript and path. One blood and one scroll teach the first dot. Each eligible student can do this once per chapter. Spend XP for later dots.
+Move the camera with **W A S D**. Turn it with **Q** and **E** or by dragging with the middle button. The wheel zooms and **Home** returns to the leader. Outdoors, drag toward the horizon to see the skyline.
 
-A line with three of five pips helps on three of every five rounds. Five pips keep it active. Equipment bonuses share a cap of two dice on a roll. Damage and extra soak each have a one-die limit. Draw the relevant weapon to activate its gems. You can inspect the bench in combat.
+Outside a fight, click a portrait or press **F1** to **F4** to lead another person. The others follow. In a fight, everyone leads their own turn, and a click on a portrait only shows that person. The chain beside a portrait makes that person wait. The button **Group** beside the portraits makes everyone follow again. When everyone follows already, it lets the leader scout alone.
 
-## Use Disciplines
+## Bag and items
 
-Open **Powers** after the Embrace. Hover over the icon to check the cost. The dots show the rank. A red drop spends blood and a diamond spends Willpower. Click an enemy once to select it or cycle with **Next enemy**. Check the name on the power before casting. Hold **Alt** or move onto the card to see the roll.
+**I** opens the Bag. **Tab** shows the bags of the whole group.
 
-- **Potence** converts its dice to automatic successes for Strength rolls this round. A sword still has to hit, and the defender can soak the damage.
-- **Celerity** trades one bonus Dexterity die and one blood for an extra physical action. Click once per action before acting. Teal dots show how many you bought. Take them after regular and split actions. You cannot split an extra action.
-- **Shambling Hordes** raises up to two visible bodies within 6 m. In combat a valid attempt uses your regular action. Pay one blood only on success. You can have four servants in the area.
-- **Active effects** appear under the initiative portraits. One also appears beside enemy health. Hold **Alt** over a visible foe to inspect them. **Awe** takes two attack dice away against its caster for up to two rounds. Attacking that foe with the caster ends it.
-- **Hidden enemies** can reveal themselves on attack. Use Heightened Senses with sufficient Auspex to try to spot them sooner. **Break free** spends one Willpower when an enemy binds you.
-- **Training** costs XP at a haven. Choose a character, open the coffin and inspect **Disciplines**. The next rank shows what you gain and whether someone can teach it. After learning more than one rank of **Lure of Flames**, right-click it in **Powers** to trade fire damage for an easier roll.
+- Double-click an item to equip, use or unequip it.
+- Drag it to a worn place, a portrait, the bar or the ground. Click a worn place to see what fits there.
+- Hold **Shift** while dragging a stack to choose how many. Type the number, or change it with the wheel or **Up** and **Down**. **Enter** confirms and **Esc** cancels.
+- **Z** sends an item to the Storage, **V** marks it as ware, **H** as favourite and **Del** drops it.
+- **Ctrl+F** searches. Try `open` for free sockets or `rare parry` for two words at once.
+- **Ctrl+Z** takes back the last move of an item while the window is open.
 
-## Compare graphics settings
+In a chest, click what you want, or press **Space** for everything. Too much weight slows you down and makes every roll harder. At twice the limit you cannot move.
 
-Open **Settings → Display and Interface** on the main menu or pause screen. Select **Neural HD** for the installed texture pack or **Original** for the archive textures. The change applies in the current room, including the character portraits. Each profile remembers its choice.
+In a fight, equipping or using an item takes your action. You cannot give items to others or put them in the Storage until the fight is over. Vampires cannot use healing items, they heal with blood.
 
-**DLSS Quality** is the default on supported hardware. **Balanced** and **Performance** lower the internal resolution further. **DLAA** smooths edges at the output resolution. **Off** uses native rendering. Check **Active** at the bottom of the panel to see the actual input and output sizes. The interface stays at the output resolution.
+### Gems and scrolls
 
-## Camera around walls
+Press **T** on a weapon or a piece of armour to see its properties and sockets. Between fights you can:
 
-With the new keys, use **W A S D** to pan and **Q / E** or middle drag to orbit. The focus slides along walls. If you back the camera toward masonry or a low ceiling it moves closer until the view clears. Scroll to zoom, or press **Home** to return to Christof. Outdoors, drag down toward the horizon to see the skyline.
+- Click an empty socket to choose a gem, or drag one onto it. **What changes** shows the result before you let go.
+- Click a filled socket to take the gem out.
+- Right-click a gem and choose **Recut five** to turn five of a kind into one new gem. The menu names it, and a click cuts at once.
+
+Two gems of one family in the same piece form a link with its own bonus. The same effect from two equal gems counts once. "3 of 5 rounds" means that a line helps in three of every five rounds. All your equipment together adds at most two dice to a roll, one die of damage and one die of soak. Gems in a weapon only work while it is drawn.
+
+A scroll teaches the first dot of a Discipline. Put it in the student's own Bag, right-click it and choose **Read**. This costs the scroll and one blood. Each student can do it once per chapter. Later dots cost experience.
+
+## Fight
+
+### Strike
+
+Click a foe. You walk into reach and strike with the weapon in hand. Outside a fight, this starts one. The sign beside the pointer shows your chance to hit and the usual damage.
+
+- For another attack, click it on the bar or press its key, then click a foe. At first, **1** is Strike, **2** Head strike, **3** Great blow and **4** Bow shot.
+- **Enter** repeats your last kind of attack on the marked foe. **[** and **]** mark another one.
+- Right-click or **Esc** puts an attack away. It costs nothing.
+- **Ctrl + click** also attacks people who mean you no harm.
+- **F** changes between melee and ranged weapon. **U** draws or puts away.
+
+### Body parts
+
+Right-click a foe to see all your attacks with their chances. **Called shot** lists the parts of the body. Click one to strike it at once, or click **Choose on the body** to compare their chances: **1** body, **2** head, **3** arm, **4** leg, **5** hand, **6** eye, **7** heart. A click or the number strikes.
+
+The box also shows armour. **G** aims for a gap in it, which adds two to the difficulty. The foe can still soak with the body itself.
+
+### Turns
+
+In the turn order at the top, a red blade means attack, an amber arrow circling, a teal shield full defense and a heart healing. **Shift + click** a picture to wait until after that person. **Shift+E** waits until after everyone who is still to come.
+
+**Space** ends your turn at once. While others act, **Space** makes them four times as fast. **Settings → Interface → Enemy turns** sets the usual speed.
+
+### When a foe attacks
+
+A box shows the attack, your chance to be hit and what each answer costs. "Best" marks the lowest chance to be hit. Click an answer or press its number.
+
+- **Parry**, **Dodge** and **Block** cost your turn or an attack. Each further defense has fewer dice. Shots can only be dodged.
+- **Parry and strike** (**Shift+1**) and **Riposte** (**Shift+2**) defend now and strike when your turn comes.
+- **Take it**, or **Space**, only soaks the damage. You keep your turn.
+- **Do this every time** gives the answer you choose next to every attack from now on, of any kind.
+
+**L** opens Defenses, where you can set a habit for each kind of attack. The shield beside your weapons changes between asking you, defending by itself and never defending.
+
+### Several moves in one turn
+
+Press **Ctrl+K** in your turn before you act. Click up to four times on foes, the same one or others. Then press **Enter**. The first move comes now, the rest after everyone has acted. If the first foe stands too far away, you walk to it first, as with a single strike. Right-click takes back the last step.
+
+The first move loses one die and its difficulty rises by one. For the second it is two, and so on. Close attacks go together, and so do single shots or arrows, but not both kinds. Standing up, drawing and reloading also count as moves. The game puts them first by itself.
+
+**Shift+K** opens Moves. There you can also save a row of moves as a custom move for the bar.
+
+### Daze and lost turns
+
+A blow that takes more health than the victim has Stamina dazes. A vampire can take two more. A dazed person loses the next round, with no turn and no defense.
+
+Your people never lose two turns in a row to such blows. After a lost turn, or one spent on answering a blow, the next defense is free until their own turn begins.
+
+## Powers
+
+**K** opens Powers after the Embrace. A red drop is blood, a blue diamond Willpower and a red diamond your action. Click a power to use it. If it needs a foe, click the foe next. Only the leader can use powers.
+
+- **Potence** turns its dice into sure successes on Strength rolls for this round, for one blood. You still have to hit.
+- **Celerity** gives an extra physical action for one blood and one of its bonus dice. Click it before you act, once for each action. Extra actions come last.
+- **Shambling Hordes** raises up to two bodies you can see within 6 m. In a fight it takes your action. It costs one blood, and only if it works. You can have four servants.
+- **Awe** takes two attack dice from nearby foes when they attack its caster, for up to two rounds. A better roll reaches more foes. It ends for a foe you attack. You can use it once in each fight.
+- **Lure of Flames** can be used at a lower level: less damage, but an easier roll. Right-click it and choose **Level**.
+- **Heightened Senses** can find hidden foes if your Auspex is high enough.
+- **Break free** ends a spell that binds you, for one Willpower.
+
+**Shift+W** spends one Willpower for a sure success on your roll. Press it before you attack or defend.
+
+A vampire can drink in a fight. Get hold of a foe first with **Clinch**, **Hold** or **Tackle**. On your next turn, right-click that foe and choose **Feed**. The box asks how much to drink.
+
+Running effects stand beside the portraits.
+
+## Character and experience
+
+**N** opens Character. Click a trait to mark its next dot, then **Learn** to pay for it. A mortal can learn between fights, a vampire at the sarcophagus in the haven. Powers says when a teacher is missing.
+
+**Shift+H** heals. A vampire pays one blood for each bashing or lethal wound. Aggravated wounds need sleep at the sarcophagus: lead the wounded person there and open Character. It costs five blood for each level and one to wake. The item **Vitae** gives one blood back. Someone else can hand it over first.
+
+When a chapter is done, Character shows **Continue the chronicle**.
+
+## Trade and Storage
+
+At a merchant, click your item to sell a small part of the stack, or **Shift + click** to sell all of it. Click goods to buy them. **Sell wares** sells everything you marked with **V**. **Buy back** returns what you sold, but only until you leave the merchant. **Ctrl+Z** takes back the last sale or purchase.
+
+**Shift+I** opens the Storage. It has no weight limit. You can put items in from anywhere, but only take them out at the haven.
+
+## Map and Journal
+
+**M** opens the map. Double-click a place to walk there. The list beside the map also names the ways nobody has gone yet. Drag to move the map and use the wheel to zoom. Right-click a spot for a menu and choose **Set a mark here** to leave your own mark.
+
+**J** opens the Journal with your goals. Double-click a goal to see it on the map. This works once you have seen its place. **Shift+L** opens the log. Click a line there to see its rolls.
+
+## The bar
+
+The tab **All** has everyday moves and defenses on the left, special moves and powers in the middle and usable items on the right. The number keys press the places of the bar, so a new order changes what they do. Each person has their own bar.
+
+- **Ctrl+L** or the lock button unlocks the bar. Then drag moves to other places, or off the bar to remove them. Gaps stay.
+- New moves, powers and items can be dragged in from their windows even while it is locked.
+- Drag a red divider to make a part wider.
+- **+** and **−** change between two and four rows.
+- **Ctrl+Z** takes back the last change.
+
+Right-click the background of any part of the screen to hide it. **Settings → Interface** brings it back and sets the size of the interface.
+
+## Later chapters with firearms
+
+In London and New York, equip a gun in the ranged place. Click **Shot**, then a foe.
+
+- **Aim** ends your turn and adds dice to the next shot at the marked foe. You can aim up to three times. Another foe starts from the beginning.
+- **Reload** takes your action and needs the right ammunition. Your turn goes on until you end it.
+- Automatic weapons also have **Burst**, **Auto** and **Strafe**.
+
+## Settings
+
+- **Interface → Second click confirms** makes the first click on a foe only show the strike. The second one does it.
+- **Game → Foes** sets how well foes fight: Story, Standard or Ruthless. It counts at once.
+- **Picture → Screen mode** changes between a window, borderless and fullscreen. Without your answer, the old picture returns after 15 seconds.
+- **Ray tracing** starts on High if your graphics card supports it.
+- **NVIDIA DLSS** starts on Quality if supported. Balanced and Performance draw fewer pixels and scale the picture up. DLAA only smooths edges at full size.
+- **Textures** changes between Original and Neural HD, if the texture pack is installed. You see it at once.
+
+**Active** shows what is really running, with the sizes before and after DLSS.
 
 ## World lighting
 
-- During either campaign, use **F7** or **Esc → World Lighting** to pause and edit the current room. Film and conversation controls stay active during story scenes.
-- **Ambient occlusion** sets the shade under boots, along furniture and in corners. Drag the bottom slider from **0%** (off) to **200%**. Right-click for **100%**. This one slider applies to all locations in the active profile. Hold **O** in the editor to see the same scene without the effect.
-- **H** hides or reveals the panel. Hold **Space** to compare with the original lighting. Use **Original** to keep it until you switch back or edit a setting.
-- Try **Natural**, **Clear** and **Golden** or **Mist**. Drag a slider or choose it with **Up / Down** and adjust it with **Left / Right**. Right-click a row to restore its natural value. In enclosed rooms, adjust lamps and mist instead of the sun. **Low**, **High** and **Ultra** control fog quality. **Dust** toggles drifting particles. At the forge the same control is called **Sparks**.
-- **Save looks** or **Enter** writes your choices for each location to `lighting.json` in the active profile. **Revert** restores the last saved looks. **Esc** backs out of the list or reveals a hidden panel first. Closing the editor discards unsaved changes.
+**F7** or **Esc → World lighting** pauses the game and lets you change the light of the place you are in.
 
-## Coming from Baldur’s Gate 3
+- Start with **Clear**, **Natural** or the third button, then drag the sliders. The third is **Golden** by day and **Mist** at night and underground. Indoors, change the lamps and the mist, not the sun. Right-click a slider for its natural value.
+- **Ambient occlusion** sets the shade in corners and under feet, from 0 to 200%, in all places. Hold **O** to see the place without it.
+- Hold **Space** to compare with the original light. **H** hides the panel.
+- **Low**, **High** and **Ultra** set the fog. **Dust**, at the forge **Sparks**, turns floating specks on or off.
+- **Save looks** or **Enter** keeps your changes. **Revert** goes back to the last saved looks. Closing drops the rest.
 
-Christof enters these mines alone, as a mortal. Here’s how the [PC shortcuts](https://bg3.wiki/wiki/Options#Keybinds) work when the original command depends on a party, a specific rules system or a feature outside this chapter.
+## Coming from Baldur's Gate 3
 
-| New keys | Familiar command | In the Mines |
-| --- | --- | --- |
-| **F1** through **F4** | Select party member | **F1** selects Christof. Assign belt items to **Shift+F2** through **Shift+F4** by right-clicking them in inventory. |
-| **[** and **]** | Cycle characters | Cycle living enemies in the encounter. |
-| **Tab**, **G**, **C** | Character, camera and stealth | Open Christof’s sheet, detach or link the camera, or hide between encounters. |
-| **K**, **Shift+K**, **P** | Spellbook, moves, inspiration | Open mortal abilities, maneuvers or Willpower. |
-| **V**, **R** | Tackle, off-hand dagger | Tackle the target or ready a dagger for an off-hand parry. Declaring a second attack still costs dice. |
-| **Shift+Space** | Exploration turns | Switch between free movement and exploration turns. Combat follows initiative. |
-| **Ctrl + click** or **right-click** | Context menu | Either works on items. On enemies, right-click for options and Ctrl + click for a primary attack. |
-| **Wheel** | Rotate an object | Rotate the model in Inventory or Examine. Loose objects have no free placement mode. |
-| **Space**, **Esc** | Skip dialogue or video | Space advances one shot or line. Esc skips the opening or stops at the next conversation choice. |
+Many keys match the [PC keys of Baldur's Gate 3](https://bg3.wiki/wiki/Options#Keybinds). These need a second look:
 
-**Esc** cancels targeting or closes the active screen. While walking, **Esc** pauses and **right-click** stops the move. **Space** lets an incoming attack roll against soak alone, ends an ordinary turn or takes everything in a container. The turn ends at once. A second press within 0.3 seconds is ignored, so it cannot end the next turn by accident. During the turn of an enemy or ally, **Space** makes that turn run four times as fast until you are asked or it is your turn. Set the usual speed under **Settings → Display → Enemy turns**.
-
-## Attack from the hotbar
-
-**Click the weapon next to Christof, then click an enemy.** For a regular hit, leave **Body** selected. The bar shows the selected foe, distance and odds. You can also click the foe’s portrait in the initiative strip or press **Enter** for the highlighted target. **Swap** or **F** changes weapon sets.
-
-1. Choose **Strike** (**1**), **Bow shot** (**4**) or **Throw**. Before combat, the bar previews a visible target. You can still back out before initiative.
-2. To aim, select a spot on the small model or use **1** body, **2** head, **3** arm, **4** leg, **5** hand, **6** eye or **7** heart. On a rat, the limbs are foreleg, hind leg and paw. Rotate with the wheel or left and right arrows. Use up and down to cycle parts.
-3. Amber marks worn armour. Check what the weapon already pierces. **G** adds two difficulty to bypass armour over that part. Innate soak still counts. Hold **Alt** for the calculation.
-4. Use **[** or **]** to compare targets. With a specific part or gap selected, clicking a different enemy first updates the preview. Click that foe again to attack. **Esc** or right-click cancels without spending anything.
-
-**Enter** on the ordinary battlefield still gives a quick attack. The **Moves** tab and **More** (**Shift+K**) keep the named maneuvers available. You can pin a favourite in the middle.
-
-## When an enemy attacks
-
-Match the initiative number above the foe to its portrait. A red blade means attack, an amber arrow means circling, a teal shield means Full Defense and a red drop means blood healing. A silver diamond marks a spent action.
-
-The response strip appears above the hotbar. Click a lit defense in either place. Hover the attack to see the dice and difficulty, then hold **Alt** for damage and soak. You choose before the roll.
-
-| What you want | Choose | Cost |
-| --- | --- | --- |
-| Act at your initiative | **Keep turn** or **Space** | Rely on soak alone. You can still act if able. |
-| Spend your turn defending | **Parry** (**7**), **Dodge** (**8**) or **Block** (**Shift+D**) | Each later defense this round loses one die. |
-| Defend now and strike later | **Parry + strike** (**Shift+1**) or another available pair | Both rolls take the displayed penalties. Click the follow-up on the bar after initiative or press **Enter**. |
-
-**L** opens the other defenses and the automatic defense preference. Choose **Ask** to see the choices. Hover an unavailable response to see why it cannot be used.
-
-## Combine moves if you want to
-
-**Combine** (**Ctrl+K**) lets you choose up to four moves before acting. Click a move or use arrows and **Space**. Click an attack row to change its target and use the small arrows to reorder. **Page Up** and **Page Down** change groups. **Backspace** removes the last step. **Use now** or **Enter** starts the combination. **Esc** cancels.
-
-The first mixed action loses one die and adds one difficulty, the second loses two and adds two. That pattern continues. You can repeat or mix close attacks in one turn, fire separate gunshots or loose a hail of arrows. Hover a move with **Alt** for details or press **T** to pin the explanation.
-
-Use **Pin to bar** or press a slot key in Combine. Press that key again on the same combination to reset the slot. A shortcut uses your current target.
-
-## Arrange the HUD
-
-Choose **All** for three sections. The left has everyday attacks, defenses and movement. The middle holds your chosen maneuvers and powers. The far right shows usable items in your pack. Equipment stays in **I**. A bow shows its arrow count on the attack icon. Click the weapon to attack. Use **Swap** below it to change weapon sets.
-
-- Click the **+ inside the middle section** to choose pins. Choose **Moves**, **Powers** or **Defense**, click a card, then **Done**. A teal diamond means the ability is pinned. You can also use the small diamond on a maneuver in **Moves** (**Shift+K**). Editing never costs an action.
-- Press **Ctrl+L** to unlock. Drag a move into the middle or Shift-click an icon to pin it. Click any empty middle square and choose a move to put it there. Choosing an existing pin moves it. You can also drag a pin into a blank square to leave a gap. Right-click a pin to remove it. Drag either red divider to resize. Press **Ctrl+L** to lock again.
-- Choose **Custom** to see all your pins. Click the selected tab again to return to **All**. In the combined view, moving a skill to the middle frees space on the left. A dimmed action still has a tooltip explaining when you can use it.
-- Use the **+** and **−** at the right edge to choose two to four rows. Click the diagonal arrow to cycle icon and tab sizes. Wheel over a section to page through it. **Shift+wheel** changes rows and **Ctrl+wheel** changes size.
-- Click any lit action directly. Hold **Alt** over an icon for its optional key and the essentials of the roll. **T** pins the view. The combat log keeps the full calculation.
-- In **Moves** (**Shift+K**), hold **Alt** to see shortcut slots. Hover a card and press a slot key or Shift-click the card to choose a slot. Right-click a reassigned slot to restore its default. This leaves your bar layout intact.
-- Use **Esc → Settings → Display and Interface** to change the window mode, select a window size, adjust ray tracing or reset the layout. Ray tracing starts on **High** when supported. **F8** and **F9** both quickload. **Alt+Enter** toggles exclusive fullscreen. **Alt+Shift+Enter** toggles desktop borderless.
+| Key | Here |
+|---|---|
+| **Tab** | Party with all bags. Character is **N**. |
+| **K** | Powers. Moves are **Shift+K**. |
+| **G** | Frees the camera. The group has its own button. |
+| **V** and **X** | Tackle and throw |
+| **R** | Dagger in the off hand |
+| **Shift+Space** | Turns while exploring. Fights always go by initiative. |
+| **Ctrl + click** on an item | Selects several. A right-click opens the menu. |
+| **Space** when a foe attacks | Takes the blow and keeps your turn |
 
 ## Keyboard
 
-The 94 commands each have room for two shortcuts. While the search field has focus use **Enter** or **Esc** to finish typing. Use the wheel, arrow keys or **Page Up** and **Page Down** to scroll the controls.
+The 94 commands each have room for two shortcuts. The lists show the keys as the game brings them. **Settings → Controls** always shows your own.
 
 ### Camera
 
@@ -180,19 +269,19 @@ The 94 commands each have room for two shortcuts. While the search field has foc
 
 | Command | New keys | Mines keys |
 | --- | --- | --- |
-| Character sheet | `N` | `Shift+N` |
-| Inventory and equipment | `I` | `I` or `C` |
-| Party overview | `Tab` | `Shift+Tab` |
+| Character | `N` | `Shift+N` |
+| Bag | `I` | `I` or `C` |
+| Party | `Tab` | `Shift+Tab` |
 | Moves | `Shift+K` | `K` |
 | Powers | `K` or `B` | `Shift+B` |
 | Defenses | `L` | `Shift+L` |
-| Combine actions | `Ctrl+K` | `Shift+K` |
+| Combine moves | `Ctrl+K` | `Shift+K` |
 | Journal | `J` | `J` |
 | Map | `M` | `M` |
 | Willpower and resources | `P` | `Shift+P` |
-| Combat log | `Shift+L` | `L` |
-| Equipment storage | `Shift+I` | `Shift+I` |
-| Keyboard and mouse | `F11` | `F11` |
+| Log | `Shift+L` | `L` |
+| Storage | `Shift+I` | `Shift+I` |
+| Controls | `F11` | `F11` |
 | Toggle recent rolls | `Ctrl+H` | `Ctrl+H` |
 
 ### Interface
@@ -206,8 +295,8 @@ The 94 commands each have room for two shortcuts. While the search field has foc
 | Use the first belt item | `Shift+F2` | `F2` |
 | Use the second belt item | `Shift+F3` | `F3` |
 | Use the third belt item | `Shift+F4` | `F4` |
-| Previous enemy | `[` | `[` |
-| Next enemy | `]` | `Tab` or `]` |
+| Previous foe | `[` | `[` |
+| Next foe | `]` | `Tab` or `]` |
 | Toggle interface | `F10` | `F10` |
 
 ### Party
@@ -232,7 +321,7 @@ The 94 commands each have room for two shortcuts. While the search field has foc
 | Slot 7 · Parry | `7` or `Numpad 7` | `P` or `7` |
 | Slot 8 · Dodge | `8` or `Numpad 8` | `D` or `8` |
 | Slot 9 · Scout or approach | `9` or `Numpad 9` | `W` |
-| Slot 10 · Next enemy | `0` or `Numpad 0` | `0` or `Numpad 0` |
+| Slot 10 · Next foe | `0` or `Numpad 0` | `0` or `Numpad 0` |
 | Slot 11 · Heal | `-` | `Q` |
 | Slot 12 · Interact | `=` | `F` |
 | Slot 13 | None | None |
@@ -251,7 +340,7 @@ The 94 commands each have room for two shortcuts. While the search field has foc
 | Full run | `Shift+S` | `S` |
 | Delay turn | `Shift+E` | `E` |
 | Retry checkpoint | `Ctrl+R` | `R` |
-| Show controls | `F12` | `F1` |
+| Help | `F12` | `F1` |
 | Full block | `Shift+D` | `Shift+D` |
 | Use primary / follow-up | `Enter` or `Numpad Enter` | `Enter` or `Numpad Enter` |
 | Parry and strike | `Shift+1` | `Shift+1` |
@@ -276,78 +365,75 @@ The 94 commands each have room for two shortcuts. While the search field has foc
 
 ## Mouse and context controls
 
-The 53 entries below cover mouse gestures and contextual shortcuts. Hold **Alt** while hovering to see more detail. Press **T** over a supported tooltip to pin it, or over an enemy to examine it. **T** or **Esc** releases a pinned tooltip.
+The 66 entries below say what the mouse does, and a few keys that only work in one place.
 
 | Where | Gesture | Result |
 | --- | --- | --- |
-| World | Left-click ground | Walk there. Hold the button to keep walking while exploring. |
-| Party | Click a portrait | Control that character while exploring. |
-| Party | Click the chain | Hold position. On the leader, scout alone. |
-| Party | Click the pause mark | Link the character to the party again. |
-| Party | Regroup | Bring all waiting allies back to the leader. |
-| World | Left-click an enemy | Attack with the chosen move, else the weapon in hand. |
-| World | Right-click an enemy | See attacks, hit chances, Examine and Ping. |
-| World | Right-click elsewhere | Stop aiming, then stop walking. |
-| World | Ctrl + left-click | Only attack. A click beside a foe does not walk. |
-| World | Alt + right-click | Ping the floor or a target in the world or on the map. |
-| World | Shift + left-click | Only walk there, even if a foe or a chest is in that place. |
-| Camera | Middle button drag | Orbit the camera around its current focus. |
-| Camera | Scroll wheel | Zoom in or out. |
-| Combat | Left-click a hotbar attack | Choose an attack, then click a foe. |
+| World | Click the ground | Walk there. Hold the button to keep walking while exploring. |
+| World | Click a door or a chest | Walk there and use it. A person talks to you. |
+| World | Right-click the ground | Put an attack away, or stop walking. |
+| World | Right-click a thing | See everything you can do with it. |
+| World | Shift + click the ground | Only walk, even if a foe or a chest is in that place. |
+| World | Alt + right-click a place | Ping it for a moment, in the world or on the map. |
+| Fight | Click a foe | Walk into reach and strike with the weapon in hand. |
+| Fight | Right-click a foe | See your attacks with their chances, called shots and Examine. |
+| Fight | Click a move, then a foe | Make that attack. Right-click puts it away at no cost. |
+| Fight | Ctrl + click a person | Attack, even if they mean you no harm. |
+| Fight | Click a body part | In the box for called shots, strike that part at once. |
+| Fight | Click an answer | When a foe attacks, defend that way or take the blow. |
+| Fight | Click a weapon | Attack with it. If it is not in hand yet, take it in hand. |
+| Fight | Click the shield | When a foe attacks: ask you, defend by itself or never defend. |
+| Fight | Right-click the shield | Open Defenses and set a habit for each kind of attack. |
 | Powers | Click a power, then a foe | Powers on yourself work at once. Hold Alt for the roll. |
-| Powers | Click Potence | Spend 1 blood for automatic Strength successes this round. |
-| Powers | Click Celerity before acting | Trade 1 blood and 1 bonus die for a late physical action. |
-| Powers | Click Break free | Spend 1 Willpower to remove a binding effect. |
-| Powers | Right-click Lure of Flames | In Powers, cycle the flame ranks you have learned. |
-| Powers | Click Disciplines at a coffin | Inspect the next rank and spend XP to learn it. |
-| Targeting | Click model or press 1-7 | Choose where to hit. Up and Down cycle body parts. |
-| Targeting | Wheel or Left / Right | Turn the model. Amber marks worn armour. |
-| Targeting | G / Enter / Esc | Aim through armour, confirm or back out without cost. |
-| Combat | Right-click a portrait | Wait until a later combatant has acted, or see more actions. |
-| Combat | Hover the incoming attack | See who is acting, the dice and what a hit can do. |
-| Combat | Click a move in Combine | Add an optional step. Use arrows to reorder. |
-| Maneuvers | Shift + left-click a card | Choose a maneuver, then click a slot to assign it. |
-| Maneuvers | Right-click a slot | Restore the original action for this slot. |
-| Maneuvers | Hover a card + slot key | Assign the maneuver to that shortcut. |
-| Combine | Arrows + Space | Choose a move and add it. Backspace removes the last step. |
-| Combine | Page Up / Page Down | Cycle weapon, brawl and ranged cards. |
-| Combine | Click a row or its arrows | Cycle its target or move the step earlier or later. |
-| Combine | Press a slot key | Save a target-free plan. Press again to reset that slot. |
-| Maneuvers | Click a card's diamond | Pin or unpin it without spending an action. |
-| Inventory | Left-click an item | Equip, remove or use it. |
-| Inventory | Drag an item | Equip it in a matching slot or swap places in the bag. |
-| Inventory | Right-click or Ctrl + click | Inspect, compare gear or assign a belt shortcut. |
-| Inventory | Shift + left-click a stack | Split items between your bag and storage. |
-| Inventory | Wheel in quantity picker | Adjust the number of items to transfer. |
-| Inventory | Wheel or drag a model | Turn the model in Inventory or Examine. |
-| Inventory | Armoury | Compare individual rolls, sockets and curses. |
-| Armoury | Compare, then Try | Preview five rounds without changing gear or using a gem. |
-| Armoury | Select gear, then a gem | Fit a compatible gem between encounters. |
-| Armoury | Click a fitted gem | Return the gem to your pack. |
-| Armoury | Recut 5 | Preview a new cut before spending five loose copies. |
-| Armoury | Scrolls | Choose a path and spend one blood to learn its first dot. |
-| Map | Left-click a marker | Approach an enemy, pick up loot or use a passage. |
-| Map | Right-click an enemy | Examine the creature and its combat statistics. |
-| Map | Wheel over the minimap | Zoom the map without moving the camera. |
-| Panels | Wheel over controls or log | Scroll the list. |
-| Hotbar | Click + or - | Show two, three or four action rows. |
-| Hotbar | Click a tab | Expand a category. Click it again for the combined view. |
-| Hotbar | Drag a red divider | Change group widths while unlocked in All. |
-| Hotbar | Drag an unlocked action | Reorder a section or move a skill to an empty middle slot. |
-| Hotbar | Shift + click an unlocked action | Pin a move to the middle bar or unpin it. |
-| Hotbar | Click the + in the middle | Pick moves, powers and defenses without spending a turn. |
-| Hotbar | Click an unlocked empty middle slot | Put a new or already pinned move in that exact square. |
-| Hotbar | Right-click an unlocked pin | Remove that shortcut from the middle bar. |
-| Hotbar | Wheel over a category | Page through commands without zooming the camera. |
-| Hotbar | Ctrl + wheel over the bar | Enlarge or shrink the icons and tabs. |
-| Hotbar | Shift + wheel over the bar | Show two, three or four action rows. |
-| Hotbar | Click the diagonal arrow | Cycle the three button sizes. |
-| Combat log | Drag the upper left handle | Change the size of the recent rolls window. |
-| Prague | Enter on the title screen | Continue a save or begin the story in Prague. |
-| Prague | Space or Enter in a scene | Advance the film, camera shot or spoken line. |
-| Prague | Esc during a conversation | Skip to the next choice or the end of the scene. |
-| Prague | Click a reply or press its number | Choose Christof's answer. |
-| Prague | Click a name on the city map | Walk to a person, the sword or an exit. |
-| Prague | Click Buy or Sell | Trade the amount shown. Esc leaves the shop. |
+| Powers | Right-click a power | Use it, choose its level or put it on the bar. |
+| Powers | Drag a power to the bar | Put it on the place where you let go. |
+| Combine | Click Combine | In your turn, choose up to four moves by clicking foes. |
+| Combine | Click a step in the box | Take this move out again. |
+| Combine | Right-click while choosing | Take the last move back. |
+| Combine | Click + on a card | In Moves, add this move to the row. |
+| Combine | Drag a step | In Moves, change the order of the row. |
+| Hotbar | Click a place | Use what lies there. Its key does the same. |
+| Hotbar | Right-click a place | See other ways to use it, move it, take it off or change its key. |
+| Hotbar | Drag a move | Put it on another place, or off the bar. Unlock the bar first. |
+| Hotbar | Click the chosen tab again | Go back to the tab All. |
+| Hotbar | Click a cost sign | Show only what has this cost. Click again to show everything. |
+| Hotbar | Wheel over the bar | In the tab All, show more of the part under the pointer. |
+| Hotbar | Shift + wheel on the bar | Show more or fewer rows. |
+| Turn order | Click a picture | Look at that fighter. With an attack ready, strike them. |
+| Turn order | Shift + click a picture | Wait with your turn until after them. |
+| Turn order | Wheel over the pictures | See who comes earlier or later. |
+| Party | Click a portrait | Lead that person while exploring. |
+| Party | Double-click a portrait | Move the camera to that person. |
+| Party | Right-click a portrait | Wait here, follow, open the Bag, gather the group and more. |
+| Party | Click the chain | Let that person wait or follow. On the leader, scout alone. |
+| Party | Drag a portrait away | That person leaves the group. Drag it back to join again. |
+| Windows | Drag a title | Move the window. It stays there. |
+| Windows | Drag a corner | Make the window larger or smaller. |
+| Windows | Arrows, then Enter | Go to anything in the front window and use it. |
+| Windows | Click a trait | In Character, mark its next dot. Learn pays for it. |
+| Windows | Right-click a screen part | Hide it. Settings, Interface brings it back. |
+| Items | Double-click an item | Equip, use or unequip it. |
+| Items | Right-click an item | Compare, split, give, drop, examine and more. |
+| Items | Drag an item | Equip it, give it to a portrait, store it or drop it. |
+| Items | Shift + drag a stack | Choose how many to move. The wheel changes the number. |
+| Items | Ctrl + click an item | Select several. Shift + click selects all between two. |
+| Items | Click a worn place | See what you have that fits there. |
+| Items | Click a socket | When you examine a piece, set a gem in or take it out. |
+| Items | Click an item in a chest | Take it. Space takes everything. |
+| Trade | Click your item | Sell a small part of the stack. Shift + click sells all of it. |
+| Trade | Click goods | Buy them. Shift + click asks how many. |
+| Storage | Double-click your item | Put it in the Storage. You can take it out at the haven. |
+| Map | Click the small map | Open the map. |
+| Map | Double-click a place | Walk there. In a fight, only see the way. |
+| Map | Right-click a place | Walk there, set your own mark or ping it. |
+| Map | Wheel over the map | Zoom in or out at the pointer. |
+| Journal | Click the goal line | Open the Journal. Go there walks to the goal. |
+| Journal | Double-click a goal | See it on the map, once you have seen its place. |
+| Talk | Click an answer | Choose it. A click on the scene goes on to the next line. |
+| Saves | Double-click a save | Load it. |
+| Saves | Right-click a save | Load it, save over it, rename or delete it. |
+| Settings | Right-click a setting | Go back to the start value. |
+| Camera | Hold the wheel and drag | Turn and tilt the camera. |
+| Camera | Turn the wheel | Zoom in or out. |
 
-While choosing a stack size, use the wheel, arrows or **−** and **=** for single steps. **Home** chooses one and **End** chooses all. Confirm with **Enter** or **Space**, or cancel with **Esc**. Equipped items stay in the bag.
+The layout was also checked against the [Shacknews keyboard guide](https://www.shacknews.com/article/136508/pc-controller-buttons-baldurs-gate-3). There are no gamepad controls.

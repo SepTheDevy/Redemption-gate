@@ -1,4 +1,5 @@
-// Opens and closes every main window with its key and writes what each costs.
+// Opens every window with its key, writes what each costs and closes it.
+new-screen
 mine
 skip scene
 expect panel World
@@ -6,84 +7,115 @@ cost on
 wait 1000
 cost report world
 
+// The five pages of one window follow each other without closing it.
 key I
-until panel Inventory 1000
+until spot Close(Character) 500
+wait 300
 cost on
 wait 600
-cost report inventory
-shot inventory
-key ESC
-until panel World 1000
-
+cost report bag
+shot bag
 key N
-until panel Sheet 1000
+wait 300
 cost on
 wait 600
-cost report sheet
-shot sheet
+cost report character
+shot character
+key K
+wait 300
+cost on
+wait 600
+cost report powers
+shot powers
+key shift+K
+wait 300
+cost on
+wait 600
+cost report moves
+shot moves
+key L
+wait 300
+cost on
+wait 600
+cost report defenses
+shot defenses
+expect spot Close(Character)
 key ESC
-until panel World 1000
+until not spot Close(Character) 500
+
+key TAB
+until spot Close(Party) 500
+wait 300
+cost on
+wait 600
+cost report party
+shot party
+key TAB
+until not spot Close(Party) 500
 
 key M
-until panel Map 1000
+until spot Close(Map) 500
+wait 300
 cost on
 wait 600
 cost report map
 shot map
-key ESC
-until panel World 1000
-
+// Another large window takes the place of the first.
 key J
-until panel Journal 1000
+until spot Close(Journal) 500
+expect not spot Close(Map)
+wait 300
 cost on
 wait 600
 cost report journal
 shot journal
-key ESC
-until panel World 1000
-
 key shift+L
-until panel Log 1000
+wait 300
 cost on
 wait 600
 cost report log
 shot log
 key ESC
-until panel World 1000
-
-key K
-until panel Maneuvers 1000
-cost on
-wait 600
-cost report maneuvers
-shot maneuvers
-key ESC
-until panel World 1000
+until not spot Close(Journal) 500
 
 key shift+I
-until panel Camp 1000
+until spot Close(Storage) 500
+wait 300
 cost on
 wait 600
-cost report camp
-shot camp
+cost report storage
+shot storage
 key ESC
-until panel World 1000
+until not spot Close(Storage) 500
 
 key F11
-until panel Keys 1000
+until spot Close(Settings) 500
+wait 300
 cost on
 wait 600
-cost report keys
-shot keys
+cost report controls
+shot controls
 key ESC
-until panel World 1000
+until not spot Close(Settings) 500
 
-key ESC
-until panel Menu 1000
+key F12
+until spot Close(Help) 500
+wait 300
 cost on
 wait 600
-cost report menu
-shot menu
+cost report help
+shot help
 key ESC
-until panel World 1000
+until not spot Close(Help) 500
 
+// Nothing is open any more, so the same key brings the pause menu.
+key ESC
+until spot Button(Other(7800)) 500
+wait 300
+cost on
+wait 600
+cost report pause
+shot pause
+key ESC
+until not spot Button(Other(7800)) 500
+expect panel World

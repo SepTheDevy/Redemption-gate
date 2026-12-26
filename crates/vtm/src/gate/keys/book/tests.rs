@@ -23,7 +23,7 @@ fn a_key_in_use_waits_for_the_player_and_both_answers_work() {
         panic!("I opens the inventory")
     };
     assert_eq!(clash.owner, Bind::Inventory);
-    assert_eq!(clash.text(&g.keys), "I belongs to Inventory and equipment.");
+    assert_eq!(clash.text(&g.keys), "I belongs to Bag.");
     assert!(g.keys.bindings == start, "nothing moved yet");
 
     g.settle_key(clash, Settle::Swap);
@@ -94,8 +94,36 @@ fn search_finds_names_sections_keys_and_gestures() {
     assert!(find("no such thing").is_empty());
     let all = find("");
     assert_eq!(all.len(), Bind::ALL.len() - WAITING.len());
-    assert_eq!(k.mouse_book("").len(), GESTURES.len());
+    assert_eq!(k.mouse_book("").len(), MOUSE.len());
     assert!((k.mouse_book("portrait party").iter()).any(|g| g.1 == "Click a portrait"));
+}
+
+#[test]
+fn the_new_page_uses_short_words_and_still_finds_the_old_ones() {
+    let mut k = Keys::from_dir(None);
+    k.places = true;
+    for l in k.book("") {
+        assert!(l.name.chars().count() <= 20, "{}", l.name);
+        assert!(!l.name.contains('/'), "{}", l.name);
+    }
+    let first = |q: &str| k.book(q).first().map(|l| l.bind);
+    for (words, bind) in [
+        ("toggle melee", Bind::Swap),
+        ("change weapon", Bind::Swap),
+        ("inventory", Bind::Inventory),
+        ("spellbook", Bind::Powers),
+        ("stealth crouch", Bind::Sneak),
+        ("split group", Bind::Party),
+    ] {
+        assert_eq!(first(words), Some(bind), "{words}");
+    }
+    for (_, how, what) in MOUSE {
+        assert!(how.len() <= 24 && what.len() <= 36, "{how}: {what}");
+        assert!(what.ends_with('.') && !how.ends_with('.'), "{how}");
+    }
+    // The old page keeps its names.
+    k.places = false;
+    assert_eq!(k.description(Bind::Swap), "Toggle melee / ranged");
 }
 
 #[test]
@@ -103,14 +131,14 @@ fn each_set_comes_back_whole_and_can_be_undone() {
     let f = Folder::new();
     let mut g = game(&f.0);
     press(&mut g, Bind::Sneak, 0, Dik::F6);
-    g.set_reaction(Reaction::Dodge);
+    g.set_answer(Habit::Auto(Reaction::Dodge));
     let own = g.keys.bindings.clone();
     let line = g.keys.line(Bind::Sneak);
     assert!(line.changed && line.start[0] == "C");
     g.use_set(Set::Classic);
     assert!(g.keys.bindings == Set::Classic.bindings());
     assert!(g.keys.book("").iter().all(|l| !l.changed));
-    g.set_reaction(Reaction::Block);
+    g.set_answer(Habit::Auto(Reaction::Block));
     assert!(g.undo_keys() && g.keys.bindings == own && g.keys.set() == Set::New);
     assert_eq!(g.keys.reaction(), Reaction::Block);
     assert!(reload(&f.0) == own);

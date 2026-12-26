@@ -405,6 +405,23 @@ fn a_guard_taken_away_is_not_credited_to_one_gift() {
     };
     s.charm.dispelled = true;
     let row = entry(&s, Defense::None);
-    assert!(row.notes.iter().any(|n| n == "Equipment / guard removed"));
+    assert!(
+        row.notes
+            .iter()
+            .any(|n| n == "Equipment: the guard is gone.")
+    );
     assert!(row.notes.iter().all(|n| !n.contains("Dowsing")));
+}
+
+#[test]
+fn a_plain_line_does_not_tell_itself_twice() {
+    for line in [
+        "The fight begins. 2 foes.",
+        "Entered Uptown.",
+        "Christof defeated.",
+    ] {
+        let row = Entry::notice(line);
+        assert!(row.whole().notes.is_empty(), "{:?}", row.whole());
+        assert!(!row.has_more());
+    }
 }

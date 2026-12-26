@@ -4,7 +4,7 @@
 //! into bytes, writes them beside the target, waits for the disk and renames
 //! the result over the old file, so a crash never leaves half a save. Files are
 //! written in the order they were handed over. Whoever reads one waits first.
-use super::{Gate, Panel, Phase, campaign::Campaign, resume};
+use super::{Gate, Panel, Phase, campaign::Campaign, slots};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::io::Write;
@@ -404,7 +404,7 @@ impl Gate {
     }
     fn report_save(&mut self, o: Outcome) {
         let name = o.path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-        let slot = resume::SLOTS.iter().position(|s| *s == name);
+        let slot = slots::place_of(name);
         if slot == Some(0) {
             self.unsaved = o.result.is_err();
         }

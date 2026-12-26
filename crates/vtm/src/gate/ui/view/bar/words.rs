@@ -21,7 +21,7 @@ pub(super) fn minus_off(rows: usize) -> Option<&'static str> {
 pub(super) fn name(g: &Gate, tile: Tile) -> String {
     match tile {
         Tile::Gap => String::new(),
-        Tile::Skill(Plan::Series(s)) => s.name(),
+        Tile::Skill(Plan::Series(s)) => g.own_name(s),
         tile => g.face(tile).1.to_owned(),
     }
 }
@@ -29,7 +29,7 @@ fn kind(tile: Tile) -> &'static str {
     match tile {
         Tile::Use(_) => "Item",
         Tile::Blood(_) => "Power",
-        Tile::Skill(Plan::Pair(..) | Plan::Series(_) | Plan::Hail(_)) => "Combined move",
+        Tile::Skill(Plan::Pair(..) | Plan::Series(_) | Plan::Hail(_)) => "Custom move",
         Tile::Skill(Plan::Guard(_)) => "Defense",
         _ => "Move",
     }
@@ -203,7 +203,7 @@ pub fn tip(g: &Gate, id: Id, long: bool) -> Option<Tip> {
                 "All moves with a weapon or bare hands.",
                 "All ways to defend yourself.",
                 "All powers and special moves.",
-                "Your own combined moves and the common ones.",
+                "Your custom moves and the common ones.",
                 "Everything you carry that can be used.",
             ];
             of(
@@ -236,6 +236,10 @@ fn thing(g: &Gate, place: usize, long: bool) -> Option<Tip> {
     old.lines
         .retain(|line| Some(line.as_str()) != off && !ways(line));
     let mut rows = super::super::line::lines(&old.lines);
+    // A kept row says what each of its steps brings, the name is above.
+    if let Tile::Skill(Plan::Series(s)) = tile {
+        rows = crate::gate::ui::windows::parts::character::moves::kept_rows(g, s);
+    }
     // What cannot be done now only says why. The list of moves says what it is.
     if rows.is_empty()
         && let Tile::Skill(p) = tile
@@ -258,7 +262,7 @@ fn thing(g: &Gate, place: usize, long: bool) -> Option<Tip> {
         kind: kind(tile).into(),
         rows,
         foot: if has_variants(g, tile) {
-            "Right button: more ways to use it.".into()
+            "Right-click: more ways to use it.".into()
         } else {
             String::new()
         },

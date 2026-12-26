@@ -220,13 +220,14 @@ pub fn ground(g: &Gate, part: Part) -> Vec<Line> {
             Does::Act(Action::Adjust(Adjust::Part(part))),
         ),
         Line::new(
-            "Swap portrait and End Turn",
+            "Swap portrait and End turn",
             Does::Act(Action::Adjust(Adjust::Swap)),
         ),
         Line::new(
             "Interface settings",
             Does::Act(Action::Open(Panel::HudSize)),
         ),
+        Line::new("Game menu", Does::Act(Action::Open(Panel::Menu))),
     ];
     rows[0].gap = true;
     rows[0].does = rows[0].does.filter(|_| g.settings.screen.shows(part));
@@ -251,13 +252,14 @@ pub fn fighter(g: &Gate, id: Id) -> Option<usize> {
     }
 }
 /// Who is under the pointer: over a card or a tile that one, else the figure
-/// in the world.
+/// in the world. A foe chosen by key goes before both until the mouse moves.
 pub fn pointed(g: &Gate, hot: Option<Id>) -> Option<usize> {
     let world = || match g.hud.world.aim.as_ref()?.on {
         Target::Foe(i) | Target::Friend(i) => g.units.get(i).filter(|u| !u.unseen()).map(|_| i),
         _ => None,
     };
-    hot.and_then(|id| fighter(g, id)).or_else(world)
+    let under = || hot.and_then(|id| fighter(g, id)).or_else(world);
+    g.by_key().or_else(under)
 }
 /// A move waits for its target, so a click on somebody means that person.
 pub fn armed(g: &Gate) -> bool {

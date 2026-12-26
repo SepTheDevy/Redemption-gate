@@ -100,7 +100,7 @@ impl Gate {
                 let mut c = self.snapshot();
                 c.recruit_erik();
                 self.reload = Some(c);
-                self.log("Erik joined   /   Ward broken".into());
+                self.log("Erik joined you. The ward is broken.".into());
                 return true;
             }
             Cue::Ardan if !a.challenged => a.challenged = true,
@@ -188,7 +188,7 @@ impl Gate {
         ));
         if roll.successes > 0 {
             self.log(format!(
-                "+1 Strength   +2 Stamina   /   {}",
+                "Strength of the Earth: +1 Strength and +2 Stamina for {}.",
                 bench::plural(roll.successes.into(), "turn")
             ));
             self.opening_sound("disciplineCast_crystalWind", at, 0.28);

@@ -82,7 +82,7 @@ impl Story {
     pub fn court_goal(&self, i: u8) -> (&'static str, Visit) {
         let (goal, dest) = match self.court.progress {
             Haven => ("Return to the Brujah haven with Serena.", 17),
-            Ready => ("Continue at the haven sarcophagus.", 17),
+            Ready => ("Continue at the sarcophagus in the haven.", 17),
             Window | Missing | Letter | Reply => ("Learn what happened to Anezka.", 6),
             Audience => ("Speak with Prince Brandl.", 23),
             Quest => ("Ask Josef about the tunnels.", 21),
@@ -169,7 +169,7 @@ impl Gate {
             (Cue::Request | Cue::RequestReturn, Quest) => c.progress = Asked,
             (Cue::Elder, Asked) => {
                 c.progress = Carrying;
-                self.log("Quest item   /   Ecaterina’s sealed vitae".into());
+                self.log("You carry Ecaterina’s sealed vitae.".into());
             }
             (Cue::Exchange, Carrying) => {
                 c.progress = Delivered;

@@ -203,11 +203,12 @@ pub struct Row {
 impl Row {
     fn holds(&self, words: &[String]) -> bool {
         let mut text = format!(
-            "{} {} {} {}",
+            "{} {} {} {} {}",
             self.page.name(),
             self.group,
             self.name,
-            self.hint
+            self.hint,
+            also(self.id)
         );
         if let Kind::Choice(list) = self.kind {
             for (name, _) in list {
@@ -216,6 +217,39 @@ impl Row {
         }
         let text = text.to_lowercase();
         words.iter().all(|w| text.contains(w.as_str()))
+    }
+}
+/// What else a player may call a setting when he searches it.
+fn also(id: &str) -> &'static str {
+    match id {
+        "interface_size" => {
+            "ui hud scale scaling zoom letters font bigger larger smaller too small"
+        }
+        "text_size" => "letters font words reading bigger larger smaller too small scale",
+        "rows" => "action bar slots",
+        "log_open" => "combat log messages size",
+        "locked" => "action bar hotbar move slots",
+        "patterns" => "colour color blind outlines shapes",
+        "screen" => "display resolution full screen monitor",
+        "window" => "display resolution screen",
+        "sync" => "vsync tearing fps frame rate",
+        "rays" => "raytracing rt graphics performance fps shadows",
+        "dlss" => "upscaling graphics performance fps",
+        "textures" => "graphics hd quality",
+        "sound" => "audio mute volume loud",
+        "music" | "effects" | "voice" | "voices" | "interface" => "audio volume loud quiet",
+        "names" => "labels highlight items loot",
+        "tips" => "hover delay info",
+        "enemies" => "difficulty hard easy ai",
+        "confirm" => "double click attack mistake",
+        "foes" => "speed combat faster animation skip",
+        "answer" => "defense defend dodge parry automatic reaction",
+        "pause" => "time stop inventory",
+        "to_storage" => "chest camp pick up",
+        "hints" => "tutorial help tips",
+        "health" => "difficulty hit points life",
+        "tens" => "dice difficulty roll",
+        _ => "",
     }
 }
 /// The words of a search, in any order.

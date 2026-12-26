@@ -83,7 +83,7 @@ pub(super) fn put_on(b: &mut Bag, pick: Pick, s: Slot) -> Result<(), &'static st
 
 /// Hold the weapon of this place, so that its numbers are the ones shown. A
 /// coat leaves the hands as they are.
-fn ready_for(b: &mut Bag, s: Slot) {
+pub(super) fn ready_for(b: &mut Bag, s: Slot) {
     if matches!(s, Slot::Main | Slot::Off | Slot::Ranged) {
         b.sheathed = false;
         b.ranged = s == Slot::Ranged && b.get(s).is_some();
@@ -115,7 +115,7 @@ pub(in crate::gate) fn numbers(f: Fighter, a: Attack) -> [f32; FIGURES.len() - 1
         f.movement(),
     ]
 }
-fn figures(f: Fighter, b: &Bag) -> Figures {
+pub(super) fn figures(f: Fighter, b: &Bag) -> Figures {
     // Paws strike, whatever the bag has in hand.
     let paws = f.weapon == Weapon::Feral;
     let a = if paws {
@@ -144,7 +144,7 @@ impl Campaign {
     pub(in crate::gate) fn take_off_for(&mut self, p: Person, s: Slot) -> Result<(), String> {
         let b = self.bag_of(p).ok_or("Nobody there.")?;
         if b.get(s).is_none() && !(s == Slot::Off && b.dual) {
-            return Err("Nothing is worn there.".into());
+            return Err("Nothing is equipped there.".into());
         }
         let mut next = b.clone();
         holder::take_off(&mut next, s);
@@ -255,7 +255,12 @@ impl Campaign {
                 });
             }
         }
-        out.sort_by_key(|c| !c.on);
+        // What is better in every way comes next, what cannot go on last.
+        let better = |c: &Choice| {
+            let (now, then) = (c.now, c.then);
+            super::fitting::Tried { now, then }.better() == Some(true)
+        };
+        out.sort_by_cached_key(|c| (!c.on, c.reason.is_some(), !better(c)));
         out
     }
 }
@@ -308,13 +313,30 @@ impl Gate {
         if mine {
             return self.may_move_now();
         }
-        if lead && !self.can_drop() {
+        let loose = matches!(owner, Holder::Site(_) | Holder::Ground(_));
+        if (lead || loose) && !self.can_drop() {
             return Err("Wait for a free action.".into());
         }
-        if !matches!(owner, Holder::Person(_) | Holder::Storage) {
-            return Err("Pick it up first.".into());
+        let to = Holder::Person(p);
+        match owner {
+            Holder::Merchant(_) => return Err("Buy it first.".into()),
+            Holder::Site(_) => self.may_move_now()?,
+            _ => self.may_move(owner, to)?,
         }
-        self.may_move(owner, Holder::Person(p))
+        // A chest gives a stack as a whole.
+        let least = |i| match owner {
+            Holder::Site(k) => {
+                let mut loot = self.sites.get(k).into_iter().flat_map(|s| &s.loot);
+                loot.find(|l| l.0 == i).map_or(1, |l| l.1)
+            }
+            _ => 1,
+        };
+        match i {
+            Some(i) if self.campaign.room_for(to, i) < least(i) => {
+                Err(format!("{} cannot carry more.", p.name()))
+            }
+            _ => Ok(()),
+        }
     }
     /// Wear this here, whoever has it: one move, one save.
     pub(in crate::gate) fn wear(
@@ -325,6 +347,20 @@ impl Gate {
         p: Person,
         s: Slot,
     ) -> Result<(), String> {
+        if let Holder::Site(_) = owner {
+            // From a body or a chest it passes through the bag.
+            let (i, one) = match pick {
+                Pick::Kind(i, _) => (Some(i), Pick::Kind(i, 1)),
+                Pick::Exact(_) => (self.campaign.item_of(owner, pick), pick),
+            };
+            (self.may_wear(owner, i, p)).inspect_err(|e| self.note = e.clone())?;
+            let moved = self.take(h, &[(owner, one)], p)?;
+            let came = moved.done.first().ok_or_else(|| self.note.clone())?.pick;
+            self.wear(h, Holder::Person(p), came, p, s)?;
+            // Neither takes anything back.
+            self.shelf.last = None;
+            return Ok(());
+        }
         let i = self.campaign.item_of(owner, pick);
         self.change(h, owner, i, (p, "Equipped"), |c| {
             c.fetch_and_wear(owner, pick, p, s)
@@ -365,13 +401,15 @@ impl Gate {
         if before == Kept::of(&self.campaign) {
             return Ok(());
         }
-        if p == self.campaign.party.lead {
+        // Bending down for it takes the action as well.
+        if p == self.campaign.party.lead || matches!(owner, Holder::Ground(_)) {
             self.spend_action();
         }
         let to = Holder::Person(p);
         self.shelf.last =
             (!self.fighting()).then(|| Last::new(before, &self.campaign, moved.done, owner, to));
         let what = i.map_or("", Item::name);
+        self.ui.sounds.dressed(i, did == "Equipped");
         self.settle(h, format!("{}   /   {did} {what}", p.name()));
         Ok(())
     }

@@ -98,6 +98,8 @@ fn older(c: &Campaign, s: &Spot) -> Campaign {
     assert!(g.campaign.searched.contains_key(s.id));
     let mut c = c.clone();
     c.searched = g.campaign.searched;
+    // Which chests hold the later finds. Without it one would pay out twice.
+    c.armoury.dealt = g.campaign.armoury.dealt;
     c
 }
 

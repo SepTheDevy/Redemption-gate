@@ -16,6 +16,32 @@ pub(super) type Stone = ((u32, u32), Vec<u8>);
 /// Cores for the marble while the game goes on.
 const CORES: usize = 4;
 
+#[cfg(not(test))]
+fn marble(scale: f32) -> Stone {
+    ornament::marble(scale, CORES)
+}
+
+/// Every test sets up a screen of its own. They share one marble a scale:
+/// painted anew for each of them it took most of the computer.
+#[cfg(test)]
+fn marble(scale: f32) -> Stone {
+    use std::sync::{Mutex, OnceLock};
+    type Made = Vec<(u32, Arc<OnceLock<Stone>>)>;
+    static MADE: Mutex<Made> = Mutex::new(Vec::new());
+    let bits = scale.to_bits();
+    let one = {
+        let mut made = MADE.lock().unwrap_or_else(|e| e.into_inner());
+        match made.iter().find(|m| m.0 == bits) {
+            Some(m) => m.1.clone(),
+            None => {
+                made.push((bits, Arc::default()));
+                made[made.len() - 1].1.clone()
+            }
+        }
+    };
+    one.get_or_init(|| ornament::marble(scale, CORES)).clone()
+}
+
 #[derive(Default)]
 enum Icons {
     #[default]
@@ -88,7 +114,7 @@ impl Ahead {
         }
         if !matches!(self.stone, Some((old, _)) if old == bits) {
             let (to, from) = channel();
-            let paint = move || to.send(ornament::marble(scale, CORES));
+            let paint = move || to.send(marble(scale));
             let thread = std::thread::Builder::new().name("marble".into());
             self.stone = Some((bits, thread.spawn(paint).ok().map(|_| from)));
         }

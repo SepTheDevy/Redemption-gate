@@ -27,6 +27,11 @@ fn extent((w, h): (u32, u32), step: u32, limit: u32) -> (u32, u32) {
 }
 
 impl WorldImage {
+    /// The depth of the world drawn larger than the output.
+    pub(super) fn large_depth(&self) -> Option<&wgpu::TextureView> {
+        self.large.as_ref().map(|t| &t.depth_view)
+    }
+
     fn new(dev: &WgpuDevice) -> Self {
         let device = &dev.device;
         let size = dev.size();

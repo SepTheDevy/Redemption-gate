@@ -191,7 +191,7 @@ impl Partner {
         m
     }
     // Misc/Pink.npc. Convert the full pool to the DA20 cap for his generation.
-    fn pink() -> Self {
+    pub(super) fn pink() -> Self {
         let mut m = Self::wilhem();
         m.person = Person::Pink;
         let mut bag = inventory::Bag::empty();
@@ -246,7 +246,7 @@ impl Partner {
         m
     }
     // Misc/Samuel.npc. Generation ten, four bags of plasma, no weapon.
-    fn samuel() -> Self {
+    pub(super) fn samuel() -> Self {
         let mut m = Self::wilhem();
         m.person = Person::Samuel;
         m.bag = inventory::Bag::empty();
@@ -558,9 +558,18 @@ impl Gate {
             && self.timer == 0
             && self.rules.loading.is_none()
     }
+    /// The leader goes into Anezka's empty room alone, and nobody draws the
+    /// others there. The old screen still marks where they would stand.
+    pub(super) fn left_outside(&self, i: usize) -> bool {
+        self.new_screen()
+            && (1..self.team()).contains(&i)
+            && self.campaign.journey.room == crate::gate::prague::Room::Place(20)
+    }
     /// Why the company takes no orders now: a new leader, a link, a regroup.
     pub(super) fn order_block(&self) -> Option<&'static str> {
-        if self.can_order() {
+        if self.left_outside(1) {
+            Some("The others wait outside.")
+        } else if self.can_order() {
             None
         } else if self.phase != Phase::Explore {
             Some("Not during a fight.")
@@ -570,12 +579,21 @@ impl Gate {
             Some("Finish the current action first.")
         }
     }
+    /// A key or a click on the figure. Only the old screen lets the camera jump.
+    pub(super) fn lead(&mut self, h: &Handle, p: Person) {
+        if self.new_screen() {
+            self.lead_from_afar(h, p);
+        } else {
+            self.focus_person(h, p);
+        }
+    }
     /// Another leader, but the camera stays where the player looks. It comes
     /// back with the next step or when the leader is too far away.
     pub(super) fn lead_from_afar(&mut self, h: &Handle, p: Person) {
         let (old, at) = (self.campaign.party.lead, self.hero().at);
         self.focus_person(h, p);
         if self.campaign.party.lead != old {
+            self.campaign.one_purse();
             self.hud.anchor.get_or_insert(at);
         }
     }
@@ -623,32 +641,45 @@ impl Gate {
             if !*wait {
                 self.formation_held = false;
             }
-            self.note = format!(
-                "{}   /   {}",
-                p.name(),
-                if *wait {
-                    if i == 0 {
-                        "Scout alone"
-                    } else {
-                        "Hold position"
-                    }
-                } else {
-                    "Linked"
-                }
-            );
+            let wait = *wait;
+            self.note = self.order_words(p, i == 0, wait);
         } else {
             self.formation_held = false;
             party.waiting = false;
             for m in &mut party.others {
                 m.waiting = false;
             }
-            self.note = "Regroup".into();
+            self.note = if self.new_screen() {
+                "Everyone follows."
+            } else {
+                "Regroup"
+            }
+            .into();
         }
         self.save(false);
+    }
+    /// What somebody was just told.
+    fn order_words(&self, p: Person, leads: bool, wait: bool) -> String {
+        let name = p.name();
+        if !self.new_screen() {
+            let state = match (wait, leads) {
+                (true, true) => "Scout alone",
+                (true, false) => "Hold position",
+                (false, _) => "Linked",
+            };
+            return format!("{name}   /   {state}");
+        }
+        match (wait, leads) {
+            (true, true) => format!("{name} goes on alone."),
+            (true, false) => format!("{name} waits here."),
+            (false, true) => format!("{name} leads the group."),
+            (false, false) => format!("{name} follows."),
+        }
     }
     pub(super) fn focus_person(&mut self, h: &Handle, p: Person) {
         if let Some(why) = self.order_block() {
             self.note = why.into();
+            self.hear_no();
             return;
         }
         if let Some(i) = self.campaign.party.index(p)
@@ -660,7 +691,12 @@ impl Gate {
             self.halt_followers(h);
             self.formation_held = true;
             self.take_control(i);
-            self.note = format!("{}   /   {}", p.name(), self.campaign.objective());
+            // The lit card tells it on the new screen, and the goal has a place.
+            self.note = if self.new_screen() {
+                String::new()
+            } else {
+                format!("{}   /   {}", p.name(), self.campaign.objective())
+            };
             self.save(false);
         }
     }
@@ -668,6 +704,7 @@ impl Gate {
         if i == 0 || i >= self.team() {
             return;
         }
+        self.hud.world.let_go();
         let mut local = std::mem::take(&mut self.turns[i - 1]);
         local.exchange(self);
         self.turns[i - 1] = local;

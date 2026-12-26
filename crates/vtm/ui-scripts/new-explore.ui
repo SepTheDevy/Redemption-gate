@@ -1,5 +1,5 @@
 // The first level with the new main screen: walking, looking, the bar and its
-// menus. The same steps as explore.ui, where the old screen has them.
+// menus.
 new-screen
 mine
 skip scene
@@ -27,17 +27,17 @@ move End
 wait 600
 expect hit End
 shot hover
-// Space means the same as the button, and the old windows open as before.
+// The bag by its key, the journal by its button. ESC closes both.
 key I
-until panel Inventory 2000
-shot old-window
+until spot Close(Character) 500
+shot bag
 key ESC
-until panel World 2000
-// A button whose new window is still missing opens the old one.
+until not spot Close(Character) 500
 click Ui(Toggle(Journal*
-until panel Journal 2000
+until spot Close(Journal) 500
 key ESC
-until panel World 2000
+until not spot Close(Journal) 500
+expect panel World
 expect region End exists
 cost on
 wait 1000

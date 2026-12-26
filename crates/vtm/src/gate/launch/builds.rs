@@ -139,7 +139,7 @@ impl Check {
                 else {
                     return Ok(None);
                 };
-                if !g.hud.regions().any(|(_, a)| a == Action::Item(item)) {
+                if zone(g, Action::Item(item)).is_none() {
                     return Ok(None);
                 }
                 (Action::Item(item), "compare-find")

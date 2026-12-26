@@ -4,11 +4,8 @@
 //! takes the place of the old one, a new name is checked against the old
 //! bytes, and deleting only moves the file. If the disk refuses, the files
 //! stay as they were and the player reads why.
-use super::{Gate, Save, Slots, own, picture, read};
-use crate::gate::{
-    resume::{self, SLOTS},
-    saver,
-};
+use super::{Facts, Gate, PLACES, Save, Slots, file_name, own, own_places, picture, read};
+use crate::gate::{resume, saver};
 use std::io::Write;
 use std::path::Path;
 use std::sync::{Arc, mpsc};
@@ -87,17 +84,17 @@ pub(super) fn tidy(name: &str) -> String {
 impl Gate {
     /// A free name for a new save: the place, with a number if needed.
     pub(in crate::gate) fn suggest_name(&self) -> String {
-        self.numbered(&tidy(self.campaign.title()), SLOTS.len())
+        self.numbered(&tidy(self.campaign.title()), PLACES)
     }
-    /// This name, with a number if a save other than `but` has it.
+    /// This name, with a number behind it if a save other than `but` has it.
     fn numbered(&self, name: &str, but: usize) -> String {
         let with = |n: usize| {
-            let end = format!(" {n}");
+            let end = format!(" ({n})");
             let short: String = name.chars().take(LONGEST - end.len()).collect();
             short.trim_end().to_owned() + &end
         };
         std::iter::once(name.to_owned())
-            .chain((2..=SLOTS.len() + 1).map(with))
+            .chain((2..=PLACES + 1).map(with))
             .find(|n| self.desk.slots.called(n, but).is_none())
             .unwrap_or_else(|| name.to_owned())
     }
@@ -117,7 +114,7 @@ impl Gate {
     /// Saves the game in one of the player's places. An empty name shows the
     /// number of the place. The caller asks before a save is replaced.
     pub(in crate::gate) fn save_as(&mut self, slot: usize, name: &str) -> Result<(), String> {
-        let path = self.changeable(slot)?.join(SLOTS[slot]);
+        let path = self.changeable(slot)?.join(file_name(slot));
         let s = &self.desk.slots;
         let listed = s.get(slot).is_some();
         // A save that is being deleted must be gone before its place is used.
@@ -141,6 +138,7 @@ impl Gate {
             place: c.title().into(),
             chapter: c.region().into(),
             detail: resume::slot_detail(c, Some(&turn)),
+            facts: Facts::of(c),
             played: c.played.0 / 1000,
             picture: self.desk.slots.view.clone(),
             ..Save::blank(slot, SystemTime::now())
@@ -155,8 +153,7 @@ impl Gate {
     /// Loads any save of the list.
     pub(in crate::gate) fn load_slot(&mut self, slot: usize) -> Result<(), String> {
         let dir = self.slot_directory().ok_or("There are no saves here.")?;
-        let file = SLOTS.get(slot).ok_or("There is no such save.")?;
-        match resume::read_slot(&dir.join(file)) {
+        match resume::read_slot(&dir.join(file_name(slot))) {
             Ok((c, q)) => {
                 self.last_xp = c.xp();
                 self.reload = Some(c);
@@ -191,7 +188,7 @@ impl Gate {
         let errand = Errand {
             good: String::new(),
             bad: "Could not rename. The save is unchanged.",
-            end: saver::act(&dir.join(SLOTS[slot]), move |path| rename(path, &name)),
+            end: saver::act(&dir.join(file_name(slot)), move |path| rename(path, &name)),
         };
         self.desk.slots.order(slot, Some(shown), Some(errand));
         Ok(())
@@ -207,7 +204,7 @@ impl Gate {
         let errand = Errand {
             good,
             bad: "Could not delete. The save is unchanged.",
-            end: saver::act(&dir.join(SLOTS[slot]), move |path| delete(path, slot)),
+            end: saver::act(&dir.join(file_name(slot)), move |path| delete(path, slot)),
         };
         let s = &mut self.desk.slots;
         s.bare.retain(|n| *n != slot);
@@ -336,10 +333,10 @@ fn delete(path: &Path, slot: usize) -> Result<(), String> {
         .unwrap_or_default()
         .as_nanos();
     // Two in the same moment, or a clock that was set back.
-    while bin.join(format!("{stamp}-{}", SLOTS[slot])).exists() {
+    while bin.join(format!("{stamp}-{}", file_name(slot))).exists() {
         stamp += 1;
     }
-    let target = bin.join(format!("{stamp}-{}", SLOTS[slot]));
+    let target = bin.join(format!("{stamp}-{}", file_name(slot)));
     saver::patient(|| std::fs::rename(path, &target)).map_err(|e| e.to_string())?;
     let _ = std::fs::rename(picture::file(path), picture::file(&target));
     prune(&bin);
@@ -360,12 +357,12 @@ fn prune(bin: &Path) {
 fn restore(dir: &Path, file: &str, place: usize, name: Option<&str>) -> Result<(), String> {
     let from = dir.join(BIN).join(file);
     // A place that cannot be looked at counts as taken.
-    let empty = |n: &usize| matches!(dir.join(SLOTS[*n]).try_exists(), Ok(false));
+    let empty = |n: &usize| matches!(dir.join(file_name(*n)).try_exists(), Ok(false));
     let place = std::iter::once(place)
-        .chain(2..resume::PREVIOUS)
+        .chain(own_places())
         .find(empty)
         .ok_or("All places are taken. Delete another save first.")?;
-    let to = dir.join(SLOTS[place]);
+    let to = dir.join(file_name(place));
     saver::patient(|| std::fs::rename(&from, &to)).map_err(|e| e.to_string())?;
     // An older picture of that place must not show up with this save.
     if std::fs::rename(picture::file(&from), picture::file(&to)).is_err() {
@@ -373,7 +370,7 @@ fn restore(dir: &Path, file: &str, place: usize, name: Option<&str>) -> Result<(
     }
     // It is back, with the new name or without.
     if let Some(Err(e)) = name.map(|n| rename(&to, n)) {
-        log::warn!("{} keeps its name. {e}", SLOTS[place]);
+        log::warn!("{} keeps its name. {e}", file_name(place));
     }
     Ok(())
 }

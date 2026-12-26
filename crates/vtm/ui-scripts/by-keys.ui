@@ -1,0 +1,46 @@
+// A new game, a quicksave, a save with a name, a setting and the way back into
+// the world, all without the mouse. Looks at each step.
+new-screen
+title
+size 1280x720
+wait 1200
+key DOWN
+key UP
+key RETURN
+wait 3000
+skip scene
+wait 2500
+key F5
+wait 800
+key ESC
+wait 300
+key DOWN
+key RETURN
+wait 600
+expect spot Button(Other(7500))
+key N
+wait 300
+type "Before the rats"
+key RETURN
+wait 800
+shot save
+key ESC
+wait 400
+expect spot Button(Other(7802))
+key DOWN
+key RETURN
+wait 500
+expect spot Button(Other(7006))
+key TAB
+wait 300
+shot settings
+key ESC
+wait 300
+key ESC
+wait 400
+expect panel World
+key ctrl+UP
+wait 300
+shot bigger
+key ctrl+DOWN
+wait 300

@@ -6,9 +6,9 @@ use super::{
 };
 
 const LOGS: &[Choice] = &[
-    ("Shut", "Only its handle stays."),
+    ("Closed", "Only its handle stays."),
     ("Small", ""),
-    ("Middle", ""),
+    ("Medium", ""),
     ("Tall", ""),
 ];
 const ROWS: &[Choice] = &[("2", ""), ("3", ""), ("4", "")];
@@ -110,7 +110,7 @@ pub(super) const ITEMS: &[Item] = &[
     ),
     part!(Map, "show_map", "Map", "The small map in the corner."),
     part!(Goal, "show_goal", "Goal", "What to do next."),
-    part!(Log, "show_log", "Combat log", "What happened in the fight."),
+    part!(Log, "show_log", "Log", "What happened in the fight."),
     part!(
         Word,
         "show_word",
@@ -126,8 +126,8 @@ pub(super) const ITEMS: &[Item] = &[
     switch!(
         "Layout",
         "swapped",
-        "Swap portrait and End Turn",
-        "The portrait on the right of the bar, End Turn on the left.",
+        "Swap portrait and End turn",
+        "The portrait on the right of the bar, End turn on the left.",
         screen.swapped
     ),
     Item {
@@ -150,6 +150,13 @@ pub(super) const ITEMS: &[Item] = &[
         write: |g, _| g.adjust(Adjust::Lock),
         blocked: free,
     },
+    switch!(
+        "Look",
+        "goal_mark",
+        "Goal marker on the maps",
+        "Marks where the current goal is, on the maps and in the world.",
+        objective
+    ),
     switch!(
         "Look",
         "rising",

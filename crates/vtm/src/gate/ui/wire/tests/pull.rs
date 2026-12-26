@@ -42,6 +42,15 @@ fn the_lock_lets_things_in_but_not_out() {
         assert_eq!(tiles(&t), was);
         assert_eq!(t.g.note, crate::gate::ui::hotbar::LOCKED);
     }
+    // The next try says it at the hand, not in two places.
+    t.carry(Id::Bar(1), to);
+    assert_eq!(t.g.note, "");
+    release(&mut t);
+    // Once it is open nothing is locked.
+    t.g.settings.locked = false;
+    t.frame();
+    assert_eq!(t.g.note, "");
+    t.g.settings.locked = true;
 
     t.open();
     let drink = Id::Cell(own(&t.g), usable(&t.g));
@@ -115,11 +124,11 @@ fn the_thing_disappears_during_a_pull() {
     let to = t.middle(Id::Cell(grid, 4));
     t.carry(Id::Cell(grid, 0), to);
     assert!(t.g.ui.carry.is_some());
-    let order = t.g.bag_order(grid);
+    let order = t.g.items_order(grid);
     let bag = &mut t.g.campaign.bag;
     *bag = Default::default();
     t.frame();
-    assert!(t.g.bag_order(grid).len() < order.len());
+    assert!(t.g.items_order(grid).len() < order.len());
     release(&mut t);
     assert!(t.g.ui.ask.is_none());
 }
@@ -129,7 +138,7 @@ fn the_window_closes_during_a_pull() {
     let mut t = Table::with("world fight", Fill::Full, |_| {});
     t.open();
     let grid = own(&t.g);
-    let before = t.g.bag_order(grid);
+    let before = t.g.items_order(grid);
     let to = t.ground();
     t.carry(Id::Cell(grid, 0), to);
     assert!(t.g.ui.carry.is_some());
@@ -138,7 +147,7 @@ fn the_window_closes_during_a_pull() {
     t.frame();
     t.frame();
     release(&mut t);
-    assert_eq!(t.g.bag_order(grid), before);
+    assert_eq!(t.g.items_order(grid), before);
 }
 
 #[test]
@@ -146,7 +155,7 @@ fn esc_during_a_pull_ends_only_the_pull() {
     let mut t = Table::with("world fight", Fill::Full, |_| {});
     t.open();
     let grid = own(&t.g);
-    let was = (t.g.bag_order(grid), tiles(&t));
+    let was = (t.g.items_order(grid), tiles(&t));
     let to = t.middle(Id::Bar(3));
     t.carry(Id::Cell(grid, 0), to);
     assert!(t.g.ui.carry.is_some());
@@ -154,7 +163,7 @@ fn esc_during_a_pull_ends_only_the_pull() {
     assert!(t.g.ui.carry.is_none());
     assert!(t.is_open());
     release(&mut t);
-    assert_eq!((t.g.bag_order(grid), tiles(&t)), was);
+    assert_eq!((t.g.items_order(grid), tiles(&t)), was);
     t.key(Dik::ESCAPE);
     assert!(!t.is_open());
 }

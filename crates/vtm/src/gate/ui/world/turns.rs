@@ -170,7 +170,7 @@ impl Gate {
             r,
             "Enemy turns",
             vec![
-                "How fast enemies move and strike.".into(),
+                "How fast foes move and strike.".into(),
                 "Your own figures and the time for your answer stay as they are.".into(),
                 "Click for the next choice.".into(),
             ],

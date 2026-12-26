@@ -139,7 +139,7 @@ impl Gate {
                         site.used = false;
                     }
                 }
-                self.log("Orsi’s invitation   /   Western Ringstrasse".into());
+                self.log("Orsi invited you to his mansion on the western Ringstrasse.".into());
             }
             Cue::EnterParty => city.arrived = true,
             Cue::MeetOrsi if !city.met => {
@@ -154,7 +154,7 @@ impl Gate {
                         site.stand = None;
                     }
                 }
-                self.log("Luther Black   /   Reach the clock from the roofs".into());
+                self.log("Find Luther Black. Reach the clock from the roofs.".into());
             }
             Cue::HausLook => city.haus_seen = true,
             Cue::OrsiReturn | Cue::KaziReturn | Cue::FrogKeeper | Cue::HausGate => (),

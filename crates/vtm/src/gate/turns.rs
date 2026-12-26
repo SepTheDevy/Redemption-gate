@@ -135,13 +135,13 @@ impl Gate {
                 if who == HERO {
                     "Free unopposed action."
                 } else {
-                    "Enemy gets one unopposed action."
+                    "A foe gets one unopposed action."
                 }
             } else {
                 if who == HERO {
                     "You act first. Target may defend."
                 } else {
-                    "Enemy acts first. You may defend."
+                    "The foe acts first. You may defend."
                 }
             }
         } else {
@@ -299,8 +299,11 @@ impl Gate {
             }
             self.round = 0;
             self.log(format!(
-                "Combat begins. {} enemies in reach of the alarm.",
-                group.len()
+                "The fight begins. {}.",
+                match group.len() {
+                    1 => "1 foe".to_owned(),
+                    n => format!("{n} foes"),
+                }
             ));
         }
         // Only a directly triggered ambusher can surprise the party. A
@@ -359,7 +362,7 @@ impl Gate {
             if let Some((to, k)) = opener.zip(action) {
                 self.rules.opening = Some((to, k));
                 self.log(format!(
-                    "{}   /   {} → {} on first action",
+                    "{} opens with {} on {}.",
                     self.hero().name(),
                     k.label(),
                     self.units[to].name()
@@ -368,7 +371,7 @@ impl Gate {
             self.activate();
         } else {
             self.sample_cover(h);
-            self.note = "Another enemy has joined this round.".into();
+            self.note = "Another foe has joined this round.".into();
         }
         true
     }
@@ -413,7 +416,7 @@ impl Gate {
             if u.unseen() {
                 u.condition.powers.veil = true;
                 u.condition.powers.pierced = true;
-                self.log("Obfuscate   /   An unseen enemy approaches.".into());
+                self.log("Obfuscate   /   An unseen foe approaches.".into());
             }
             let u = &mut self.units[i];
             u.engaged = true;
@@ -746,6 +749,12 @@ impl Gate {
                 continue;
             }
             if i == HERO {
+                // A defense that cost no turn ends where the turn begins.
+                if !self.units[i].condition.powers.late && !self.goes_on() {
+                    self.guard = Defense::None;
+                    self.rules.guard_step = 0;
+                    self.rules.guards.clear();
+                }
                 self.units[i].wild_mut().shelter = None;
                 self.owe(i);
                 self.note_stand(i);
@@ -861,7 +870,7 @@ impl Gate {
     }
     /// The turn is over, whatever it was used for.
     pub(super) fn close_turn(&mut self) {
-        self.armed = None;
+        self.disarm();
         self.sprint = false;
         let who = self.current();
         if self.turn_untold(who) {
@@ -920,32 +929,40 @@ impl Gate {
             return;
         }
         self.aim = None;
+        let answer = self.phase == Phase::React;
+        let free = self.guards_free();
         self.rules.guard_step = self.rules.guard_step.max(self.kept_step());
         self.guard = d;
-        if let Some((_, k)) = self.rules.opening.take() {
-            self.log(format!(
-                "{} canceled / Defense spends the action.",
-                k.label()
-            ));
+        if !free {
+            if let Some((_, k)) = self.rules.opening.take() {
+                self.log(format!(
+                    "{} canceled / Defense spends the action.",
+                    k.label()
+                ));
+            }
+            self.units[HERO].acted = true;
+            if answer {
+                self.units[HERO].condition.answered = self.round;
+            }
         }
-        self.units[HERO].acted = true;
-        let timing = if self.phase == Phase::React {
-            "In response"
-        } else {
-            "In advance"
-        };
+        let timing = if answer { "in response" } else { "in advance" };
         let cost = if self.rules.guard_step > 0 {
-            format!("action {} reserved once", self.rules.guard_step)
+            format!("Uses move {}", self.rules.guard_step)
         } else if self.firm(d) {
-            "full defense, one fewer die on each later roll from the fourth on".into()
+            "Full defense. One fewer die on each later roll from the fourth on".into()
         } else {
-            "full defense, one fewer die on each later roll".into()
+            "Full defense. One fewer die on each later roll".into()
+        };
+        let price = match (free, answer && self.rules.queue.is_empty()) {
+            (true, _) => " It costs no turn, as the last one was lost.",
+            (_, true) => " It takes the turn of this round.",
+            _ => "",
         };
         self.log(format!(
-            "{timing}   {}   /   {cost}.",
+            "{} {timing}. {cost}.{price}",
             Step::Guard(d).label()
         ));
-        if self.phase == Phase::React {
+        if answer {
             self.enemy_swing(h);
         } else {
             self.end_turn();
@@ -1018,7 +1035,7 @@ impl Gate {
         while self.tied(slot, slot + 1) {
             slot += 1;
         }
-        self.armed = None;
+        self.disarm();
         self.rules.delayed = true;
         let start = std::mem::take(&mut self.rules.start);
         self.units[HERO].condition.step_back(start);
@@ -1199,7 +1216,7 @@ impl Gate {
             } else if escape(self.profile(HERO)) == 0 {
                 self.rules.grip = None;
                 self.units[HERO].condition.bite_foe = None;
-                self.log("Both combatants are too wounded to maintain the clinch.".into());
+                self.log("Both are too wounded to keep hold of each other.".into());
             } else {
                 self.log(format!(
                     "{} has no dice to crush or break free.",
@@ -1266,7 +1283,10 @@ impl Gate {
             // On record before the defense prompt opens.
             self.choices.attack = None;
             self.pick_attack(who);
+            // A defense that cost no turn stands until the own one. It answers
+            // the later blows as well, without a second question.
             if !self.hero().acted
+                && self.guard == Defense::None
                 && self.rules.enemy_ambush != Some((who, true))
                 && kind != Attack::Crush
                 && self
@@ -1276,19 +1296,18 @@ impl Gate {
                 && !self.hero().condition.prone
             {
                 self.phase = Phase::React;
-                if self.keys.habit() == keys::Habit::Never {
+                let habit = self.keys.habit_for(self.against_kind(who, kind));
+                if habit == keys::Habit::Never {
                     self.enemy_swing(h);
                     return;
                 }
                 self.hud.views.refuge = None;
                 self.scout_refuge(h);
-                if let Some(d) = self.keys.reaction().defense()
+                if let keys::Habit::Auto(first) = habit
+                    && let Some(d) = first.defense()
                     && self.can_guard(d, 0)
                 {
-                    self.log(format!(
-                        "{}    /    Full defense for this round.",
-                        self.keys.reaction().label()
-                    ));
+                    self.log(format!("{}    /    Chosen for every time.", first.label()));
                     self.defend(h, d);
                     return;
                 }
@@ -1498,7 +1517,7 @@ impl Gate {
         let attacker = self.attack_profile(kind, to);
         let refusal = |d| {
             let f = self.defending(HERO, to, d);
-            if foe.rites().bent > 0 && !matches!(d, Defense::Dodge(_)) {
+            if foe.rites().bars(d) {
                 Some(Why::Bent)
             } else if f.can_defend(d, kind, attacker) {
                 None
@@ -1900,6 +1919,7 @@ impl Gate {
         if who == HERO {
             self.aim = None;
             self.rules.first = 0;
+            self.units[HERO].condition.answered = 0;
         }
         if to == HERO && defense != Defense::None {
             let raven = self.relic(HERO, Item::Raven);
@@ -1969,6 +1989,9 @@ impl Gate {
         } else {
             "Hit"
         };
+        if s.lost == 0 {
+            self.hud.world.rise.say(self.units[to].id, result);
+        }
         for line in dice::strike_log(
             self.units[who].name(),
             kind,
@@ -2011,7 +2034,7 @@ impl Gate {
     }
     fn finish_impact(&mut self, h: &Handle) {
         if !self.rules.interrupt && self.next_actor().is_some_and(|n| self.tied(self.turn, n)) {
-            self.log("Simultaneous actions. Wounds apply together.".into());
+            self.log("Both act at once, so the wounds of both count.".into());
             self.timer = pace::TOGETHER;
         } else {
             self.apply_effects(h);
@@ -2194,7 +2217,7 @@ impl Gate {
                 self.units[i].condition.stumble = true;
                 self.log(format!(
                     "{} stumbles. One fewer die on their next attack.",
-                    self.units[i].name()
+                    self.log_name(i)
                 ));
             }
             if who < self.team() && matches!(kind.aimed(), Some((Delivery::Throw, _, _))) {
@@ -2283,7 +2306,7 @@ impl Gate {
                         "Dazed. Loses the next turn.",
                     )
                 };
-                self.log(format!("{name} {then}."));
+                self.log(format!("{} {then}.", self.log_name(victim)));
                 self.daze_entry(&s, note);
             }
             if !self.units[victim].alive() && source < self.team() && self.units[source].alive() {
@@ -2488,11 +2511,13 @@ impl Gate {
         }
         if let Some(fallen) = self.units.iter().take(self.team()).find(|u| !u.alive()) {
             self.phase = Phase::Defeat;
-            self.message(format!(
-                "{} has fallen. Press {} to retry the encounter.",
-                fallen.name(),
-                self.keys.hint(Bind::Proceed)
-            ));
+            let mut line = format!("{} has fallen.", fallen.name());
+            // The new screen has a window for the ways on.
+            if !self.new_screen() {
+                let key = self.keys.hint(Bind::Proceed);
+                line += &format!(" Press {key} to retry the fight.");
+            }
+            self.message(line);
             self.settle_turns();
             return;
         }
@@ -2618,6 +2643,11 @@ impl Gate {
                 self.log("Allatius killed / Humanity -1".into());
                 self.open_society(h);
             }
+            // Which of several with this name.
+            let name = match self.same_name(i) {
+                Some(n) => format!("{name} {n}"),
+                None => name.to_owned(),
+            };
             match left {
                 None => {
                     self.log(format!("{name} defeated."));
@@ -2661,7 +2691,7 @@ impl Gate {
             self.formation_held = self.team() > 1;
             self.sprint = false;
             self.aim = None;
-            self.armed = None;
+            self.disarm();
             self.units[0].acted = false;
             self.units[0].engaged = false;
             self.order.clear();
@@ -2727,10 +2757,7 @@ impl Gate {
                 self.go_on();
             } else if self.current() == HERO && !ending_tie {
                 self.phase = Phase::Player;
-                self.note = format!(
-                    "Action spent. End your turn with {}.",
-                    self.keys.hint(Bind::End)
-                );
+                self.note = self.turn_over();
             } else {
                 self.end_turn();
             }
@@ -2903,6 +2930,7 @@ mod pressure;
 
 #[cfg(test)]
 mod tests {
+    use super::super::keys::{Habit, Reaction};
     use super::super::tactics::Follow;
     use super::*;
     fn scene() -> (Gate, Handle) {
@@ -3171,6 +3199,196 @@ mod tests {
             return;
         }
         panic!("never fell twice");
+    }
+    /// Christof in the middle of these foes, before the first round.
+    fn gang(seed: u64, foes: &[(Kind, Pos)]) -> (Gate, Handle) {
+        let h = Handle(crate::live::Live::new(Default::default()));
+        let campaign = Campaign::starting(true, false, Level::Standard);
+        let mut g = Gate::new(seed, campaign, None);
+        g.map = nav::Map::rooms(&[(-1500., 1500., 800.)], &[]);
+        let mut hero = Unit::new(1, 0, Kind::Christof, [0.; 3], 0);
+        hero.f = Gate::equipped_fighter(&g.campaign, 0);
+        g.units = vec![hero];
+        for (i, &(kind, at)) in foes.iter().enumerate() {
+            let mut u = Unit::new(i as i32 + 2, 43 + i, kind, at, 0);
+            u.assign(Role::ordinary(kind, g.campaign.floor), &g.campaign);
+            u.condition.face(at, [0.; 3]);
+            g.units.push(u);
+        }
+        for u in &mut g.units {
+            u.engaged = true;
+        }
+        let to = g.units[1].at;
+        g.units[HERO].condition.face([0.; 3], to);
+        g.target = Some(1);
+        g.keys.places = true;
+        (g, h)
+    }
+    /// Nobody dies of a scratch in these fights.
+    fn heal_all(g: &mut Gate) {
+        for u in &mut g.units {
+            (u.f.wounds, u.f.bashing, u.f.aggravated) = (0, 0, 0);
+        }
+    }
+    /// Plays up to thirty rounds against these foes and says how many turns
+    /// the hero lost. Two of them in a row are the fault to look for.
+    fn lost_turns(seed: u64, foes: &[(Kind, Pos)], habit: Habit) -> u32 {
+        let (mut g, h) = gang(seed, foes);
+        g.choose_habit(habit);
+        g.round_start();
+        g.activate();
+        let (mut had, mut lost) = (0, 0);
+        for _ in 0..4_000 {
+            if g.round > 30 || matches!(g.phase, Phase::Explore | Phase::Defeat) {
+                return lost;
+            }
+            assert!(
+                g.round <= had + 2,
+                "{habit:?}, seed {seed}: no turn since round {had}, {:#?}",
+                g.history
+            );
+            heal_all(&mut g);
+            let held = g.rules.grip.is_some_and(|p| p.holder >= g.team());
+            match g.phase {
+                Phase::Enemy | Phase::Ally | Phase::Resolve => g.advance(&h, 10_000),
+                Phase::React => {
+                    let guards = [Defense::Dodge(0), Defense::Parry(0), Defense::Block(0)];
+                    let guard = guards.into_iter().find(|&d| g.can_guard(d, 0));
+                    match guard.filter(|_| habit == Habit::Ask) {
+                        Some(d) => g.defend(&h, d),
+                        None => g.enemy_swing(&h),
+                    }
+                }
+                Phase::Player if g.hero().acted => g.end_turn(),
+                Phase::Player => {
+                    if !held && !g.hero().condition.prone {
+                        lost += g.round.saturating_sub(had + 1);
+                        had = g.round;
+                    }
+                    let up = [Plan::Escape, Plan::Rise(false)];
+                    let kind = g.primary();
+                    if let Some(p) = up.into_iter().find(|&p| g.can_plan(p)) {
+                        g.declare(&h, p);
+                    } else if let Some(to) = (1..g.units.len())
+                        .find(|&i| g.can_hit(&h, HERO, i, kind) && g.possible(kind, i))
+                    {
+                        g.target = Some(to);
+                        g.attack(&h, kind);
+                    } else {
+                        g.end_turn();
+                    }
+                }
+                Phase::Explore | Phase::Defeat => unreachable!(),
+            }
+        }
+        panic!(
+            "{habit:?}, seed {seed}: stalled in {:?}, {}",
+            g.phase, g.note
+        );
+    }
+    /// A blow can cost a turn, and so can the answer to one. Together they
+    /// once kept a hero from ever striking back.
+    #[test]
+    fn nobody_goes_two_rounds_without_a_turn() {
+        let gun = Kind::Resident(Resident::SewerGun);
+        let near = [
+            (Kind::Captain, [40., 0., 0.]),
+            (Kind::WarGhoul, [-40., 0., 0.]),
+            (Kind::Leader, [0., 40., 0.]),
+        ];
+        let far = [(gun, [250., 0., 0.]), (gun, [-250., 0., 0.])];
+        let habits = [
+            Habit::Ask,
+            Habit::Auto(Reaction::Dodge),
+            Habit::Auto(Reaction::Parry),
+            Habit::Never,
+        ];
+        for foes in [&near[..], &far[..]] {
+            for habit in habits {
+                let lost: u32 = (1..=8).map(|seed| lost_turns(seed, foes, habit)).sum();
+                println!("{habit:?} against {}: {lost} turns lost", foes.len());
+                assert!(lost > 0, "{habit:?} against {} never lost one", foes.len());
+            }
+        }
+    }
+    /// Both foes strike before Christof, and the first one is about to.
+    fn asked(denied: u32) -> (Gate, Handle) {
+        let (mut g, h) = scene();
+        g.map = nav::Map::rooms(&[(-1500., 1500., 800.)], &[]);
+        g.order = vec![1, 2, HERO];
+        g.round = 5;
+        g.phase = Phase::React;
+        g.units[HERO].condition.denied = denied;
+        (g, h)
+    }
+    #[test]
+    fn a_defense_after_a_lost_turn_costs_none_and_ends_with_the_own_one() {
+        let d = Defense::Dodge(0);
+        let says = |g: &Gate, text: &str| g.history.iter().any(|x| x.contains(text));
+        // The usual answer takes the turn, and the round counts as lost.
+        let (mut g, h) = asked(3);
+        assert!(!g.guards_free());
+        g.defend(&h, d);
+        assert!(g.hero().acted && g.hero().condition.answered == 5);
+        assert!(g.keeps_next(HERO));
+        assert!(says(&g, "It takes the turn of this round."));
+        g.round_start();
+        g.phase = Phase::React;
+        assert!(!g.hero().acted && g.guards_free());
+
+        // The next one is free and stands until the own turn begins.
+        let (mut g, h) = asked(4);
+        assert!(g.guards_free() && g.can_guard(d, 0));
+        g.defend(&h, d);
+        assert!(!g.hero().acted && g.guard == d);
+        assert_eq!(g.hero().condition.answered, 0);
+        assert!(says(&g, "It costs no turn, as the last one was lost."));
+        for _ in 0..200 {
+            if g.phase == Phase::Player {
+                break;
+            }
+            assert!(g.phase != Phase::React, "asked a second time");
+            heal_all(&mut g);
+            g.advance(&h, 10_000);
+        }
+        assert!(g.phase == Phase::Player && g.current() == HERO);
+        assert_eq!(g.round, 5);
+        assert!(!g.hero().acted && g.action_free());
+        assert!(g.guard == Defense::None && g.rules.guard_step == 0);
+    }
+    #[test]
+    fn a_strike_that_follows_the_answer_is_a_turn() {
+        let (mut g, h) = asked(3);
+        g.declare(&h, Plan::Pair(Defense::Parry(0), Attack::Strike));
+        assert_eq!(g.hero().condition.answered, 5);
+        assert!(!g.keeps_next(HERO), "the strike is still to come");
+        for _ in 0..200 {
+            if g.phase == Phase::Player {
+                break;
+            }
+            heal_all(&mut g);
+            g.advance(&h, 10_000);
+        }
+        assert!(g.phase == Phase::Player && g.rules.extra.is_some());
+        let near = (1..3).find(|&i| g.possible(Attack::Strike, i)).unwrap();
+        g.target = Some(near);
+        g.attack(&h, Attack::Strike);
+        for _ in 0..10 {
+            if g.hero().condition.answered == 0 {
+                return;
+            }
+            g.advance(&h, 10_000);
+        }
+        panic!("the strike did not count as a turn");
+    }
+    #[test]
+    fn who_lies_down_after_a_lost_turn_is_up_at_once() {
+        for (denied, prone) in [(3, true), (4, false)] {
+            let (mut g, _) = asked(denied);
+            g.units[HERO].condition.prone = true;
+            g.ease_hold(HERO);
+            assert_eq!(g.hero().condition.prone, prone, "lost round {denied}");
+        }
     }
     #[test]
     fn paired_guard_uses_first_penalty_then_only_declared_attack() {

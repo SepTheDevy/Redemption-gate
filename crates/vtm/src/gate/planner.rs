@@ -54,11 +54,11 @@ impl Series {
             .collect::<Vec<_>>()
             .join(" + ")
     }
-    fn appended(mut self, step: Step) -> Option<Self> {
+    pub(super) fn appended(mut self, step: Step) -> Option<Self> {
         *self.0.iter_mut().find(|s| s.is_none())? = Some(step);
         Some(self)
     }
-    fn single(self) -> Option<Plan> {
+    pub(super) fn single(self) -> Option<Plan> {
         if self.count() != 1 {
             return None;
         }
@@ -135,9 +135,6 @@ impl Draft {
         if let Some((series, _)) = self.with_attack(k, to) {
             self.series = series;
         }
-    }
-    fn plan(self) -> Plan {
-        self.series.single().unwrap_or(Plan::Series(self.series))
     }
     fn shortcut(self) -> Option<Plan> {
         let plan = self
@@ -216,7 +213,7 @@ impl Gate {
         };
     }
 
-    fn draft_targets(&self) -> Vec<usize> {
+    pub(super) fn draft_targets(&self) -> Vec<usize> {
         self.order
             .iter()
             .copied()
@@ -224,7 +221,7 @@ impl Gate {
             .collect()
     }
 
-    fn next_draft_target(&self, current: Option<usize>, delta: i32) -> Option<usize> {
+    pub(super) fn next_draft_target(&self, current: Option<usize>, delta: i32) -> Option<usize> {
         let choices = self.draft_targets();
         if choices.is_empty() {
             return None;
@@ -239,7 +236,11 @@ impl Gate {
     }
 
     fn draft_valid(&self) -> Result<(), &'static str> {
-        if self.draft.series.count() == 0 {
+        self.row_valid(self.draft.series)
+    }
+    /// Whether these moves can be declared now, also a single one.
+    pub(super) fn row_valid(&self, series: Series) -> Result<(), &'static str> {
+        if series.count() == 0 {
             return Err("Choose a move to begin.");
         }
         if self.phase == Phase::Explore {
@@ -248,10 +249,10 @@ impl Gate {
         if self.rules.extra.is_some() {
             return Err("Finish your declared follow-up first.");
         }
-        let p = self.draft.plan();
-        self.series_preview(self.draft.series)?;
+        let p = series.single().unwrap_or(Plan::Series(series));
+        self.series_preview(series)?;
         if let Plan::Single(k) = p
-            && let Some(Step::Attack(_, Some(i))) = self.draft.series.0[0]
+            && let Some(Step::Attack(_, Some(i))) = series.0[0]
         {
             return if self.ready() && self.possible(k, i) {
                 Ok(())
@@ -264,6 +265,18 @@ impl Gate {
         } else {
             Err(self.plan_reason(p))
         }
+    }
+
+    /// Does these moves in this turn, or says why not.
+    pub(super) fn declare_row(&mut self, h: &Handle, series: Series) -> Result<(), &'static str> {
+        self.row_valid(series)?;
+        if series.count() == 1
+            && let Some(Step::Attack(_, Some(i))) = series.0[0]
+        {
+            self.target = Some(i);
+        }
+        self.declare(h, series.single().unwrap_or(Plan::Series(series)));
+        Ok(())
     }
 
     pub(super) fn edit_draft(&mut self, h: &Handle, edit: Edit) {
@@ -322,16 +335,9 @@ impl Gate {
                 }
             }
             Edit::Declare => {
-                if let Err(why) = self.draft_valid() {
+                if let Err(why) = self.declare_row(h, series) {
                     self.hud.bar_message = why.to_owned();
-                    return;
                 }
-                if n == 1
-                    && let Some(Step::Attack(_, Some(i))) = series.0[0]
-                {
-                    self.target = Some(i);
-                }
-                self.declare(h, self.draft.plan());
             }
             _ => {}
         }
@@ -420,11 +426,12 @@ impl Gate {
         }
         lines
     }
-    fn sequence_summary(&self, s: Series) -> &'static str {
+    pub(super) fn sequence_summary(&self, s: Series) -> &'static str {
         self.series_note(s).unwrap_or_else(|| sequence_summary(s))
     }
 }
 
+pub(super) const LATER: &str = "Later attacks resolve after the initiative order.";
 fn sequence_summary(series: Series) -> &'static str {
     if series.count() == 0 {
         "Pick a move. No dice roll until you use it."
@@ -448,7 +455,7 @@ fn sequence_summary(series: Series) -> &'static str {
         .flatten()
         .any(|s| matches!(s, Step::Attack(..)))
     {
-        "Later attacks resolve after the initiative order."
+        LATER
     } else {
         "Each reserved defense answers one incoming attack."
     }

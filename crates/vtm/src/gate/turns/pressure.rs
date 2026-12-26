@@ -1513,7 +1513,7 @@ fn a_lost_follow_up_names_its_cause() {
     );
     assert_eq!(
         told(&|g| g.units[1].at = [250., 0., 0.]),
-        lost("No enemy is within reach.")
+        lost("No foe is within reach.")
     );
     assert_eq!(
         told(&|g| g.units[HERO].f.wounds = 6),

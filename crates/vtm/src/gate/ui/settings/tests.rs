@@ -69,6 +69,7 @@ fn every_setting_is_written_read_back_reset_and_undone() {
         // front door reads it from interface.json.
         let door = |mut g: Gate| {
             g.startup = item.id == "enemies";
+            g.keys.places = true;
             g
         };
         let again = |dir| door(again(dir));
@@ -142,6 +143,20 @@ fn a_page_resets_alone_and_undo_keeps_what_was_set_since() {
 }
 
 #[test]
+fn an_uneven_value_of_before_comes_back_as_it_was() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    g.settings.audio.values[0] = 73;
+    assert!(g.reset_page(Page::Sound));
+    assert_ne!(g.setting("master"), Some(73));
+    assert!(g.undo_reset());
+    assert_eq!(g.setting("master"), Some(73));
+    // A step of the player goes on to the marks.
+    g.step_setting("master", 1);
+    assert_eq!(g.setting("master"), Some(80));
+}
+
+#[test]
 fn the_table_explains_itself() {
     let f = Folder::new();
     let g = game(&f.0);
@@ -178,6 +193,19 @@ fn the_table_explains_itself() {
     assert!(ids("borderless").contains(&"screen"));
     assert_eq!(ids("").len(), seen.len());
     assert!(ids("no such thing").is_empty());
+    // What a player calls them.
+    assert_eq!(ids("letters"), ["interface_size", "text_size"]);
+    assert_eq!(ids("font too small"), ["interface_size", "text_size"]);
+    for (words, id) in [
+        ("vsync", "sync"),
+        ("resolution", "screen"),
+        ("difficulty", "enemies"),
+        ("tutorial", "hints"),
+        ("volume", "music"),
+        ("color blind", "patterns"),
+    ] {
+        assert!(ids(words).contains(&id), "{words}");
+    }
 }
 
 #[test]
@@ -323,6 +351,27 @@ fn the_smallest_size_is_not_offered_again() {
     assert!(g.rescues(least).is_empty());
 }
 
+/// What the keys for the size store is what the window shows, so the first
+/// press back is seen.
+#[test]
+fn the_size_keys_stop_where_the_window_is_full() {
+    let f = Folder::new();
+    let mut g = game(&f.0);
+    g.hud.new_screen = true;
+    g.display.pixels = (1280, 720);
+    for _ in 0..12 {
+        g.adjust(Adjust::Scale(1));
+    }
+    assert_eq!(g.setting("interface_size"), Some(150));
+    assert_eq!(g.note, "This window has no room for more than 150%.");
+    g.adjust(Adjust::Scale(-1));
+    assert_eq!(g.note, "Interface size 140%.");
+    // Twice the pixels, the same room: a big screen is no reason to refuse.
+    g.display.pixels = (2560, 1440);
+    g.adjust(Adjust::Scale(1));
+    assert_eq!(g.note, "Interface size 150%.");
+}
+
 #[test]
 fn the_layout_button_of_before_keeps_taste_and_speed() {
     let f = Folder::new();
@@ -413,17 +462,20 @@ fn real_settings_keep_every_value() {
         ),
         (
             "interface.json",
-            "hd_textures rows scale locked cuts zoom objective log log_size",
+            "hd_textures rows scale locked cuts zoom objective log",
         ),
         ("controls.json", "reaction hotbar"),
     ];
     for (name, keys) in same {
         let (old, new) = (read(&from, name), read(&f.0, name));
         for key in keys.split(' ') {
-            assert!(
-                old.get(key).is_none() || old.get(key) == new.get(key),
-                "{name}: {key}"
-            );
+            let (old, new) = (old.get(key), new.get(key));
+            // Audio got one more line since. The old ones keep what they say.
+            let same = match old.and_then(|v| v.as_object()) {
+                Some(parts) => parts.iter().all(|(k, v)| new.unwrap().get(k) == Some(v)),
+                None => old.is_none() || old == new,
+            };
+            assert!(same, "{name}: {key} {old:?} {new:?}");
         }
     }
 }

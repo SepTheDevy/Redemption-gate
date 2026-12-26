@@ -9,11 +9,13 @@ use super::super::{
     world::{Deed, Target, aim::Sign},
 };
 use super::bits::{self, Life, Mark, who};
-use crate::gate::METRE;
+use crate::gate::{METRE, figures::hundredths};
 
 /// States below the bar. The word of the wounds stands before them.
 pub const MARKS: usize = 5;
 const FIRST: u16 = 3000;
+/// The plate itself.
+pub const PLATE: Id = Id::Button(Button::Other(FIRST));
 
 /// What the bar of health remembers, to show a fresh wound for a moment.
 #[derive(Default)]
@@ -130,7 +132,7 @@ pub fn view(g: &Gate, s: &super::State) -> Option<View> {
     rows.push(Row::Key("Click".into(), "Show on screen".into()));
     let spot = |n| Id::Button(Button::Other(FIRST + 1 + n as u16));
     Some(View {
-        id: Id::Button(Button::Other(FIRST)),
+        id: PLATE,
         unit: i,
         face: u.portrait(),
         friend,
@@ -164,13 +166,12 @@ fn aimed(g: &Gate, i: usize) -> Option<Strike> {
         .find(|aim| {
             aim.on == Target::Foe(i) && matches!(aim.deed, Deed::Strike(_) | Deed::Power(_))
         })?;
-    let percent = |n: f32| (n * 100.).round().clamp(0., 100.) as u8;
     let off = aim.reason().map(|why| g.brief(why));
     Some(Strike {
         label: g.deed_name(aim),
-        chance: aim.chance.filter(|_| off.is_none()).map(percent),
+        chance: aim.chance.filter(|_| off.is_none()).map(hundredths),
         harm: aim.harm.map(|h| (h.least, h.usual, h.most)),
-        kill: aim.kill.map(percent),
+        kill: aim.kill.map(hundredths),
         reasons: (aim.why.iter())
             .map(|&(sign, word)| (sign == Sign::Plus, word.to_owned()))
             .collect(),
@@ -181,10 +182,11 @@ fn aimed(g: &Gate, i: usize) -> Option<Strike> {
 /// Why the attack a plain click makes cannot be done, only in the own turn.
 /// Its chance is known to `aimed` alone.
 fn usual(g: &Gate, i: usize) -> Option<Strike> {
-    if g.phase != Phase::Player {
+    // The question above the bar tells of the next move of a combined turn.
+    if g.phase != Phase::Player || g.following() {
         return None;
     }
-    let k = g.target_choice(i).map_or_else(|| g.primary(), |(k, _)| k);
+    let k = g.usual_blow(i);
     let label = attack_name(k, g.hero().f.weapon).to_owned();
     let off = g.at_rest(|g| g.strike_reason(k, i));
     let note = g.guard_note(HERO, i, k).filter(|_| off.is_none());

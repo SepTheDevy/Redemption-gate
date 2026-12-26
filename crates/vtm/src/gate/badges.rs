@@ -455,6 +455,11 @@ impl Gate {
                 Active,
             );
         }
+        // On the ground, held, blinded and limping, for everybody. The rest has
+        // a line of its own above.
+        for p in self.plights(i).into_iter().filter(|p| !p.icon.is_empty()) {
+            add(p.icon, p.word, p.text, 0, Active);
+        }
         if u.condition.powers.faded {
             add(
                 Power::Unseen.icon(),

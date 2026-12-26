@@ -98,7 +98,7 @@ impl Rule {
             Gift::Spring => "Clear balance, speed, limb and eye penalties, +4 m",
             Gift::Quench => "The foe's next dodge, block or parry fails",
             Gift::Rally => "Cancel a slow rise and gain 2 m next move",
-            Gift::Step => "Skip the next multiple action penalty",
+            Gift::Step => "Your next combined moves lose no dice",
             Gift::Knell => "Party gets +3d on its next Shambling Hordes",
             Gift::Duelist => "Second attack, then -2 initiative next round",
             Gift::Hammerfall => "Next hit breaks armour at half the usual cost",

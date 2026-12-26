@@ -1,9 +1,6 @@
 //! Reading the save folder. Runs on the thread of the writer.
-use super::{Deleted, Kind, Save, change::BIN, own, picture};
-use crate::gate::{
-    resume::{self, SLOTS},
-    saver,
-};
+use super::{Deleted, Facts, Kind, PLACES, Save, change::BIN, file_name, own, picture, place_of};
+use crate::gate::{resume, saver};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
@@ -41,9 +38,9 @@ pub(super) struct Found {
 
 /// Only files that changed since the last time are opened.
 pub(super) fn scan(dir: &Path, saves: &[Arc<Save>], deleted: &[Deleted]) -> Found {
-    let mut found: Vec<_> = (0..SLOTS.len())
+    let mut found: Vec<_> = (0..PLACES)
         .filter_map(|slot| {
-            let path = dir.join(SLOTS[slot]);
+            let path = dir.join(file_name(slot));
             let seal = Seal::of(&path);
             let (_, when) = seal.save?;
             let same = |s: &&Arc<Save>| s.slot == slot && s.seal == seal;
@@ -73,6 +70,7 @@ impl Save {
             place: String::new(),
             chapter: String::new(),
             detail: String::new(),
+            facts: Facts::default(),
             when,
             played: 0,
             picture: None,
@@ -88,7 +86,8 @@ fn open(path: &Path, slot: usize, seal: Seal, when: SystemTime) -> Save {
     };
     let bytes = saver::patient(|| std::fs::read(path)).map_err(|e| e.to_string());
     match bytes.and_then(|b| shown(&b)) {
-        Ok(([place, chapter, detail, name], played)) => {
+        Ok(([place, chapter, detail, name], played, facts)) => {
+            save.facts = facts;
             (save.place, save.chapter, save.detail) = (place, chapter, detail);
             save.played = played;
             if own(slot) {
@@ -104,12 +103,13 @@ fn open(path: &Path, slot: usize, seal: Seal, when: SystemTime) -> Save {
     save
 }
 
-/// Place, chapter, detail and name of a save, and how long it was played.
-pub(super) fn shown(bytes: &[u8]) -> Result<([String; 4], u64), String> {
+/// Place, chapter, detail and name of a save, how long it was played, and
+/// what else the window tells about it.
+pub(super) fn shown(bytes: &[u8]) -> Result<([String; 4], u64, Facts), String> {
     let (c, q) = resume::decode_slot(bytes)?;
     let detail = resume::slot_detail(&c, q.as_ref());
     let words = [c.title().into(), c.region().into(), detail, name(bytes)];
-    Ok((words, c.played.0 / 1000))
+    Ok((words, c.played.0 / 1000, Facts::of(&c)))
 }
 /// The name the player gave this save, or empty.
 pub(super) fn name(bytes: &[u8]) -> String {
@@ -126,7 +126,7 @@ pub(super) fn name(bytes: &[u8]) -> String {
 /// saves carries in its name.
 pub(super) fn origin(file: &str) -> Option<(usize, u128)> {
     let (stamp, name) = file.split_once('-')?;
-    let slot = SLOTS.iter().position(|s| *s == name)?;
+    let slot = place_of(name)?;
     Some((slot, stamp.parse().ok()?))
 }
 fn bin(dir: &Path, old: &[Deleted]) -> Vec<Deleted> {

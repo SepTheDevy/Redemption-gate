@@ -124,11 +124,12 @@ impl View {
         }
         .limit(f)
     }
-    /// Where the finished picture of the whole level lies in the window:
+    /// Where the finished picture of the `whole` level lies in the window:
     /// left, top, width, height. Parts of it can be outside.
-    pub fn picture(&self, f: &Frame) -> [f32; 4] {
-        let a = self.project(f, [f.lo[0], f.hi[1]]);
-        [a[0], a[1], f.span(0) * self.scale, f.span(1) * self.scale]
+    pub fn picture(&self, f: &Frame, whole: &Frame) -> [f32; 4] {
+        let a = self.project(f, [whole.lo[0], whole.hi[1]]);
+        let [w, h] = [0, 1].map(|k| whole.span(k) * self.scale);
+        [a[0], a[1], w, h]
     }
 }
 
@@ -194,7 +195,7 @@ mod tests {
     fn story_the_whole_level_fits_and_north_is_up() {
         let f = frame();
         let v = f.whole();
-        let [x, y, w, h] = v.picture(&f);
+        let [x, y, w, h] = v.picture(&f, &f);
         assert!(x >= 0. && y >= 0. && x + w <= 1000. && y + h <= 600.);
         assert!(v.project(&f, [0., 3000.])[1] < v.project(&f, [0., -1000.])[1]);
         assert_eq!(v.limit(&f), v);
@@ -230,7 +231,7 @@ mod tests {
         assert!(near([b[0] - a[0], b[1] - a[1]], [30., -20.], 0.1));
         for by in [[9e6, 0.], [-9e6, 0.], [0., 9e6], [0., -9e6], [f32::NAN, 1.]] {
             let v = v.drag(&f, by);
-            let [x, y, w, h] = v.picture(&f);
+            let [x, y, w, h] = v.picture(&f, &f);
             assert!(
                 x <= 25. && y <= 25. && x + w >= 975. && y + h >= 575.,
                 "{by:?}"

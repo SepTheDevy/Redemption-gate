@@ -9,12 +9,20 @@ use serde::{Deserialize, Serialize};
 
 type Preview = Vec<(u8, u8)>;
 
+/// The reasons for a row that is too hard as it stands.
+pub(super) const TOO_HARD: &str = "A combined move cannot reach difficulty 10.";
+pub(super) const GUARD_TOO_HARD: &str = "A defense in this series would reach difficulty 10.";
+
 pub(super) fn hail_shot(k: Attack) -> bool {
     matches!(k.aimed(), Some((Delivery::Bow, _, _)))
 }
 
-/// Standing up or drawing beside another action starts at this difficulty.
-pub(super) const NIMBLE: u8 = 4;
+/// The difficulty of standing up or drawing beside another action. It has no
+/// limit: above ten nothing succeeds.
+pub(super) fn nimble(f: Fighter, l: &mut impl Ledger) -> u8 {
+    l.note(STANDARD, 4.);
+    4 + f.difficulty_penalty_in(l)
+}
 /// One step of a plan with the fighter whose traits it is rolled with.
 pub(super) enum Rolled {
     /// Nothing to roll.
@@ -61,6 +69,11 @@ impl Series {
         }))
     }
 
+    /// One and the same move, twice or more.
+    pub(super) fn uniform(self) -> bool {
+        self.0[1].is_some() && self.0.iter().flatten().all(|&s| Some(s) == self.0[0])
+    }
+
     pub(super) fn valid_template(self) -> bool {
         self.template() == self && self.structure().is_ok_and(|n| n >= 2)
     }
@@ -78,7 +91,7 @@ impl Series {
             .count() as u8
     }
 
-    fn structure(self) -> Result<usize, &'static str> {
+    pub(super) fn structure(self) -> Result<usize, &'static str> {
         let n = self.0.iter().flatten().count();
         if n == 0 {
             return Err("Choose a first action.");
@@ -97,7 +110,7 @@ impl Series {
                 Step::Guard(_) => return Err("Choose parry, block or dodge."),
                 Step::Attack(k, target) => {
                     if target == Some(HERO) {
-                        return Err("Choose an enemy target.");
+                        return Err("Choose a foe as the target.");
                     }
                     if !k.legal_fire() || attack.is_some_and(|a| !compatible(a, k)) {
                         return Err("Choose close attacks, separate shots or a hail of arrows.");
@@ -169,7 +182,7 @@ pub(super) struct Moment {
     pub used: wonders::Used,
 }
 
-fn counted(defense: Defense, prior: u8) -> Defense {
+pub(super) fn counted(defense: Defense, prior: u8) -> Defense {
     match defense {
         Defense::Parry(_) => Defense::Parry(prior),
         Defense::Dodge(_) => Defense::Dodge(prior),
@@ -331,7 +344,7 @@ impl Gate {
                 .grip
                 .is_some_and(|g| g.clinch || g.holder != HERO)
         {
-            return Err("Declare before your first action, outside an ambush or grapple.");
+            return Err("Combine moves before you act, not in an ambush or while held.");
         }
         match self.phase {
             Phase::React if !matches!(series.0[0], Some(Step::Guard(_))) => {
@@ -388,7 +401,7 @@ impl Gate {
                     see(Rolled::Test(f, action));
                     (
                         f.active(if rise { f.athletics } else { f.skill }),
-                        f.trial(NIMBLE),
+                        nimble(f, &mut ()),
                     )
                 }
                 Step::Guard(d) => {
@@ -405,7 +418,7 @@ impl Gate {
                         return Err(if f.defense_pool(d) == 0 {
                             "No defense dice. Check your weapon, wounds and action order."
                         } else if step != 0 && f.defense_difficulty(d, incoming) >= 10 {
-                            "A defense in this series would reach difficulty 10."
+                            GUARD_TOO_HARD
                         } else {
                             "That defense cannot stop this attack with your current equipment."
                         });
@@ -419,7 +432,7 @@ impl Gate {
                         .filter(|&j| {
                             j != HERO && self.units.get(j).is_some_and(|u| u.engaged && u.alive())
                         })
-                        .ok_or("Choose a living enemy in this encounter.")?;
+                        .ok_or("Choose a living foe in this fight.")?;
                     if now.fallen && !k.ranged() {
                         return Err(NO_COVER);
                     }
@@ -453,6 +466,7 @@ impl Gate {
                         && self
                             .range_cost(HERO, k, f.weapon, self.range(to) / METRE)
                             .is_none()
+                        && self.walk_first(k, to) == 0.
                     {
                         return Err("Move within reach before declaring this attack.");
                     }
@@ -470,7 +484,7 @@ impl Gate {
                 return Err("An action has no dice left. Check wounds and action order.");
             }
             if step > 0 && difficulty >= 10 {
-                return Err("A multiple action cannot reach difficulty 10.");
+                return Err(TOO_HARD);
             }
             costs.push((dice, difficulty));
         }
@@ -509,6 +523,52 @@ impl Gate {
         })
     }
 
+    /// Like a single strike, a combined move may begin with the way to its foe.
+    pub(super) fn walks_up(&self, k: Attack) -> bool {
+        self.new_screen()
+            && self.phase == Phase::Player
+            && !k.ranged()
+            && !matches!(k, Attack::Bite | Attack::Feed(_) | Attack::Crush)
+            && self.movable()
+    }
+    /// The length of that way. Zero in reach, and where it cannot be walked.
+    pub(super) fn walk_first(&self, k: Attack, to: usize) -> f32 {
+        if !self.walks_up(k) {
+            return 0.;
+        }
+        let reach = self.attack_range(HERO, k, self.hero().attack_weapon());
+        self.walk_ahead(to, reach * METRE)
+    }
+    /// The metres a row of moves walks before its first strike.
+    pub(super) fn row_walk(&self, row: Series) -> f32 {
+        match row.0[0] {
+            Some(Step::Attack(k, to)) => (to.or(self.plan_target()))
+                .filter(|&i| i != HERO && i < self.units.len())
+                .map_or(0., |i| self.walk_first(k, i) / METRE),
+            _ => 0.,
+        }
+    }
+    /// The moves are declared where the way ends, with the dice left there.
+    fn walk_then(&mut self, h: &Handle, mut series: Series, k: Attack, to: usize) {
+        let target = self.plan_target();
+        for step in series.0.iter_mut().flatten() {
+            if let Step::Attack(_, at @ None) = step
+                && target != Some(to)
+            {
+                *at = target;
+            }
+        }
+        self.target = Some(to);
+        if self.walk_to(h, HERO, self.units[to].at, Goal::Strike(to, k)) {
+            if let Some(w) = &mut self.walk {
+                w.then = Some(Plan::Series(series));
+            }
+            self.note = "Moving in. Right-click to stop.".into();
+        } else {
+            self.note = "No way to that foe from here.".into();
+        }
+    }
+
     pub(super) fn declare_series(&mut self, h: &Handle, plan: Plan) {
         let Ok((series, costs)) = self.checked_series(plan) else {
             return;
@@ -518,18 +578,18 @@ impl Gate {
         if let Step::Attack(k, to) = first
             && !self.can_hit(h, HERO, to.or(target).unwrap(), k)
         {
-            self.note = "Move within reach and line of sight before declaring.".into();
+            if self.walks_up(k) {
+                self.walk_then(h, series, k, to.or(target).unwrap());
+                return;
+            }
+            self.note = "Go where the first move reaches the foe and sees him.".into();
             return;
         }
+        let moves: Vec<_> = series.0.into_iter().flatten().map(Step::label).collect();
         self.log(format!(
-            "Declared {}.",
-            series
-                .0
-                .into_iter()
-                .flatten()
-                .map(Step::label)
-                .collect::<Vec<_>>()
-                .join(" / ")
+            "{} plans {}.",
+            self.hero().name(),
+            moves.join(", then ")
         ));
         // A failed preparatory roll spends the turn without granting any
         // attacks or reserving a defense with equipment never drawn.
@@ -638,6 +698,7 @@ impl Gate {
 
 #[cfg(test)]
 mod tests {
+
     use super::*;
     const PARRY: Step = Step::Guard(Defense::Parry(0));
     const DODGE: Step = Step::Guard(Defense::Dodge(0));
@@ -822,6 +883,18 @@ mod tests {
         assert_eq!(g.guard, Defense::None);
         assert!(!g.action_free());
         assert!(!g.can_plan(Plan::Guard(Defense::Dodge(0))));
+    }
+
+    #[test]
+    fn a_blind_and_hindered_hero_cannot_rise_beside_an_attack() {
+        let (mut g, _) = duel();
+        g.units[HERO].condition.prone = true;
+        g.units[HERO].condition.blinded = 2;
+        g.units[HERO].f.mods.difficulty = 4;
+        let s = plan(&[Step::Rise, STRIKE]);
+        let why = "A combined move cannot reach difficulty 10.";
+        assert_eq!(g.series_preview(s), Err(why));
+        assert_eq!(g.combined_figures(Plan::Series(s)).err(), Some(why));
     }
 
     #[test]

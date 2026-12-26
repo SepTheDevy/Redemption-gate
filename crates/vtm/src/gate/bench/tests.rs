@@ -535,7 +535,7 @@ fn the_armoury_names_the_real_reason_when_gear_is_locked() {
     assert_eq!(g.bench_lock(), None);
     type Change = fn(&mut Gate);
     let cases: [(Change, &str, &str); 3] = [
-        (|g| g.phase = Phase::Player, "Combat", "between encounters."),
+        (|g| g.phase = Phase::Player, "Combat", "between fights."),
         (
             |g| g.rules.stepping = true,
             "Exploring in turns",

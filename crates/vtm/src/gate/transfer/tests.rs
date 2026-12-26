@@ -9,7 +9,7 @@ mod batch;
 mod estate;
 mod figures;
 mod goods;
-mod loot;
+pub(in crate::gate) mod loot;
 mod wear;
 
 pub(super) const HERE: Holder = Holder::Ground([12., 8., 0.]);
@@ -26,7 +26,7 @@ const ALL: [Holder; 6] = [
 ];
 
 /// Three people, goods of every sort, rolled copies and a loaded pistol.
-pub(super) fn company() -> Campaign {
+pub(in crate::gate) fn company() -> Campaign {
     use Item::*;
     let mut c = Campaign::default();
     c.recruit_wilhem();
@@ -51,7 +51,7 @@ fn bags(c: &Campaign) -> Vec<&Bag> {
     c.people().iter().filter_map(|&p| c.bag_of(p)).collect()
 }
 /// Everything there is, rounds in magazines and marks of rolled copies.
-fn totals(c: &Campaign) -> (Vec<u32>, Vec<u64>) {
+pub(in crate::gate) fn totals(c: &Campaign) -> (Vec<u32>, Vec<u64>) {
     let mut n = vec![0_u32; Item::ALL.len()];
     let mut marks: Vec<u64> = c.stored.0.iter().map(|p| p.mark).collect();
     for b in bags(c) {
@@ -260,7 +260,7 @@ fn transfer_leaves_a_campaign_that_saves_and_loads() {
 }
 
 /// The same three people standing in their haven, with a floor to drop on.
-pub(super) fn gate() -> (Gate, Handle) {
+pub(in crate::gate) fn gate() -> (Gate, Handle) {
     let h = Handle(crate::live::Live::new(Default::default()));
     let c = turns::arena::company::at_home();
     let mut g = Gate::new(47, c, None);

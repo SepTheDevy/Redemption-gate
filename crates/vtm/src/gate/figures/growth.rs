@@ -99,7 +99,8 @@ impl Gate {
     }
     /// What a member can buy with this plan already in mind. It copies the
     /// sheet for every open dot, so a window should keep the answer until the
-    /// plan changes.
+    /// plan changes. None when the owner is gone or the plan no longer fits,
+    /// then `trim_plan` helps.
     pub(in crate::gate) fn growth(&self, plan: &StudyPlan) -> Option<Growth> {
         let i = self.owner(plan)?;
         let now = self.sheet_of(i);
@@ -153,9 +154,9 @@ impl Gate {
         if self.can_study(i) || range && self.range_lesson() {
             None
         } else if self.vitae_of(i).is_some() {
-            Some("Advance at the haven sarcophagus.")
+            Some("Learn at the sarcophagus in the haven.")
         } else {
-            Some("Train between encounters with an action available.")
+            Some("Learn between fights, with a free action.")
         }
     }
     /// Adds a dot to the plan if the rules still allow it with the others.
@@ -169,8 +170,22 @@ impl Gate {
         plan.slots.push(slot);
         Ok(())
     }
+    /// Drops the dots the sheet no longer allows, for example after a lesson
+    /// somewhere else. Returns whether the whole plan still stands.
+    pub(in crate::gate) fn trim_plan(&self, plan: &mut StudyPlan) -> bool {
+        let had = plan.slots.len();
+        match self.owner(plan) {
+            Some(i) => {
+                let mut sheet = self.sheet_of(i).into_owned();
+                plan.slots.retain(|&s| sheet.purchase(s).is_ok());
+            }
+            None => plan.clear(),
+        }
+        plan.slots.len() == had
+    }
     /// Pays for the whole plan, or for nothing at all. The plan is empty
-    /// afterwards, so a second click buys nothing.
+    /// afterwards, so a second click buys nothing. In exploration turns it
+    /// takes the action of the turn, whoever learns.
     pub(in crate::gate) fn commit_plan(
         &mut self,
         h: &Handle,
@@ -193,7 +208,7 @@ impl Gate {
         if i == HERO {
             self.blood_bar();
         }
-        self.units[i].acted = self.rules.stepping;
+        self.units[HERO].acted = self.rules.stepping;
         let word = if plan.slots.len() == 1 { "dot" } else { "dots" };
         self.message(format!(
             "{}   /   {} new {word}   /   {paid} XP spent",
@@ -226,13 +241,9 @@ impl Gate {
         ] {
             all.push((name.into(), guard::roll(d, f, Attack::Strike)));
         }
-        for (kind, name) in [
-            (Damage::Bashing, "Soak bashing"),
-            (Damage::Lethal, "Soak lethal"),
-            (Damage::Aggravated, "Soak aggravated"),
-        ] {
-            let soak = Figure::dice(name, |l| f.soak_in(kind, 0, false, l)).fixed(6);
-            all.push((name.into(), soak));
+        for kind in [Damage::Bashing, Damage::Lethal, Damage::Aggravated] {
+            let soak = body::soak(f, kind);
+            all.push((soak.name.clone(), soak));
         }
         let first = Figure::count("Initiative", |l| f.initiative_in(0, l).0.into());
         all.push(("Initiative".into(), first));

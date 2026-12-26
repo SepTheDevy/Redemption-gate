@@ -13,6 +13,7 @@ mod target;
 #[cfg(test)]
 mod tests;
 mod watch;
+pub(super) use target::zones;
 pub(in crate::gate) use watch::painted;
 pub(crate) use watch::whole;
 
@@ -131,7 +132,11 @@ impl Script {
     ) -> Result<(), String> {
         // A new block of opening lines forgets the one before it.
         if self.lines.get(self.at).is_some_and(|l| l.cmd.opens()) {
-            self.setup = Default::default();
+            // Only the choice of the screen holds for the whole file.
+            self.setup = start::Setup {
+                new_screen: self.setup.new_screen,
+                ..Default::default()
+            };
         }
         while let Some(l) = self.lines.get(self.at)
             && l.cmd.opens()
@@ -145,6 +150,8 @@ impl Script {
         self.profile
             .empty()
             .map_err(|e| format!("the private profile cannot be emptied. {e}"))?;
+        // The names of keys in a script are those of an English keyboard.
+        vtm_platform::input::printed::learn(|_| None);
         let first = self.setup.first(saves)?;
         (*campaign, *resume) = (first.campaign, first.resume);
         (*startup, *seed) = (first.title, first.seed);
@@ -169,7 +176,8 @@ impl Script {
             && let Some(h) = desk.h
         {
             desk.g.act(h, Action::Open(p));
-            if desk.g.panel != p {
+            // On the new screen the window of the same name stands for it.
+            if desk.g.panel != p && !desk.g.ui.windows.any() {
                 return Err(format!("the panel {p:?} did not open. {}", desk.g.note));
             }
         }

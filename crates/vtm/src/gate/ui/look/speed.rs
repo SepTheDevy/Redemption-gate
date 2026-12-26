@@ -225,3 +225,82 @@ fn a_full_screen_is_listed_in_little_time() {
         "{bests:?}"
     );
 }
+
+#[test]
+#[ignore = "temporary"]
+fn costs_of_single_calls() {
+    let mut page = Page::new([2560, 1600]);
+    for _ in 0..3 {
+        page.draw(SHORT);
+    }
+    let area = page.ui.windows.area;
+    page.ui.frame(page.unit, area, 10_000);
+    page.spots.list.clear();
+    let mut c = Canvas::new(&mut page.images, page.view);
+    ink::deaf(true);
+    for (n, one) in (0..).zip(WINDOWS) {
+        let mut p = Paint::new(&mut c, &mut page.spots, &mut page.ui, 10_000);
+        window(&mut p, n, one, SHORT, None);
+    }
+    eprintln!("quads {}", c.frame().corners().len() / 4);
+    let mut p = Paint::new(&mut c, &mut page.spots, &mut page.ui, 10_000);
+    let r = [300., 300., CELL, CELL];
+    let item = Item::new("swordBroadIcon", TONES[1]);
+    let mut time = |name: &str, f: &mut dyn FnMut(&mut Paint, u16)| {
+        let mut all: Vec<_> = (0..300)
+            .map(|_| {
+                let start = Instant::now();
+                for k in 0..100 {
+                    f(&mut p, k);
+                }
+                start.elapsed().as_nanos() / 100
+            })
+            .collect();
+        all.sort();
+        let quads = p.c.frame().corners().len();
+        f(&mut p, 1);
+        let quads = (p.c.frame().corners().len() - quads) / 4;
+        eprintln!("{name}: {} ns, {quads} quads", all[0]);
+        p.c.frame().begin((2560, 1600));
+        p.spots.list.clear();
+    };
+    time("nothing", &mut |_, _| {});
+    time("fill", &mut |p, _| p.fill(r, IVORY));
+    time("border", &mut |p, _| p.border(r, IVORY));
+    time("hollow", &mut |p, _| {
+        p.thing(r, &Item::empty(None), Feel::default())
+    });
+    time("icon", &mut |p, _| p.c.icon("swordBroadIcon", r, 1.));
+    time("sign", &mut |p, _| p.c.sign(Sign::Star, r, IVORY));
+    time("wide 23", &mut |p, _| {
+        p.wide("23", strong(15., IVORY));
+    });
+    time("say 23", &mut |p, _| {
+        p.say(r, "23", strong(15., IVORY));
+    });
+    time("say 23 dark", &mut |p, _| {
+        p.say(r, "23", strong(15., IVORY).right().dark());
+    });
+    time("say Attribute", &mut |p, _| {
+        p.say([300., 300., 200., 20.], "Attribute", strong(15., IVORY));
+    });
+    time("spot", &mut |p, k| {
+        p.put(r, Id::Cell(Grid::Storage, k), Traits::TIP);
+    });
+    time("feel", &mut |p, k| {
+        std::hint::black_box(p.feel(Id::Cell(Grid::Storage, k)));
+    });
+    time("plain thing", &mut |p, _| {
+        p.thing(r, &item, Feel::default())
+    });
+    let fine = Item::new("swordBroadIcon", TONES[2]);
+    time("fine thing", &mut |p, _| p.thing(r, &fine, Feel::default()));
+    time("worn", &mut |p, _| {
+        p.thing(r, &item.note(Some(Note::Worn)), Feel::default())
+    });
+    time("chosen", &mut |p, _| {
+        p.thing(r, &item.chosen(true), Feel::default())
+    });
+    ink::deaf(false);
+    c.finish(&mut vec![], &mut vec![]);
+}

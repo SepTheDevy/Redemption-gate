@@ -1,7 +1,7 @@
 //! The small map and the buttons on its rim.
 use super::super::super::{
     Action, Adjust, Gate, HERO, Kind as Figure, Panel, Phase, Pos, SiteKind, distance, keys::Bind,
-    prague::Visit,
+    prague::Visit, story::notes::Seen,
 };
 use super::super::{
     flow::Order,
@@ -16,6 +16,8 @@ use super::bits::{self, Knob, line};
 use std::rc::Rc;
 
 const FIRST: u16 = 3100;
+/// The button that opens the menu of the game.
+pub const GAME: Id = Id::Button(Button::Other(FIRST + 10));
 /// How far the map reaches from its middle, in steps of the wheel.
 const REACH: [f32; 4] = [1160., 685., 458., 322.];
 /// Things farther away than this are left out in a town.
@@ -36,6 +38,8 @@ pub struct Ground {
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Floor {
+    /// Its number in the level: only what somebody has seen is drawn.
+    pub face: usize,
     pub corners: Vec<[f32; 2]>,
     /// Its height in the world.
     pub high: f32,
@@ -43,6 +47,7 @@ pub struct Floor {
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Wall {
+    pub face: usize,
     pub ends: [[f32; 2]; 2],
     pub high: f32,
 }
@@ -91,6 +96,7 @@ pub struct View {
     /// The place.
     pub title: &'static str,
     pub ground: Option<Rc<Ground>>,
+    pub seen: Seen,
     pub middle: Pos,
     /// Which way is up, and how far the map reaches.
     pub up: [f32; 2],
@@ -113,6 +119,8 @@ pub struct View {
     pub north: Knob,
     /// Lit while the camera is free.
     pub eye: Knob,
+    /// Save, settings and the way out, for a hand without keys.
+    pub game: Knob,
     pub menu: Vec<Line>,
 }
 impl View {
@@ -121,7 +129,7 @@ impl View {
         put(self.middle, self.up, self.reach, p)
     }
     /// The buttons on the rim, clockwise from the lower left, with the icon.
-    pub fn rim(&self) -> [&Knob; 9] {
+    pub fn rim(&self) -> [&Knob; 10] {
         [
             &self.character,
             &self.bag,
@@ -132,6 +140,7 @@ impl View {
             &self.eye,
             &self.plus,
             &self.minus,
+            &self.game,
         ]
     }
     pub fn tip(&self, id: Id) -> Option<&Tip> {
@@ -169,12 +178,14 @@ pub fn refresh(g: &Gate, s: &mut State) {
             continue;
         }
         new.floors.push(Floor {
+            face: i,
             corners: f.corners.iter().map(|c| [c[0], c[1]]).collect(),
             high: f.centre[2],
             water: m.flood(i),
         });
         f.walls(|[a, b]| {
             new.walls.push(Wall {
+                face: i,
                 ends: [[a[0], a[1]], [b[0], b[1]]],
                 high: a[2].midpoint(b[2]),
             });
@@ -212,6 +223,8 @@ pub fn view(g: &Gate, s: &super::State) -> View {
             .off(end.then(|| off.into()))
     };
     let title = g.campaign.title();
+    let seen = g.floors_seen();
+    let marks = marks(g, middle, up, reach, &seen);
     let storage = storage(g, id(5));
     let supplies = supplies(g);
     let mut find = line("Find supplies", Does::Act(Action::Supplies), supplies);
@@ -233,18 +246,21 @@ pub fn view(g: &Gate, s: &super::State) -> View {
     View {
         map: {
             let mut k = open(0, title, Win::Map, 0, Bind::Map);
+            // One line says both ways to open it.
+            let key = std::mem::take(&mut k.tip.kind);
             k.tip.rows = vec![
-                Row::Key("Click".into(), "Open the map".into()),
+                Row::Key(super::goal::click_or(&key), "Open the map".into()),
                 Row::Key("Wheel".into(), "Closer or farther".into()),
             ];
             k
         },
         title,
         ground: s.map.ground.clone(),
+        seen,
         middle,
         up,
         reach,
-        marks: marks(g, middle, up, reach),
+        marks,
         way: way(g, middle, up, reach),
         facing: turn(up, unit(g.hero().condition.facing)),
         camera: turn(up, forward),
@@ -272,6 +288,9 @@ pub fn view(g: &Gate, s: &super::State) -> View {
             } else {
                 "The camera follows the leader. Click to look around freely."
             }),
+        game: Knob::new(GAME, "Game menu", Does::Act(Action::Open(Panel::Menu)))
+            .key("Esc".into())
+            .say("Save, load, settings and help."),
         plus: near(8, "Closer", 1, "Closer is not possible.", zoom == 3),
         minus: near(9, "Farther", -1, "Farther is not possible.", zoom == 0),
         menu,
@@ -300,7 +319,7 @@ fn storage(g: &Gate, id: Id) -> Knob {
     }
     Knob::new(id, "Storage", Does::Act(Action::Open(Panel::Camp)))
         .key(g.keys.name(Bind::Camp))
-        .say("Things the group has put away.")
+        .say("Items the group has put away.")
         .off(g.storage_block().map(str::to_owned))
 }
 
@@ -315,7 +334,7 @@ fn way(g: &Gate, middle: Pos, up: [f32; 2], reach: f32) -> Vec<[f32; 2]> {
 }
 
 /// The same things the large map knows, without those out of its reach.
-fn marks(g: &Gate, middle: Pos, up: [f32; 2], reach: f32) -> Vec<Mark> {
+fn marks(g: &Gate, middle: Pos, up: [f32; 2], reach: f32, seen: &Seen) -> Vec<Mark> {
     let quest = g.objective_target().filter(|_| g.settings.objective);
     let is = |a: Action| quest.is_some_and(|(q, ..)| q == a);
     let blank = |sign, p: Pos| Mark {
@@ -329,17 +348,16 @@ fn marks(g: &Gate, middle: Pos, up: [f32; 2], reach: f32) -> Vec<Mark> {
     };
     let inside = |m: &Mark| m.at[0].hypot(m.at[1]) < 0.95;
     let mut out = Vec::new();
-    for d in &g.map.doors {
-        let high = middle[2] + 36.;
-        if high < d.lo[2] - 84. || high > d.hi[2] + 84. {
-            continue;
-        }
-        let at = std::array::from_fn(|n| d.lo[n].midpoint(d.hi[n]));
-        let easy = d.access == super::super::super::doors::Access::Approach;
-        out.push(blank(if easy { Sign::Door } else { Sign::Shut }, at));
+    for d in g.map_doors() {
+        let at = std::array::from_fn(|n| d.from[n].midpoint(d.to[n]));
+        out.push(blank(if d.easy { Sign::Door } else { Sign::Shut }, at));
     }
     for (i, s) in g.sites.iter().enumerate().filter(|(_, s)| !s.used) {
         if g.campaign.city() && s.kind == SiteKind::Loot && distance(middle, s.at) > NEAR {
+            continue;
+        }
+        // What nobody has seen is no secret told by the map, only the goal.
+        if !seen.has(s.cell) && !is(Action::Site(i)) {
             continue;
         }
         let sign = match s.kind {
@@ -361,7 +379,7 @@ fn marks(g: &Gate, middle: Pos, up: [f32; 2], reach: f32) -> Vec<Mark> {
     for (i, u) in g.units.iter().enumerate().skip(1) {
         let member = i < g.team();
         let seen = g.hud.views.visible.get(i).copied().unwrap_or(false);
-        if !u.alive() || u.dormant() || !member && (!seen || u.unseen()) {
+        if !u.alive() || u.dormant() || g.left_outside(i) || !member && (!seen || u.unseen()) {
             continue;
         }
         let sign = match () {
@@ -404,6 +422,8 @@ fn marks(g: &Gate, middle: Pos, up: [f32; 2], reach: f32) -> Vec<Mark> {
 pub fn touch(v: &View, t: &Touch) -> Option<Does> {
     match t.kind {
         Kind::Click(1) => bits::press(t.id, v.rim().into_iter().chain([&v.map])),
+        // Quick clicks on closer and farther all count.
+        Kind::Click(_) => bits::press(t.id, [&v.plus, &v.minus]),
         Kind::Wheel(n) if n != 0. => {
             let k = if n > 0. { &v.plus } else { &v.minus };
             k.does.filter(|_| k.off.is_none())

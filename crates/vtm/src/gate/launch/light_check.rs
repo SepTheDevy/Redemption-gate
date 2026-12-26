@@ -90,7 +90,7 @@ impl Check {
             }
             11 => button(input, Hide)?,
             12 => {
-                if !g.lab.hidden || !g.hud.zones.is_empty() {
+                if !g.lab.hidden || !blank(g) {
                     return Err("Hidden panel still takes input".into());
                 }
             }

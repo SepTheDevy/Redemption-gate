@@ -152,28 +152,28 @@ pub(super) fn location(i: u8) -> (&'static str, &'static str, &'static str) {
         51 => ("Teutonic base III", "v1_teu3", "TEU3_22_1"),
         52 => ("Teutonic cells", "v1_teu4", "TEU4_22_1"),
         57 => ("House in the Inner Stadt", "v1_roof", "ROOF_20_1"),
-        64 => ("Old Town / Uprising", "p2_oldt", "OLDT_25_1"),
-        65 => ("Brujah haven / Return", "p1_havn", "HAVN_25_1"),
-        66 => ("University / Return", "p1_univ", "UNIV_25_1"),
+        64 => ("Old Town, uprising", "p2_oldt", "OLDT_25_1"),
+        65 => ("Brujah haven, return", "p1_havn", "HAVN_25_1"),
+        66 => ("University, return", "p1_univ", "UNIV_25_1"),
         67 => ("Convent", "p1_cnvt", ""),
         68 => ("St. Thomas", "p1_sthm", ""),
         69 => ("Four Stags", "p1_inn4", ""),
-        71 => ("Vyšehrad / Courtyard", "p2_vyc1", "VYC1_25_1"),
-        72 => ("Vyšehrad / Keep", "p2_vyc2", "VYC2_25_1"),
-        73 => ("Vyšehrad / Vaults", "p2_vyc3", "VYC3_25_1"),
-        74 => ("Vyšehrad / Sepulchre", "p2_vyc4", "VYC4_25_1"),
-        76 => ("Society of Leopold / Archives", "l1_soc2", "SOC2_27_2"),
-        77 => ("Society of Leopold / Main hall", "l1_soc1", "SOC1_27_2"),
-        86 => ("Setite temple / Shrine", "l1_set1", "SET1_29_2"),
-        87 => ("Setite temple / Labyrinth", "l1_set2", "SET2_29_2"),
-        88 => ("Setite temple / Galleries", "l1_set3", "SET3_29_2"),
+        71 => ("Vyšehrad, courtyard", "p2_vyc1", "VYC1_25_1"),
+        72 => ("Vyšehrad, keep", "p2_vyc2", "VYC2_25_1"),
+        73 => ("Vyšehrad, vaults", "p2_vyc3", "VYC3_25_1"),
+        74 => ("Vyšehrad, sepulchre", "p2_vyc4", "VYC4_25_1"),
+        76 => ("Society of Leopold, archives", "l1_soc2", "SOC2_27_2"),
+        77 => ("Society of Leopold, main hall", "l1_soc1", "SOC1_27_2"),
+        86 => ("Setite temple, shrine", "l1_set1", "SET1_29_2"),
+        87 => ("Setite temple, labyrinth", "l1_set2", "SET2_29_2"),
+        88 => ("Setite temple, galleries", "l1_set3", "SET3_29_2"),
         89 => ("Lucretia’s chamber", "l1_set4", "SET4_29_2"),
         78 => ("West London", "l1_west", "WEST_28_1"),
         79 => ("East London", "l1_east", "EAST_28_1"),
-        80 => ("Tower of London / Gatehouse", "l1_tol1", "TOL1_30_1"),
-        81 => ("Tower of London / Cells", "l1_tol2", "TOL2_30_1"),
-        82 => ("Tower of London / Gallery", "l1_tol3", "TOL3_30_1"),
-        83 => ("Tower of London / Vault", "l1_tol4", "TOL4_30_1"),
+        80 => ("Tower of London, gatehouse", "l1_tol1", "TOL1_30_1"),
+        81 => ("Tower of London, cells", "l1_tol2", "TOL2_30_1"),
+        82 => ("Tower of London, gallery", "l1_tol3", "TOL3_30_1"),
+        83 => ("Tower of London, vault", "l1_tol4", "TOL4_30_1"),
         84 => ("Bridge haven", "l1_havn", "HAVN_28_1"),
         85 => ("Soho theatre", "l1_brot", "BROT_29_1"),
         90 => ("Curio shop", "l1_curi", "CURI_28_4"),
@@ -201,9 +201,9 @@ pub(super) fn location(i: u8) -> (&'static str, &'static str, &'static str) {
         103 => ("Giovanni warehouse I", "n1_war1", "WAR1_36_1"),
         104 => ("Giovanni warehouse II", "n1_war2", "WAR2_36_1"),
         105 => ("Giovanni warehouse III", "n1_war3", "WAR3_36_1"),
-        75 => ("Society of Leopold / Laboratory", "l1_soc3", "SOC3_27_2"),
+        75 => ("Society of Leopold, laboratory", "l1_soc3", "SOC3_27_2"),
         70 => ("Vyšehrad mountain", "p2_vysm", "VYSM_25_1"),
-        63 => ("East Gate / Return", "p1_egnt", "EGNT_25_1"),
+        63 => ("East Gate, return", "p1_egnt", "EGNT_25_1"),
         40 => ("Northern Ringstrasse", "v1_nrth", "NRTH_23_1"),
         12 => ("Old Town", "p1_oldt", "OLDT_7_7"),
         13 => ("Smithy", "p1_smty", "SMTY_7_1"),
@@ -314,7 +314,7 @@ pub(super) fn visits(i: u8) -> &'static [Marker] {
         107 => &[
             (71, "fleshchest_md", Event(71), "Flesh coffer"),
             (72, "container_fancychest", Event(72), "Chest"),
-            (95, "trigger_region", Event(95), "Finale / Save"),
+            (95, "trigger_region", Event(95), "Finale"),
             (97, "libussa", Event(97), "Libussa"),
             (119, "fleshchest_md", Event(119), "Flesh coffer"),
             (120, "container_fancychest", Event(120), "Chest"),
@@ -576,28 +576,28 @@ pub(super) fn visits(i: u8) -> &'static [Marker] {
             (58, "tracker_thing", Event(58), "Arcanulum"),
         ],
         60 => &[
-            (156, "arcanulumred", Event(156), "Ruby / Diamond"),
+            (156, "arcanulumred", Event(156), "Ruby, for the diamond"),
             (159, "trigger_region", Event(159), "Return portal"),
         ],
         61 => &[
-            (311, "arcanulumblue", Event(311), "Sapphire / Square"),
+            (311, "arcanulumblue", Event(311), "Sapphire, for the square"),
             (339, "trigger_region", Event(339), "Return portal"),
             (381, "vitae", Event(381), "Vitae"),
         ],
         62 => &[
-            (296, "arcanulumgreen", Event(296), "Emerald / Triangle"),
+            (
+                296,
+                "arcanulumgreen",
+                Event(296),
+                "Emerald, for the triangle",
+            ),
             (315, "trigger_region", Event(315), "Return portal"),
             (339, "vitae", Event(339), "Vitae"),
             (340, "vitae", Event(340), "Vitae"),
             (341, "vitae", Event(341), "Vitae"),
         ],
         52 => &[
-            (
-                363,
-                "zombu_headless_conv",
-                Event(363),
-                "Serena  /  The fallen",
-            ),
+            (363, "zombu_headless_conv", Event(363), "Serena, the fallen"),
             (364, "trigger_region", Event(364), "Gallery"),
             (367, "vitae", Event(367), "Vitae"),
             (377, "vitae", Event(377), "Vitae"),
@@ -627,12 +627,7 @@ pub(super) fn visits(i: u8) -> &'static [Marker] {
             (134, "vitaeelder", Event(134), "Vitae"),
             (136, "vitae", Event(136), "Vitae"),
         ],
-        55 => &[(
-            39,
-            "sarcophagus_vienna",
-            Coffin,
-            "Sarcophagus   /   Advance",
-        )],
+        55 => &[(39, "sarcophagus_vienna", Coffin, "Sarcophagus")],
         56 => &[(61, "viennasmithy", Smith, "Friedrich")],
         48 => &[
             (58, "barkeep_vienna", Keeper, "Innkeeper"),
@@ -647,16 +642,11 @@ pub(super) fn visits(i: u8) -> &'static [Marker] {
             (36, "ecaterina", Mentor, "Ecaterina"),
             (35, "cosmas", Scholar, "Cosmas"),
         ],
-        17 => &[(
-            28,
-            "sarcophagus_prague",
-            Coffin,
-            "Sarcophagus   /   Advance",
-        )],
+        17 => &[(28, "sarcophagus_prague", Coffin, "Sarcophagus")],
         13 => &[(36, "praguesmithy", Smith, "Jiri")],
         14 => &[(51, "barkeep_prague", Keeper, "Innkeeper")],
         16 => &[(56, "unorna", Unorna, "Unorna")],
-        15 => &[(72, "civ01oldman", Vessel, "Passerby   /   Feed")],
+        15 => &[(72, "civ01oldman", Vessel, "Passerby")],
         21 => &[
             (130, "mendel", Event(130), "Mendel"),
             (132, "maqqabah", Event(132), "Maqqabah"),
@@ -754,7 +744,8 @@ pub(super) use vials::Commission;
 mod north;
 pub(super) use north::Shem;
 mod returning;
-use returning::{Return, Warning};
+pub(super) use returning::Return;
+use returning::Warning;
 mod abbey;
 #[cfg(test)]
 mod tests;
@@ -963,21 +954,21 @@ impl Story {
             return Some((
                 "journalIcon",
                 "Alexandra’s painting",
-                "Factory pass / Uptown.",
+                "It opens the factory. Show it to the guards in Uptown.",
             ));
         }
         if self.factory.palette {
             return Some((
                 "journalIcon",
                 "Blood palette",
-                "Alexandra / Barclay storage.",
+                "Take it to Alexandra in Barclay storage.",
             ));
         }
         if self.warehouse.ledger {
             return Some((
                 "journalIcon",
                 "Allesandro’s ledger",
-                "Orsi / Barclay South.",
+                "It leads to Orsi at Barclay South.",
             ));
         }
         if self.sewer.codes && !self.warehouse.entered {
@@ -1303,7 +1294,7 @@ impl Gate {
                 self.campaign.journey.story.coffin = true;
                 self.panel = Panel::Training;
                 self.save(false);
-                self.note = "Sarcophagus   /   Choose an ability to advance.".into();
+                self.note = "Your sarcophagus. Choose an ability to train.".into();
             }
             Mentor => self.start_talk(
                 h,
@@ -1315,7 +1306,7 @@ impl Gate {
             ),
             Scholar => self.start_talk(h, Cue::CosmasReturns),
             Smith | Unorna => self.story.shop = Some(v),
-            Keeper => self.message("Four Stags Inn   /   Return to Old Town."),
+            Keeper => self.message("The Four Stags Inn. The door leads back to Old Town."),
             Vessel if n == 15 => {
                 if self.campaign.journey.story.fed {
                     return true;
@@ -1353,7 +1344,7 @@ impl Gate {
             Cue::Pledge if !s.joined => {
                 let mut c = self.snapshot();
                 c.recruit_wilhem();
-                self.log("Wilhem joined   /   Find the fragment of Nod".into());
+                self.log("Wilhem joined you. Find the fragment of Nod.".into());
                 self.reload = Some(c.enter(P(6), 0));
                 return true;
             }

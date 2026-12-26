@@ -17,13 +17,34 @@ use crate::gate::{
         window::Win,
     },
 };
-use vtm_platform::input::{DeviceInput, Dik, Injection, InputConfig};
+use vtm_platform::input::{DeviceInput, Dik, Injection, InputConfig, Viewport};
 
+mod album;
+mod arrows;
+mod bag;
+mod called;
+mod careless;
+mod chain;
+mod chance;
+mod crew;
+mod frames;
+mod gear;
 mod keys;
+mod learn;
+mod menus;
 mod older;
+mod powers;
 mod pull;
+mod saves;
+mod settings;
+mod sheet;
 mod sides;
+mod sounds;
 mod speed;
+mod tales;
+mod trade;
+mod walk;
+mod way;
 mod whole;
 
 const SCREEN: (u32, u32) = (1280, 720);
@@ -67,7 +88,7 @@ fn own(g: &Gate) -> Grid {
 fn usable(g: &Gate) -> u16 {
     let some = |i| offered(&g.campaign, i) > 0;
     let takes = |k: &Key| matches!(k, Key::Kind(i) if USABLE.contains(i) && some(*i));
-    let all = g.bag_order(own(g));
+    let all = g.items_order(own(g));
     all.iter().position(takes).unwrap_or(5).max(5) as u16
 }
 
@@ -83,9 +104,18 @@ impl Table {
         Self::with(window, Fill::Plain, |_| {})
     }
     fn with(window: &str, fill: Fill, change: fn(&mut Gate)) -> Self {
+        Self::shaped(window, fill, (SCREEN, 100), change)
+    }
+    /// In a picture of so many pixels, with an interface of so many percent.
+    fn shaped(
+        window: &str,
+        fill: Fill,
+        (screen, percent): album::Shape,
+        change: fn(&mut Gate),
+    ) -> Self {
         let open = board::WINDOWS.iter().find(|w| w.0 == window).unwrap().1;
-        let (mut g, h) = board::open(open, SCREEN, fill);
-        g.settings.interface_size = 100;
+        let (mut g, h) = board::open(open, screen, fill);
+        g.settings.interface_size = percent;
         g.settings.locked = true;
         g.settings.rows = 2;
         g.hud.new_screen = true;
@@ -94,12 +124,20 @@ impl Table {
         change(&mut g);
         let mut input = Input::new(InputConfig {
             real_input: true,
-            game_size: SCREEN,
+            game_size: screen,
             ..Default::default()
         });
-        input.set_game_size(SCREEN.0, SCREEN.1);
+        // The mouse counts in pixels, its events in units, as in the game.
+        let units = g.layout().size;
+        input.set_game_size(units.0, units.1);
+        input.set_viewport(Viewport::full(screen.0, screen.1));
+        let real = std::env::var_os("VTM_DATA").is_some();
         let mut t = Self {
-            board: Board::bare(),
+            board: if real {
+                Board::installed()
+            } else {
+                Board::bare()
+            },
             g,
             h,
             input,
@@ -134,6 +172,7 @@ impl Table {
         self.now += FRAME;
         self.g.clock(self.now);
         self.g.update(&self.h, &mut self.input, FRAME);
+        self.g.ui_due();
         self.see();
     }
     fn see(&mut self) {
@@ -182,6 +221,41 @@ impl Table {
         self.frame();
         self.to(to);
         self.frame();
+        self.frame();
+    }
+    /// Lets go of what it carries.
+    fn release(&mut self) {
+        self.button(LEFT, false);
+        self.frame();
+    }
+    /// The menu of a spot.
+    fn menu(&mut self, id: Id) {
+        self.over(id);
+        self.push(RIGHT);
+        self.wait(200);
+    }
+    /// Rests on a spot until its tooltip stands.
+    fn rest(&mut self, id: Id) {
+        self.over(id);
+        self.wait(700);
+    }
+    /// A key together with Shift, Ctrl or Alt.
+    fn chord(&mut self, with: Dik, dik: Dik) {
+        self.input.inject(
+            Injection::Key {
+                dik: with,
+                down: true,
+            },
+            self.now,
+        );
+        self.key(dik);
+        self.input.inject(
+            Injection::Key {
+                dik: with,
+                down: false,
+            },
+            self.now,
+        );
         self.frame();
     }
     fn wheel(&mut self, notches: f32) {
@@ -235,10 +309,13 @@ impl Table {
         free.next().expect("some ground")
     }
     fn open(&mut self) {
+        self.show(WIN);
+    }
+    fn show(&mut self, win: Win) {
         let now = self.g.ui.wire.now;
-        self.g.ui.windows.toggle(WIN, 0, now);
+        self.g.ui.windows.toggle(win, 0, now);
         self.wait(400);
-        assert!(self.g.ui.spots.iter().any(|s| s.id == Id::Title(WIN)));
+        assert!(self.g.ui.spots.iter().any(|s| s.id == Id::Title(win)));
     }
     fn is_open(&self) -> bool {
         self.g.ui.windows.open(WIN)
@@ -290,7 +367,7 @@ fn the_interface_lies_on_top_of_the_world() {
     assert_eq!(t.g.hud.hit(t.g.hud.old_units(bar)), Some(Action::Block));
     // An old window puts all of it to sleep.
     let mut t = t;
-    t.g.panel = Panel::Inventory;
+    t.g.panel = Panel::Customize(0, None);
     t.see();
     let awake = |s: &Spot| !matches!(s.id, Id::Act(_));
     assert!(!t.g.ui.spots.iter().any(awake));

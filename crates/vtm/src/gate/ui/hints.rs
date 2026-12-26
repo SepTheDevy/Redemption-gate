@@ -1,10 +1,18 @@
-//! Hints: one line at the lower edge at the moment it helps, with the
+//! Hints: one line at the moment it helps, at the place it speaks of, with the
 //! player's own key in it. Each comes once and is gone as soon as the player
 //! has done what it says.
-use super::super::{
-    Gate, METRE, Panel, Phase, Pos, SiteKind, distance,
-    keys::{Bind, Keys},
+use super::{
+    super::{
+        Action, Gate, METRE, Panel, Phase, Plan, Pos, SiteKind, distance,
+        keys::{Bind, Keys},
+    },
+    look::sign::Sign,
+    screen::place::Part,
+    window::{BAG, LOG, Win},
+    world::aim::Target,
 };
+
+pub(in crate::gate) mod line;
 
 /// A situation must last this long, so that nothing flickers.
 const SETTLED: u32 = 1_000;
@@ -24,6 +32,9 @@ struct Hint {
     /// `{key}` stands for the key of the command.
     text: &'static str,
     key: Option<Bind>,
+    icon: Sign,
+    /// The part of the screen it speaks of. None for the world.
+    at: Option<Part>,
     when: Test,
     /// The player can do it already.
     learned: Test,
@@ -35,6 +46,8 @@ const HINTS: &[Hint] = &[
         id: "walk",
         text: "Click the ground to walk there.",
         key: None,
+        icon: Sign::Boot,
+        at: None,
         when: exploring,
         learned: |g| g.walk.is_some(),
     },
@@ -42,6 +55,8 @@ const HINTS: &[Hint] = &[
         id: "cones",
         text: "Hold {key} to see what the guards see.",
         key: Some(Bind::Cones),
+        icon: Sign::Eye,
+        at: None,
         when: |g| exploring(g) && g.rules.sneaking && strangers(g),
         learned: |g| g.rules.sneaking && g.hud.cones,
     },
@@ -49,48 +64,80 @@ const HINTS: &[Hint] = &[
         id: "sneak",
         text: "Press {key} to sneak up on a foe.",
         key: Some(Bind::Sneak),
+        icon: Sign::Sneak,
+        at: Some(Part::Party),
         when: |g| exploring(g) && !g.rules.sneaking && strangers(g),
         learned: |g| g.rules.sneaking,
     },
     Hint {
         id: "turns",
-        text: "Press {key} to sneak turn by turn while the guards wait.",
+        text: "Press {key} to sneak turn by turn.",
         key: Some(Bind::Step),
+        icon: Sign::Turns,
+        at: Some(Part::Turns),
         when: |g| exploring(g) && g.rules.sneaking && !g.rules.stepping,
         learned: |g| g.rules.stepping,
     },
     Hint {
-        id: "attack",
-        text: "Right-click a foe to see your attacks and their chances.",
+        id: "party",
+        text: "Click Group to scout alone, the others wait.",
         key: None,
-        when: fighting,
-        learned: |g| matches!(g.panel, Panel::Context(..)) && g.phase == Phase::Player,
-    },
-    Hint {
-        id: "dice",
-        text: "Point at a move and hold {key} to see its dice.",
-        key: Some(Bind::Labels),
-        when: |g| fighting(g) && g.round > 1,
-        learned: |g| g.phase == Phase::Player && g.hud.labels,
-    },
-    Hint {
-        id: "next",
-        text: "Press {key} to pick the next foe.",
-        key: Some(Bind::Next),
-        when: |g| fighting(g) && foes(g) > 1,
+        icon: Sign::Parted,
+        at: Some(Part::Party),
+        when: |g| exploring(g) && g.rules.sneaking && g.team() > 1,
         learned: never,
     },
     Hint {
         id: "end",
         text: "Press {key} to end your turn.",
         key: Some(Bind::End),
-        when: |g| fighting(g) && g.remaining <= 0.5,
+        icon: Sign::Clock,
+        at: Some(Part::Dock),
+        when: |g| fighting(g) && g.hero().acted && g.note.is_empty(),
         learned: |g| g.round > 4,
+    },
+    Hint {
+        id: "attack",
+        text: "Right-click a foe to see your attacks and their chances.",
+        key: None,
+        icon: Sign::MouseRight,
+        at: Some(Part::Target),
+        when: open,
+        learned: |g| g.phase == Phase::Player && foe_menu(g),
+    },
+    Hint {
+        id: "dice",
+        text: "Point at a move and hold {key} to see its dice.",
+        key: Some(Bind::Labels),
+        icon: Sign::Die,
+        at: Some(Part::Dock),
+        when: |g| open(g) && g.round > 1,
+        learned: |g| g.phase == Phase::Player && g.hud.labels,
+    },
+    Hint {
+        id: "next",
+        text: "Press {key} to pick the next foe.",
+        key: Some(Bind::Next),
+        icon: Sign::Look,
+        at: Some(Part::Target),
+        when: |g| open(g) && g.round > 1 && foes(g) > 1,
+        learned: never,
+    },
+    Hint {
+        id: "swap",
+        text: "Press {key} to change between sword and bow.",
+        key: Some(Bind::Swap),
+        icon: Sign::Swap,
+        at: Some(Part::Dock),
+        when: |g| open(g) && g.round > 1 && g.can_plan(Plan::Swap),
+        learned: never,
     },
     Hint {
         id: "heal",
         text: "Press {key} to heal your wounds.",
         key: Some(Bind::Heal),
+        icon: Sign::Heart,
+        at: Some(Part::Party),
         when: |g| exploring(g) && g.hero().f.wounds >= 3,
         learned: never,
     },
@@ -98,6 +145,8 @@ const HINTS: &[Hint] = &[
         id: "names",
         text: "Hold {key} to see the names of all you can use.",
         key: Some(Bind::Labels),
+        icon: Sign::Look,
+        at: None,
         when: |g| exploring(g) && chest(g),
         learned: |g| g.phase == Phase::Explore && g.hud.labels,
     },
@@ -105,20 +154,26 @@ const HINTS: &[Hint] = &[
         id: "log",
         text: "Press {key} to read every roll of the fight again.",
         key: Some(Bind::History),
-        when: |g| exploring(g) && !g.feed.is_empty(),
-        learned: |g| g.panel == Panel::Log,
+        icon: Sign::Log,
+        at: Some(Part::Log),
+        when: |g| exploring(g) && g.feed.iter().any(|e| e.deed().is_some()),
+        learned: |g| g.panel == Panel::Log || page(g, Win::Journal) == Some(LOG),
     },
     Hint {
         id: "leader",
         text: "Click a portrait to lead with that person.",
         key: None,
+        icon: Sign::Person,
+        at: Some(Part::Party),
         when: |g| exploring(g) && g.team() > 1,
         learned: never,
     },
     Hint {
         id: "camera",
-        text: "Hold the middle mouse button and move the mouse to turn the view.",
+        text: "Drag with the middle button to turn the view.",
         key: None,
+        icon: Sign::MouseWheel,
+        at: None,
         when: |g| exploring(g) && played(g, 1),
         learned: |g| g.hud.spinning,
     },
@@ -126,27 +181,38 @@ const HINTS: &[Hint] = &[
         id: "journal",
         text: "Press {key} to read what to do next.",
         key: Some(Bind::Journal),
+        icon: Sign::Book,
+        at: Some(Part::Goal),
         when: |g| exploring(g) && played(g, 2),
-        learned: |g| g.panel == Panel::Journal,
+        learned: |g| g.panel == Panel::Journal || page(g, Win::Journal).is_some_and(|p| p != LOG),
     },
     Hint {
         id: "map",
         text: "Press {key} to open the map.",
         key: Some(Bind::Map),
+        icon: Sign::Map,
+        at: Some(Part::Map),
         when: |g| exploring(g) && played(g, 3),
-        learned: |g| g.panel == Panel::Map,
+        learned: |g| g.panel == Panel::Map || g.ui.windows.open(Win::Map),
     },
     Hint {
         id: "bag",
-        text: "Press {key} to see what you carry and wear.",
+        text: "Press {key} to see your bag and your equipment.",
         key: Some(Bind::Inventory),
+        icon: Sign::Bag,
+        at: Some(Part::Map),
         when: |g| exploring(g) && played(g, 4),
-        learned: |g| g.panel == Panel::Inventory,
+        learned: |g| {
+            let bags = page(g, Win::Character) == Some(BAG) || g.ui.windows.open(Win::Party);
+            g.panel == Panel::Inventory || bags
+        },
     },
     Hint {
         id: "save",
         text: "Press {key} to save at once.",
         key: Some(Bind::QuickSave),
+        icon: Sign::Quill,
+        at: None,
         when: |g| exploring(g) && played(g, 8),
         learned: |g| g.desk.slots.get(1).is_some(),
     },
@@ -155,11 +221,27 @@ const HINTS: &[Hint] = &[
 fn never(_: &Gate) -> bool {
     false
 }
+/// The page a window shows, if it is open.
+fn page(g: &Gate, win: Win) -> Option<u8> {
+    g.ui.windows.get(win).map(|w| w.page)
+}
+/// The list of strikes on a foe is open.
+fn foe_menu(g: &Gate) -> bool {
+    if let Panel::Context(..) = g.panel {
+        return true;
+    }
+    let on = g.hud.world.menu.as_ref().map(|c| c.on);
+    g.ui.menu.is_some() && matches!(on, Some(Target::Foe(_)))
+}
 fn exploring(g: &Gate) -> bool {
     g.phase == Phase::Explore
 }
 fn fighting(g: &Gate) -> bool {
     g.phase == Phase::Player && g.ready()
+}
+/// The action of this turn is still there.
+fn open(g: &Gate) -> bool {
+    fighting(g) && !g.hero().acted
 }
 fn foes(g: &Gate) -> usize {
     let all = g.units.iter().skip(g.team());
@@ -192,12 +274,29 @@ impl Hint {
     }
     /// None while the command has no key.
     fn text(&self, keys: &Keys) -> Option<String> {
+        self.filled(keys, "", "")
+    }
+    fn filled(&self, keys: &Keys, open: &str, shut: &str) -> Option<String> {
         let Some(bind) = self.key else {
             return Some(self.text.into());
         };
         let key = keys.name(bind);
-        (!key.is_empty()).then(|| self.text.replace("{key}", &key))
+        let marked = format!("{open}{key}{shut}");
+        (!key.is_empty()).then(|| self.text.replace("{key}", &marked))
     }
+}
+
+/// Stand around the name of a key in a text, to draw it as a key.
+pub(in crate::gate) const KEY_OPEN: char = '\u{1}';
+pub(in crate::gate) const KEY_SHUT: char = '\u{2}';
+
+/// One hint as it is drawn, with its keys marked.
+#[derive(Clone, PartialEq, Debug)]
+pub(in crate::gate) struct Sight {
+    pub id: &'static str,
+    pub text: String,
+    pub icon: Sign,
+    pub at: Option<Part>,
 }
 
 /// The hint on the screen and the time around it.
@@ -280,6 +379,49 @@ impl Gate {
         for id in new {
             self.learn(id);
         }
+    }
+    /// What to draw of this hint, with the keys of now.
+    pub(in crate::gate) fn hint_sight(&self, id: &str) -> Option<Sight> {
+        let h = Hint::find(id)?;
+        Some(Sight {
+            id: h.id,
+            text: h.filled(&self.keys, "\u{1}", "\u{2}")?,
+            icon: h.icon,
+            at: h.at,
+        })
+    }
+    /// The hint that is due, shown or not.
+    pub(in crate::gate) fn hint_now(&self) -> Option<&'static str> {
+        self.desk.hints.now
+    }
+    pub(in crate::gate) fn hint_learned(&self, id: &str) -> bool {
+        self.settings.taste.learned.iter().any(|l| l == id)
+    }
+    /// The switch of the help window and of the settings.
+    pub(in crate::gate) fn set_hints(&mut self, on: bool) {
+        self.settings.taste.hints = on;
+        self.desk.hints = Hints::default();
+        self.save_interface();
+    }
+    /// A command of the player: its hint has nothing left to teach.
+    pub(in crate::gate) fn hint_done(&mut self, cmd: Action) {
+        if !self.new_screen() {
+            return;
+        }
+        let id = match cmd {
+            Action::Move(_) => "walk",
+            Action::ToggleTurns => "turns",
+            Action::Link(_) => "party",
+            Action::Next | Action::Previous => "next",
+            Action::End => "end",
+            Action::Plan(Plan::Swap) => "swap",
+            Action::Plan(Plan::Hide) => "sneak",
+            Action::Heal => "heal",
+            Action::Lead(_) => "leader",
+            Action::Save => "save",
+            _ => return,
+        };
+        self.learn(id);
     }
     /// The player did it, also by a way this table does not see.
     pub(in crate::gate) fn learn(&mut self, id: &str) {

@@ -100,6 +100,11 @@ impl View {
     pub fn tip(&self, g: &Gate, id: Id) -> Option<Tip> {
         if let Some(e) = self.entries.iter().find(|e| e.id == id) {
             let mut tip = g.feed.get(e.n)?.explain();
+            // Nothing is repeated that already stands there in full.
+            let long: usize = e.words.iter().map(|w| w.text.len()).sum();
+            if long < WHOLE && tip.rows.iter().all(|r| *r == Row::Rule) {
+                return None;
+            }
             tip.foot = "Double-click: the whole log".into();
             return Some(tip);
         }
@@ -126,6 +131,9 @@ impl View {
         mine.then(|| ("Log".into(), self.menu.clone()))
     }
 }
+
+/// So many letters are never cut in a line of the log.
+const WHOLE: usize = 70;
 
 /// `room` is the number of lines the place can hold, the drawing shows as many
 /// of the last ones as fit.
@@ -192,9 +200,9 @@ pub fn view(g: &Gate, s: &super::State, room: usize) -> View {
     )];
     menu.extend([LogSize::Small, LogSize::Middle, LogSize::Tall].map(|to| {
         let name = match to {
-            LogSize::Middle => "Middle height",
-            LogSize::Tall => "Full height",
-            _ => "Small height",
+            LogSize::Middle => "Medium log",
+            LogSize::Tall => "Tall log",
+            _ => "Small log",
         };
         let why = (to == size).then(|| "It has this height now.".into());
         let mut l = line(name, Does::Act(other(to)), why);
@@ -248,10 +256,11 @@ pub fn touch(v: &View, s: &mut super::State, t: &Touch) -> Option<Does> {
             }
             bits::press(t.id, v.knobs())
         }
-        Kind::Click(2) => {
-            let e = v.entries.iter().find(|e| e.id == t.id)?;
+        Kind::Click(2) if let Some(e) = v.entries.iter().find(|e| e.id == t.id) => {
             Some(Does::Act(Action::LogRow(e.n)))
         }
+        // Quick clicks on the buttons that go step by step all count.
+        Kind::Click(_) => bits::press(t.id, [&v.height].into_iter().chain(&v.latest)),
         Kind::Wheel(n) if n > 0. && v.older > 0 => to(v.steps[0]),
         Kind::Wheel(n) if n < 0. && v.newer > 0 => to(v.steps[1]),
         _ => None,

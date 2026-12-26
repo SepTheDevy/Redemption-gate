@@ -27,6 +27,9 @@ pub struct State {
     turn: Option<(u32, usize)>,
     note: String,
     awake: bool,
+    fight: bool,
+    /// The place all this belongs to. A loaded game has nothing to tell.
+    place: u64,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View<'a> {
@@ -41,11 +44,15 @@ pub fn refresh(g: &Gate, s: &mut State, now: Ms) {
     let fight = !matches!(g.phase, Phase::Explore | Phase::Defeat);
     let turn = (g.phase == Phase::Player).then(|| (g.round, g.current()));
     let round = if fight { g.round } else { 0 };
+    if std::mem::replace(&mut s.place, g.map.serial) != g.map.serial {
+        (s.awake, s.since) = (false, None);
+    }
     let mut new = None;
     // A refusal is never in the history, only what really happened.
     if g.note != s.note {
         s.note.clone_from(&g.note);
-        if g.history.first() == Some(&g.note) && !g.note.is_empty() {
+        // In a fight it stands at the figure and in the log.
+        if !fight && g.history.first() == Some(&g.note) && !g.note.is_empty() {
             new = Some(Word {
                 title: g.note.clone(),
                 small: true,
@@ -54,21 +61,33 @@ pub fn refresh(g: &Gate, s: &mut State, now: Ms) {
         }
     }
     let own = turn.is_some() && turn != s.turn;
-    if own || round != s.round && round > 0 {
-        let number = format!("Round {round}");
-        new = Some(if own {
-            Word {
-                title: "Your turn".into(),
-                under: number,
-                small: false,
-            }
+    let name = g.units.get(g.current()).map_or("", |u| u.name());
+    let big = |title: String, under: String| Word {
+        title,
+        under,
+        small: false,
+    };
+    let began = fight && !s.fight;
+    if began && own {
+        new = Some(big("Fight".into(), format!("Your turn, {name}")));
+    } else if began {
+        new = Some(big("Fight".into(), String::new()));
+    } else if own {
+        new = Some(big("Your turn".into(), format!("{name}, round {round}")));
+    } else if round != s.round && round > 0 {
+        new = Some(big(format!("Round {round}"), String::new()));
+    } else if s.fight && g.phase == Phase::Explore {
+        // Who has run away or was lost from sight is not beaten.
+        let foes = &mut g.units.iter().skip(g.team());
+        let left = foes.any(|u| u.alive() && u.engaged);
+        let title = if left {
+            "The fight is over"
         } else {
-            Word {
-                title: number,
-                ..Word::default()
-            }
-        });
+            "Fight won"
+        };
+        new = Some(big(title.into(), String::new()));
     }
+    s.fight = fight;
     // Between two own turns another phase is seen, the same turn counts once.
     (s.round, s.turn) = (round, turn.or(s.turn.filter(|_| fight)));
     // The first picture after a start or a load has nothing to tell.

@@ -19,7 +19,7 @@ fn played(
     let mut asked = 0;
     let mut last = (b.g.round, b.g.turn);
     for _ in 0..2_000 {
-        for _ in 0..STEP / frame {
+        for _ in 0..(STEP / frame).max(1) {
             press(&mut b.g);
             b.picture();
             if (b.g.round, b.g.turn) != last {
@@ -128,10 +128,10 @@ fn play_all(b: &mut Bout, n: usize) {
 
 #[test]
 fn no_way_to_spend_a_turn_stops_or_changes_a_fight() {
-    let (mut ends, mut rounds) = (0, 0);
+    let (mut won, mut lost, mut rounds) = (0, 0, 0);
     for seed in 1..25 {
         let run = |frame, foes, hurry| {
-            let mut b = Bout::new(seed * 31, 3, frame);
+            let mut b = Bout::new(seed * 31, 1 + seed as usize % 2, frame);
             b.g.settings.foes = foes;
             b.g.campaign.bag.add(Item::Torch, 3);
             let press = |g: &mut Gate| {
@@ -142,16 +142,23 @@ fn no_way_to_spend_a_turn_stops_or_changes_a_fight() {
             played(b, press, play_all)
         };
         let normal = run(16, 0, false);
-        ends += usize::from(normal.2 < 64_000);
+        let fell = normal.0.iter().any(|e| e.contains("has fallen"));
+        lost += usize::from(fell);
+        won += usize::from(!fell && normal.2 < 64_000);
         rounds += normal.1.len();
-        for (frame, foes, hurry) in [(4, 0, false), (32, 0, false), (16, 2, true)] {
+        // 250, 31 and 30 pictures per second, and a hurried fight.
+        for (frame, foes, hurry) in [(4, 0, false), (32, 0, false), (33, 1, false), (16, 2, true)] {
             let other = run(frame, foes, hurry);
             let same = normal.0.iter().zip(&other.0).position(|(a, b)| a != b);
             assert_eq!(same, None, "seed {seed}, {frame} ms, speed {foes}");
             assert_eq!(other.0.len(), normal.0.len(), "seed {seed}, {frame} ms");
         }
     }
-    assert!(ends > 15 && rounds > 300, "{ends} ends, {rounds} turns");
+    let count = format!("{won} won, {lost} lost, {rounds} turns");
+    assert!(
+        won > 2 && lost > 2 && won + lost > 15 && rounds > 300,
+        "{count}"
+    );
 }
 
 #[test]
@@ -191,14 +198,19 @@ fn a_command_after_the_impact_runs_as_soon_as_the_figure_can() {
     assert!(took <= 400, "{took}");
 }
 
-#[test]
-fn reloading_costs_the_action_but_not_the_turn() {
-    let mut b = Bout::new(442, 1, 4);
-    let bag = &mut b.g.campaign.bag;
+/// An empty pistol in the hand and the rounds for it.
+fn pistol(g: &mut Gate) {
+    let bag = &mut g.campaign.bag;
     bag.clear_slot(Slot::Ranged);
     bag.add(Item::Pistol, 1);
     bag.add(Item::Nine, 15);
     assert!(bag.equip(Item::Pistol));
+}
+
+#[test]
+fn reloading_costs_the_action_but_not_the_turn() {
+    let mut b = Bout::new(442, 1, 4);
+    pistol(&mut b.g);
     let empty = b.g.campaign.bag.load(Gun::Pistol);
     b.g.begin_reload(false);
     assert!(b.g.rules.loading.is_some(), "{}", b.g.note);
@@ -213,11 +225,7 @@ fn reloading_costs_the_action_but_not_the_turn() {
 #[test]
 fn a_reload_steadies_nobody_and_a_pass_does() {
     let mut b = Bout::new(442, 1, 16);
-    let bag = &mut b.g.campaign.bag;
-    bag.clear_slot(Slot::Ranged);
-    bag.add(Item::Pistol, 1);
-    bag.add(Item::Nine, 15);
-    assert!(bag.equip(Item::Pistol));
+    pistol(&mut b.g);
     let dice = |g: &Gate| {
         let blow = Attack::Strike;
         g.attack_profile(blow, 1).attack_pool(blow)
@@ -261,16 +269,31 @@ fn a_fight_goes_on_the_same_after_a_load() {
         b.decision();
         b.g.turn_snapshot().unwrap()
     };
-    // At an own turn and at a question.
-    for asked in [false, true] {
-        let mut b = Bout::new(5, 2, 16);
-        b.g.checkpoint = b.g.campaign.clone();
-        for n in 0..40 {
-            b.decision();
-            if n > 3 && asked == (b.g.phase == Phase::React) {
-                break;
+    // At an own turn, at a question and with a weapon half loaded.
+    for (asked, loading) in [(false, false), (true, false), (false, true)] {
+        let moment = |seed| {
+            let mut b = Bout::new(seed, 2, 16);
+            if loading {
+                pistol(&mut b.g);
             }
-            play_on(&mut b);
+            b.g.checkpoint = b.g.campaign.clone();
+            for n in 0..40 {
+                b.decision();
+                if !b.g.can_save_turn() {
+                    return None;
+                }
+                if n > 3 && asked == (b.g.phase == Phase::React) {
+                    return Some(b);
+                }
+                play_on(&mut b);
+            }
+            None
+        };
+        let mut b = (5..60).find_map(moment).expect("a fight with this moment");
+        if loading {
+            b.g.begin_reload(false);
+            b.wait(160);
+            assert!(!b.g.ready() && b.g.rules.loading.is_some());
         }
         b.g.write_turn(&path).unwrap();
         // A hurried turn and a kept press belong to the moment, not to the save.
@@ -296,7 +319,7 @@ fn a_fight_goes_on_the_same_after_a_load() {
             phase, round, order, turn, target, guard, armed, aim, sprint, remaining
         );
         field!(rules, turns, rng, wits);
-        assert_eq!(end(&mut c), end(&mut b), "asked {asked}");
+        assert_eq!(end(&mut c), end(&mut b), "asked {asked}, loading {loading}");
     }
     std::fs::remove_file(path).unwrap();
 }

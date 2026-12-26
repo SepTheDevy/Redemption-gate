@@ -65,14 +65,19 @@ impl CostView {
 }
 
 /// Actions left. On a foreign turn: what a defense could still take.
-pub(super) fn actions(g: &Gate) -> u8 {
+pub(in crate::gate) fn actions(g: &Gate) -> u8 {
     if g.units.is_empty() || g.phase == Phase::Defeat {
         return 0;
     }
     u8::from(match g.phase {
         Phase::Explore | Phase::Player => g.action_free(),
-        _ => !g.hero().acted,
+        _ => !g.hero().acted && !last_blow(g),
     })
+}
+/// The own blow is falling: the action is gone from the click on, not only
+/// when the dice lie. Other moves of a combined turn come after everyone.
+fn last_blow(g: &Gate) -> bool {
+    g.pending.as_ref().is_some_and(|p| p.who == HERO)
 }
 /// Metres left and metres of a whole turn.
 pub(super) fn metres(g: &Gate) -> (f32, f32) {
@@ -119,10 +124,9 @@ pub(in crate::gate) fn view(g: &Gate, s: &State) -> CostView {
         Toll::Action,
         f32::from(left.max(u8::from(extra))),
         1.,
-        match (extra, left) {
-            (true, _) => "Follow-up".to_owned(),
-            (_, 0) => "No action".to_owned(),
-            (_, n) => format!("{n} action"),
+        match left.max(u8::from(extra)) {
+            0 => "No action".to_owned(),
+            n => format!("{n} action"),
         },
         String::new(),
     ));
@@ -136,7 +140,7 @@ pub(in crate::gate) fn view(g: &Gate, s: &State) -> CostView {
     ));
     let mut purse = 0.;
     if let Some(v) = g.campaign.vitae() {
-        purse = f32::from(v.allowance());
+        purse = f32::from(if s.past { v.pool } else { v.allowance() });
         list.push(part(
             Toll::Blood,
             f32::from(v.pool),

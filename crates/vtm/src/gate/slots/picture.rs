@@ -4,17 +4,23 @@
 //! makes it small and stores it, so the game never waits. A picture belongs
 //! to a save only while it is the newer of the two: an older build that
 //! replaces the save without a picture leaves none that would be wrong.
-use super::super::{Gate, Panel, resume::SLOTS, saver};
-use super::{FRESH, own};
+use super::super::{Gate, Panel, saver};
+use super::{FRESH, file_name, own};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Rows from the top, four bytes per pixel: red, green, blue and 255.
 pub(in crate::gate) type Shot = crate::hd::Png;
 
 /// The size of a stored picture never goes past this.
-pub(super) const SIZE: (u32, u32) = (320, 240);
+pub(super) const SIZE: (u32, u32) = (640, 400);
+
+/// So long after an arrival nobody is photographed for the autosave.
+const SETTLED: Duration = Duration::from_millis(1500);
+/// The most that one picture counts for it. On a computer that still loads,
+/// seconds pass with hardly a picture, and nobody stands in his light yet.
+pub(super) const STEP: Duration = Duration::from_millis(50);
 
 /// Beside the save, with the same name.
 pub(super) fn file(save: &Path) -> PathBuf {
@@ -80,24 +86,31 @@ pub(super) fn decode(bytes: &[u8]) -> Option<Shot> {
 impl Gate {
     /// A save was written and has no picture yet.
     pub(super) fn wish_picture(&mut self, slot: usize) {
+        let still = self.world_hidden();
         let s = &mut self.desk.slots;
         if slot == 0 {
             if s.autosaved.is_some_and(|t| t.elapsed() < FRESH) {
                 return;
             }
             s.autosaved = Some(Instant::now());
+            s.seen = Duration::ZERO;
         } else if slot != 1 && !own(slot) {
             return;
         }
         match (&s.view, &s.dir) {
             // The window that saved hides the world, so its picture was taken before.
-            (Some(view), Some(dir)) if self.panel != Panel::World => {
+            (Some(view), Some(dir)) if still => {
                 store(dir, vec![slot], view.clone());
                 s.stale = true;
             }
             _ if !s.bare.contains(&slot) => s.bare.push(slot),
             _ => {}
         }
+    }
+    /// A window that stops the world lies over it, so the picture taken
+    /// before it opened still shows the game.
+    pub(super) fn world_hidden(&self) -> bool {
+        self.panel != Panel::World || (self.awake() && !self.ui.windows.world_runs(false, false))
     }
     /// Before a window opens that can save: asks for a picture of the world.
     pub(in crate::gate) fn ask_picture(&mut self) {
@@ -106,7 +119,32 @@ impl Gate {
     /// True if the next finished picture should be handed over.
     pub(in crate::gate) fn wants_picture(&self) -> bool {
         let s = &self.desk.slots;
-        self.panel == Panel::World && !self.startup && (s.asked || !s.bare.is_empty())
+        // A place needs a moment until everybody stands in the right light.
+        // Only the autosave of the arrival is that early.
+        let early = s.autosaved.is_some() && s.seen < SETTLED;
+        let bare = s.bare.iter().any(|&slot| slot != 0 || !early);
+        self.panel == Panel::World && !self.startup && (s.asked || bare)
+    }
+    /// Once a frame, when the world is drawn and the interface is not: takes
+    /// an ordered picture of it, or orders one. Never waits for the card.
+    pub(crate) fn hand_scene(&mut self, dev: &mut dyn render::device::RenderDevice) {
+        let arrived = dev.take_scene().map(|p| (p.width, p.height, p.rgb));
+        if self.scene_arrived(arrived) {
+            dev.ask_scene();
+        }
+    }
+    /// Takes a picture that is wanted. True when one should be ordered.
+    pub(super) fn scene_arrived(&mut self, picture: Option<(u32, u32, Vec<u8>)>) -> bool {
+        if !self.wants_picture() {
+            return false;
+        }
+        match picture {
+            Some((width, height, rgb)) => {
+                self.hand_picture(width, height, rgb);
+                false
+            }
+            None => true,
+        }
     }
     /// The finished picture of the game, rows from the top, three bytes per
     /// pixel. Returns at once.
@@ -136,9 +174,10 @@ fn write(dir: &Path, slots: &[usize], shot: &Shot) -> Result<(), String> {
     }
     let bytes = encode(shot)?;
     for &n in slots {
-        let path = file(&dir.join(SLOTS[n]));
+        let name = file_name(n);
+        let path = file(&dir.join(&name));
         if let Err(e) = saver::replace(&path, &bytes) {
-            log::warn!("No picture for {}. {e}", SLOTS[n]);
+            log::warn!("No picture for {name}. {e}");
         }
     }
     Ok(())

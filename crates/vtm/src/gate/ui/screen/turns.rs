@@ -36,8 +36,11 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, at: Place) {
     let mut x = ((wide - all) / 2.).max(0.);
     plate(p, x, &v.round);
     if !v.status.is_empty() {
-        let r = [x - 20., 64., PLATE[0] + 24., 22.];
-        p.say(r, &v.status, strong(15., AMBER).center().dark());
+        // A long name begins further left, never under the tiles.
+        let ink = strong(15., AMBER).dark();
+        let long = p.wide(&v.status, ink) + 2.;
+        let from = (x + (PLATE[0] - long) / 2.).min(x + PLATE[0] + 4. - long);
+        p.say([from.max(0.), 64., long, 22.], &v.status, ink);
     }
     x += PLATE[0] + 8.;
     hidden(p, x, v.hidden[0], Sign::Left);
@@ -160,7 +163,7 @@ fn tile(p: &mut Paint<'_, '_>, r: Rect, t: &Tile) {
 }
 
 /// What somebody is about to do, as a small sign.
-fn sign(s: Stance) -> Sign {
+pub(in crate::gate) fn sign(s: Stance) -> Sign {
     match s {
         Stance::Power(_) => Sign::Star,
         Stance::Attack => Sign::Blade,

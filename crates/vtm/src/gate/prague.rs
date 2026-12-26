@@ -101,6 +101,7 @@ mod theatre;
 mod torch;
 mod watch;
 pub(super) use stage::Stage;
+pub(super) use theatre::speaker as speaker_name;
 pub(super) use torch::Anezka;
 pub(super) use watch::Watch;
 
@@ -348,50 +349,50 @@ impl Journey {
         let j = self;
         let room = j.room;
         match (room, to, i) {
-            (Place(94), Place(106), _) if j.story.factory.answer == 0 => "Cathedral / Locked",
+            (Place(94), Place(106), _) if j.story.factory.answer == 0 => "Cathedral, locked",
             (Place(106), Place(107), _) if !j.story.iris_open() => "Sealed iris",
             (Place(94), Place(98), _) if !j.story.factory.permit => "Factory guards",
-            (Place(94), Place(114), _) if !j.story.factory.palette => "Storage / Locked",
-            (Place(113), Place(110), _) if !j.story.factory.fred => "Penthouse / Locked",
+            (Place(94), Place(114), _) if !j.story.factory.palette => "Storage, locked",
+            (Place(113), Place(110), _) if !j.story.factory.fred => "Penthouse, locked",
             (Place(95..=97), Place(98), 0) => "Lower landing",
             (Place(95..=97), Place(98), 1) => "Upper landing",
             (Place(98), Place(95..=97), 2 | 4 | 6) => "Descend",
-            (Place(12), Place(11), 3) if j.story.departure.ready => "East Gate / Vienna",
+            (Place(12), Place(11), 3) if j.story.departure.ready => "East Gate, Vienna",
             (Place(103), Place(105), _) | (Place(105), Place(103), _)
                 if !j.story.warehouse.exposed =>
             {
-                "Lift / Locked"
+                "Lift, locked"
             }
-            (Place(94), Place(102), _) if !j.story.sewer.chamber => "Sewers / Closed",
-            (Place(99), Place(100), _) if j.story.sewer.gate != 3 => "Floodgate / Closed",
-            (Place(100), Place(101), _) if j.story.sewer.rail != 7 => "Rail / Live",
+            (Place(94), Place(102), _) if !j.story.sewer.chamber => "Sewers, closed",
+            (Place(99), Place(100), _) if j.story.sewer.gate != 3 => "Floodgate, closed",
+            (Place(100), Place(101), _) if j.story.sewer.rail != 7 => "Rail, live",
             (Place(93), Place(103), _) if j.story.sealed(93, 103).is_some() => {
-                "Warehouse / Codes needed"
+                "Warehouse, codes needed"
             }
-            (Place(93), Place(99), _) if j.story.sealed(93, 99).is_some() => "Sewers / Closed",
-            (Place(93), Place(112), _) if j.story.sealed(93, 112).is_some() => "Apartment / Closed",
-            (Place(79), Place(80), _) if j.story.sealed(79, 80).is_some() => "Tower / Closed",
-            (Place(79), Place(92), _) if j.story.sealed(79, 92).is_some() => "Docks / Closed",
-            (Place(79), Place(85), _) if !j.story.london.pink => "Theatre / Closed",
-            (Place(64), Place(67), _) => "Convent / Closed",
-            (Place(64), Place(68), _) => "St. Thomas / Closed",
-            (Place(64), Place(69), _) => "Four Stags / Closed",
-            (Place(64), Place(70), _) if !j.story.council => "Vyšehrad / Closed",
-            (Place(59), Place(60), _) => "Diamond / Gargoyles",
-            (Place(59), Place(62), _) => "Triangle / Library",
-            (Place(59), Place(61), _) => "Square / Laboratory",
-            (Place(41), Place(57), 2) => "House   /   Street",
-            (Place(41), Place(57), 5) => "House   /   Roof",
+            (Place(93), Place(99), _) if j.story.sealed(93, 99).is_some() => "Sewers, closed",
+            (Place(93), Place(112), _) if j.story.sealed(93, 112).is_some() => "Apartment, closed",
+            (Place(79), Place(80), _) if j.story.sealed(79, 80).is_some() => "Tower, closed",
+            (Place(79), Place(92), _) if j.story.sealed(79, 92).is_some() => "Docks, closed",
+            (Place(79), Place(85), _) if !j.story.london.pink => "Theatre, closed",
+            (Place(64), Place(67), _) => "Convent, closed",
+            (Place(64), Place(68), _) => "St. Thomas, closed",
+            (Place(64), Place(69), _) => "Four Stags, closed",
+            (Place(64), Place(70), _) if !j.story.council => "Vyšehrad, closed",
+            (Place(59), Place(60), _) => "Diamond, gargoyles",
+            (Place(59), Place(62), _) => "Triangle, library",
+            (Place(59), Place(61), _) => "Square, laboratory",
+            (Place(41), Place(57), 2) => "House, by the street",
+            (Place(41), Place(57), 5) => "House, by the roof",
             (Place(41), Place(43), 4) => "Clock entrance",
-            (Place(43), Place(41), _) => "Clock  /  Sealed",
+            (Place(43), Place(41), _) => "Clock, sealed",
             (Place(57), Place(41), 1) => "Climb to the roofs",
-            (Place(42), Place(41), 0) => "Inner Stadt   /   East",
-            (Place(42), Place(41), 1) => "Inner Stadt   /   West",
+            (Place(42), Place(41), 0) => "Inner Stadt, East",
+            (Place(42), Place(41), 1) => "Inner Stadt, West",
             (Place(28), Place(28), 1) => "Crypt passage",
             (Place(28), Place(28), 2) => "Lower passage",
             (Place(28), Place(28), 3) => "Descend to the cart",
             (Place(28), Place(28), 4) => "Climb to the gallery",
-            (_, Place(20), _) => "Convent   /   Closed",
+            (_, Place(20), _) => "Convent, closed",
             _ => to.name(),
         }
     }

@@ -457,7 +457,7 @@ impl Soak {
 
 #[test]
 fn random_fights_keep_every_word_and_never_get_stuck() {
-    let seeds: u64 = std::env::var("SOAK").map_or(40, |n| n.parse().unwrap());
+    let seeds: u64 = std::env::var("SOAK").map_or(100, |n| n.parse().unwrap());
     let mut all = Tally::default();
     for seed in 1..=seeds {
         let [plain, saved] = [false, true].map(|reload| Soak::new(seed, reload).run());

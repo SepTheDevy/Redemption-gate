@@ -1,5 +1,7 @@
-// 500 careless inputs: while somebody walks, in a street with company, and in
-// the inventory. Nothing may be lost, stuck or thrown out of the game.
+// 900 careless inputs: while somebody walks, in a street with company, over
+// open windows and in a fight. Nothing may be lost, stuck or thrown out of the
+// game, and ESC always finds the way back.
+new-screen
 mine
 seed 11
 skip scene
@@ -14,15 +16,31 @@ company Wilhem
 skip scene
 click ground free 5
 cost on
-random 150 2
+random 200 2
 cost report street
 shot street
 
+// Four rows in the bar, four people and two windows from the start.
+mine
+company Wilhem, Serena, Erik
+skip scene
+click Adjust(Rows(1))
+click Adjust(Rows(1))
+key shift+I
+key I
+until spot Close(Character) 500
+cost on
+random 250 3
+cost report windows
+shot windows
+
 mine
 skip scene
-key I
-until panel Inventory 1000
+stand 3 foe 1
+click foe 1
+until fight on 8000
+until note contains "End your turn" 12000
 cost on
-random 150 3
-cost report inventory
-shot inventory
+random 250 4
+cost report fight
+shot fight

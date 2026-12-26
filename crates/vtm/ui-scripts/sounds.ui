@@ -1,0 +1,125 @@
+// What the interface lets the player hear. Play it with --sound-trace and
+// compare the lines of the trace. In brackets: the files that belong to each
+// step, in this order, and no others beside them. The world has its own. The
+// first part has 25 with two of the bar, the fight has 6.
+mine
+new-screen
+skip scene
+expect fight off
+move ground free 4
+wait 1500
+
+// Windows by their keys [leather_pickup_02, ui_buttonrelease, book_pickup,
+// ui_buttonrelease, scroll_use, ui_buttonrelease]
+key I
+until spot Close(Character) 2000
+wait 500
+key ESC
+until not spot Close(Character) 2000
+wait 500
+key J
+until spot Close(Journal) 2000
+wait 500
+key ESC
+until not spot Close(Journal) 2000
+wait 500
+key M
+until spot Close(Map) 2000
+wait 500
+key ESC
+until not spot Close(Map) 2000
+wait 500
+
+// By its button [ui_rollover, ui_buttonpress, book_pickup]
+move Ui(Toggle(Journal*
+wait 500
+click Ui(Toggle(Journal*
+until spot Close(Journal) 2000
+wait 500
+// [ui_buttonrelease]
+key ESC
+until not spot Close(Journal) 2000
+move ground free 4
+wait 500
+
+// Quickly along the bar and back. [two or three times ui_rollover, not 16]
+move spot Bar(0)
+move spot Bar(1)
+move spot Bar(2)
+move spot Bar(3)
+move spot Bar(4)
+move spot Bar(5)
+move spot Bar(6)
+move spot Bar(7)
+move spot Bar(7)
+move spot Bar(6)
+move spot Bar(5)
+move spot Bar(4)
+move spot Bar(3)
+move spot Bar(2)
+move spot Bar(1)
+move spot Bar(0)
+move ground free 4
+wait 600
+
+// The lock of the bar, there and back [ui_rollover, then twice ui_buttonpress
+// and buttonSwitch_small_01]
+move spot Button(Other(700))
+wait 500
+click spot Button(Other(700))
+wait 500
+click spot Button(Other(700))
+wait 500
+
+// Two things side by side. A test opened them, so nothing is heard.
+crowd 300
+wait 500
+expect spot Cell(Storage,0)
+move spot Cell(Bag(Christof),3)
+wait 500
+// Lifted, held over a place and put back [one pick, no put]
+press spot Cell(Bag(Christof),3)
+move spot Cell(Storage,5)
+wait 200
+key ESC
+release
+wait 500
+// Lifted and laid on the other side [one pick, one put]
+drag spot Cell(Bag(Christof),3) -> spot Cell(Storage,4)
+wait 600
+// A sword does not fit on the feet [pick, ui_negative], but in the hand
+// [pick, sword_sheath_02].
+key ctrl+F
+type "sword"
+wait 500
+drag spot Cell(Bag(Christof),0) -> spot Worn(Christof,Feet)
+wait 600
+drag spot Cell(Bag(Christof),0) -> spot Worn(Christof,Main)
+wait 600
+// [ui_buttonrelease]
+key ESC
+wait 600
+expect not spot Cell(Storage,0)
+
+// A fight, 6 sounds: the own turn begins [ui_chime], a second blow is refused
+// [ui_negative], the turn ends [ui_rollover, ui_buttonpress,
+// buttonSwitch_medium_02] and the next own one begins [ui_chime].
+// It begins afresh, because three hundred things are too heavy to walk with.
+mine
+skip scene
+expect fight off
+stand 3 foe 1
+wait 1500
+click foe 1
+until fight on 8000
+until note contains "End your turn" 12000
+wait 500
+click foe 1
+wait 500
+move End
+wait 500
+click End
+wait 1000
+until turn of player 30000
+until action End ready 2000
+wait 500

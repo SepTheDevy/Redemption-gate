@@ -178,10 +178,16 @@ impl Gate {
             }
             c.cells.clear();
             self.adopt(&mut spots, &c.regions, ui::Surface::Screen);
+            self.paint_over(&mut c, &mut spots);
             c.finish(&mut self.hud.zones, &mut self.hud.places);
             self.take_spots(spots);
             let shown = !self.lab.preview || !self.lab.hidden;
-            self.hud.pointer.kind = shown.then_some(ui::pointer::Kind::Point);
+            let kind = if self.backdrop().is_some() {
+                self.pointer_kind()
+            } else {
+                ui::pointer::Kind::Point
+            };
+            self.hud.pointer.kind = shown.then_some(kind);
             self.paint_pointer(&mut c);
             return true;
         }
@@ -242,6 +248,7 @@ impl Gate {
             let (x, y) = self.dock_origin();
             c.anchor(x, y);
             match self.panel {
+                Panel::Targeting(..) if self.new_screen() => {}
                 Panel::Targeting(i, k, origin) => self.targeting_panel(&mut c, i, k, origin),
                 Panel::Maneuvers(page) => self.maneuvers(&mut c, page),
                 Panel::Planner => self.planner(&mut c),
@@ -267,7 +274,7 @@ impl Gate {
                 (world, listed) = (0, 0);
                 self.context(&mut c, i, x, y);
             }
-            if self.phase == Phase::Defeat {
+            if self.phase == Phase::Defeat && !ui::windows::parts::menus::ends(self) {
                 c.anchor(mx, my);
                 self.result(&mut c);
             }
@@ -323,11 +330,13 @@ impl Gate {
         self.adopt(&mut spots, marks, ui::Surface::World);
         let rest = &c.regions[listed.max(world)..];
         self.adopt(&mut spots, rest, ui::Surface::Screen);
+        self.paint_over(&mut c, &mut spots);
         c.finish(&mut self.hud.zones, &mut self.hud.places);
         self.take_spots(spots);
         self.hud.pages = c.pages;
         self.hud.page = self.hud.page.min(c.pages.saturating_sub(1));
         self.hud.pointer.kind = Some(match self.hud.hit(cursor) {
+            _ if self.new_screen() => self.pointer_kind(),
             Some(Action::Target(i)) if i > 0 => ui::pointer::Kind::Attack,
             Some(Action::Site(_)) => ui::pointer::Kind::Use,
             _ => ui::pointer::Kind::Point,
@@ -568,6 +577,41 @@ impl Gate {
             c.diamond(x, y + 1, 1, tint);
         }
     }
+    /// The marks of the seals over the things that belong to them. `w`: how wide
+    /// the name between them is.
+    pub(super) fn wards(&self, c: &mut Canvas, key: usize, (x, y): Point, w: i32) {
+        if let prague::Room::Place(n @ 58..=62) = self.campaign.journey.room {
+            let a = &self.campaign.journey.story.hex;
+            let flash = self.story.seal_ms > 0;
+            let bit = match (n, key) {
+                (59, 513) | (60, 156) => 1,
+                (59, 514) | (62, 296) => 2,
+                (59, 515) | (61, 311) => 4,
+                _ => 0,
+            };
+            if bit != 0 {
+                Self::ward_mark(c, x - w / 2 - 9, y - 5, bit, true, false);
+            }
+            if n == 59 && matches!(key, 58 | 54) {
+                for (off, bit) in [(-23, 1), (0, 2), (23, 4)] {
+                    Self::ward_mark(
+                        c,
+                        x + off,
+                        y - 28,
+                        bit,
+                        a.found & bit != 0,
+                        flash && a.found & bit == 0,
+                    );
+                    if a.inlaid & bit != 0 {
+                        c.rect([x + off - 4, y - 19, 9, 2], MINT);
+                    }
+                }
+            }
+            if flash && n == 58 && key == 513 {
+                c.ring(x, y - 5, 16 + (880 - self.story.seal_ms as i32) / 36, RED);
+            }
+        }
+    }
     fn world_marks(&self, c: &mut Canvas) {
         let v = &self.hud.views;
         if let Some((at, end)) = self.hud.ping
@@ -582,7 +626,10 @@ impl Gate {
         }
         // In a fight the things stay quiet: only their place answers the pointer.
         let quiet = self.phase == Phase::Player;
-        if (quiet || self.phase == Phase::Explore) && self.reload.is_none() {
+        let new = self.new_screen();
+        if new && (quiet || self.phase == Phase::Explore) && self.reload.is_none() {
+            self.site_zones(c);
+        } else if (quiet || self.phase == Phase::Explore) && self.reload.is_none() {
             for (i, s) in self.sites.iter().enumerate() {
                 if s.kind == SiteKind::Dropped || !v.near.get(i).copied().unwrap_or(false) {
                     continue;
@@ -650,37 +697,7 @@ impl Gate {
                 if full {
                     c.rect(r, 0xdc0d0a09);
                     c.center(x, y, &label, SILVER, BODY);
-                    if let prague::Room::Place(n @ 58..=62) = self.campaign.journey.room {
-                        let a = &self.campaign.journey.story.hex;
-                        let flash = self.story.seal_ms > 0;
-                        let bit = match (n, s.key) {
-                            (59, 513) | (60, 156) => 1,
-                            (59, 514) | (62, 296) => 2,
-                            (59, 515) | (61, 311) => 4,
-                            _ => 0,
-                        };
-                        if bit != 0 {
-                            Self::ward_mark(c, x - w / 2 - 9, y - 5, bit, true, false);
-                        }
-                        if n == 59 && matches!(s.key, 58 | 54) {
-                            for (off, bit) in [(-23, 1), (0, 2), (23, 4)] {
-                                Self::ward_mark(
-                                    c,
-                                    x + off,
-                                    y - 28,
-                                    bit,
-                                    a.found & bit != 0,
-                                    flash && a.found & bit == 0,
-                                );
-                                if a.inlaid & bit != 0 {
-                                    c.rect([x + off - 4, y - 19, 9, 2], MINT);
-                                }
-                            }
-                        }
-                        if flash && n == 58 && s.key == 513 {
-                            c.ring(x, y - 5, 16 + (880 - self.story.seal_ms as i32) / 36, RED);
-                        }
-                    }
+                    self.wards(c, s.key, (x, y), w);
                 } else if !quiet {
                     c.diamond(x, y - 6, 7, INK);
                     c.diamond(x, y - 6, 5, SILVER);
@@ -709,11 +726,12 @@ impl Gate {
         }
         self.unit_marks(c);
         self.boss_marks(c);
-        self.travel_marks(c);
-        self.kept_mark(c);
-        self.ground_marks(c);
-        // Damage, healing and fire are already recorded in the log.
-        // Leave the battlefield free of transient numbers.
+        // The new screen has marks on the floor and names of its own.
+        if !new {
+            self.travel_marks(c);
+            self.kept_mark(c);
+            self.ground_marks(c);
+        }
     }
 }
 impl Gate {
@@ -766,10 +784,10 @@ impl Gate {
                 "Spend your action to double your movement.".into(),
                 "Unavailable when badly wounded.".into(),
             ],
-            Action::Examine => vec!["Inspect the target. Right-click a portrait or enemy.".into()],
+            Action::Examine => vec!["Inspect the target. Right-click a portrait or a foe.".into()],
             Action::Supplies => vec![
                 "Find reachable equipment, then supplies.".into(),
-                "Walking stops if enemies spot you.".into(),
+                "Walking stops if foes spot you.".into(),
             ],
             Action::Guide if self.campaign.city() && self.phase == Phase::Explore => vec![
                 self.campaign.objective().into(),
@@ -787,12 +805,12 @@ impl Gate {
             Action::Blood(p) => self.blood_tip(p),
             Action::Heal if self.campaign.vitae().is_some() => self.blood_tip(vitae::Power::Mend),
             Action::Heal => vec!["Drink the smallest elixir that covers your wounds.".into()],
-            Action::Next => vec!["Select the next enemy in initiative order.".into()],
+            Action::Next => vec!["Select the next foe in initiative order.".into()],
             Action::End if self.phase == Phase::React => {
                 vec!["Accept the incoming attack. Keep your action.".into()]
             }
-            Action::End => vec!["Pass initiative to the next combatant.".into()],
-            Action::Restart => vec!["Reload the last encounter checkpoint.".into()],
+            Action::End => vec!["Pass initiative to the next in the order.".into()],
+            Action::Restart => vec!["Reload the save from before the fight.".into()],
 
             _ => vec![],
         }
@@ -1924,7 +1942,7 @@ impl Gate {
                     } else if target.is_some() {
                         vec![
                             "Walk toward the gold ring on the map.".into(),
-                            "Enemies can interrupt you. Right-click to stop.".into(),
+                            "Foes can interrupt you. Right-click to stop.".into(),
                         ]
                     } else if s.mine_results() {
                         vec!["Review the expedition.".into()]
@@ -2018,7 +2036,7 @@ impl Gate {
                 if key == Bind::Reactions {
                     vec![
                         format!("Preference   /   {}", self.keys.reaction().label()),
-                        "Review defenses or plan multiple actions.".into(),
+                        "Choose a defense or combine moves.".into(),
                     ]
                 } else {
                     self.hint(action)

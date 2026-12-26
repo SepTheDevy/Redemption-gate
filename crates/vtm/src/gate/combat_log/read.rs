@@ -130,7 +130,12 @@ impl Entry {
     }
     /// The note only says the line again.
     fn repeats(&self, note: &str) -> bool {
-        note.trim_end_matches('.') == self.action
+        let same = |a: &str, b: &str| {
+            let letters =
+                |s: &str| -> String { s.chars().filter(|c| c.is_alphanumeric()).collect() };
+            letters(a).eq_ignore_ascii_case(&letters(b))
+        };
+        same(note, &self.action) || same(note, &format!("{} {}", self.action, self.outcome))
     }
     pub(in crate::gate) fn whole(&self) -> Told {
         let mut rolls: Vec<_> = self

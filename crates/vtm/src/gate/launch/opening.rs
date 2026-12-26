@@ -228,7 +228,7 @@ impl Check {
             {
                 return Err("Unarmed route picked up a sword".into());
             }
-            if t < 3 || g.hud.zones.is_empty() {
+            if t < 3 || blank(g) {
                 return Ok(None);
             }
             if g.phase == Phase::Defeat {
@@ -256,7 +256,7 @@ impl Check {
                                 .find(|&i| g.units[i].alive())
                                 .ok_or("Missing foe")?;
                             let shown = Action::Target(i);
-                            if g.hud.regions().any(|r| r.1 == shown) {
+                            if zone(g, shown).is_some() {
                                 click(input, shown)?;
                             } else {
                                 click_map(g, input, g.units[i].at, t)?;
@@ -470,7 +470,7 @@ impl Check {
             );
             return take("torch-daylight");
         }
-        if t < 3 || g.hud.zones.is_empty() {
+        if t < 3 || blank(g) {
             return Ok(None);
         }
         if room == Mines && !s.checked_mines {

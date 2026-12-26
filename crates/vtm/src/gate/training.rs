@@ -6,7 +6,7 @@ use super::{canvas::*, *};
 mod ledger;
 mod mentors;
 pub(super) mod scrolls;
-use ledger::{BOOKS, chapter};
+pub(in crate::gate) use ledger::{BOOKS, chapter};
 use mentors::discipline;
 pub(super) use mentors::known;
 const XP_PER_POINT: u32 = 10;
@@ -342,6 +342,14 @@ impl Campaign {
     pub(super) fn available_xp(&self) -> u32 {
         self.xp().saturating_sub(self.spent_xp())
     }
+    /// The same for anybody of the party, without a copy of their sheet.
+    pub(super) fn xp_left(&self, i: usize) -> u32 {
+        let Some(m) = i.checked_sub(1).and_then(|i| self.party.others.get(i)) else {
+            return self.available_xp();
+        };
+        let own = Study::new(m.person, m.training, m.trained_gun, m.vitality, &m.study);
+        self.xp().saturating_sub(own.spent())
+    }
     pub(super) fn can_afford_lesson(&self) -> bool {
         let xp = self.available_xp();
         let s = self.studies();
@@ -591,15 +599,17 @@ impl Gate {
     pub(super) fn train(&mut self, h: &Handle, i: usize) {
         if !(self.can_train() || i == FIREARMS && self.range_lesson()) {
             self.note = if self.campaign.vitae().is_some() {
-                "Advance at the haven sarcophagus."
+                "Learn at the sarcophagus in the haven."
             } else {
-                "Train between encounters with an action available."
+                "Learn between fights, with a free action."
             }
             .into();
+            self.hear_no();
             return;
         }
         if let Err(why) = self.campaign.purchase(i) {
             self.note = why.into();
+            self.hear_no();
             return;
         }
         self.refresh(h);
@@ -613,10 +623,12 @@ impl Gate {
             "{name} {rank}   /   {price} XP spent   /   {} left",
             self.campaign.available_xp()
         ));
+        self.ui.sounds.trained(discipline(i) && rank == 1);
         self.save(false);
     }
     pub(super) fn recover_at_haven(&mut self, h: &Handle, levels: u8) {
-        if self.panel != Panel::Training
+        // The new sheet has no old panel behind it.
+        if (self.panel != Panel::Training && !self.new_screen())
             || !self.can_train()
             || !self.at_coffin()
             || self.cinematic()
@@ -918,9 +930,9 @@ impl Gate {
         } else if self.range_lesson() {
             "Firearms only   /   Visit a haven for other traits.".into()
         } else if campaign.vitae().is_some() {
-            "Train at a haven sarcophagus.".into()
+            "Train at the sarcophagus in the haven.".into()
         } else {
-            "Train between encounters.".into()
+            "Train between fights.".into()
         };
         c.txt(108, 610 - inset, &footer, IVORY, BODY);
         c.txt(108, 636 - inset, &self.training_hint(), DIM, BODY);
@@ -984,6 +996,9 @@ mod tests {
         assert_eq!(c.spent_xp(), 40);
         c.swap_sheet(1);
         assert_eq!(c.spent_xp(), 180);
+        for i in 0..2 {
+            assert_eq!(c.xp_left(i), c.sheet(i).available_xp());
+        }
         assert!(c.party.others[0].valid_study(&c));
         c.purchase(POWER).unwrap();
         let v = c.journey.vitae.as_mut().unwrap();

@@ -1,0 +1,97 @@
+// The shared parts of all item windows: two crowded grids side by side, played
+// with the real mouse and the real keys.
+mine
+company Wilhem, Serena
+new-screen
+skip scene
+crowd 300
+wait 500
+// The bows that shoot them come first, the arrows stand behind them.
+expect spot Cell(Storage,0)
+shot open
+
+// A tooltip after a moment, without a click.
+move spot Cell(Bag(Christof),6)
+wait 700
+shot tooltip
+
+// One, several, a range, and with a plain click only one again.
+click spot Cell(Bag(Christof),1)
+click spot Cell(Bag(Christof),3) ctrl
+click spot Cell(Bag(Christof),9) shift
+wait 100
+shot chosen
+click spot Cell(Bag(Christof),2)
+
+// Dragged from one side to the other and taken back.
+drag spot Cell(Bag(Christof),2) -> spot Cell(Storage,10)
+wait 400
+shot stored
+key ctrl+Z
+wait 400
+
+// The hand shows what would happen before it lets go.
+press spot Cell(Bag(Christof),8)
+move spot Cell(Storage,12)
+wait 200
+shot carried
+key ESC
+release
+
+// The wheel moves only the grid below it.
+wheel -4 spot Cell(Storage,8)
+wait 500
+shot wheel
+// The bows that shoot them come first, the arrows stand behind them.
+expect not spot Cell(Storage,0)
+wheel 4
+wait 500
+expect spot Cell(Storage,0)
+
+// The menu, the question for a number and the card.
+right spot Cell(Bag(Christof),0)
+until spot Menu(0,0) 1000
+shot menu
+key ESC
+wait 200
+click spot Cell(Bag(Christof),8)
+key T
+wait 500
+shot card
+key T
+wait 300
+
+cost on
+move spot Cell(Bag(Christof),6)
+wait 1000
+cost report window
+
+// Several things have one menu, which counts and weighs them.
+click spot Cell(Bag(Christof),1)
+click spot Cell(Bag(Christof),3) ctrl
+right spot Cell(Bag(Christof),3)
+until spot Menu(0,0) 1000
+shot several
+key ESC
+
+// Found by its name and then asked how many of them go over.
+expect spot Cell(Bag(Christof),20)
+move spot Cell(Bag(Christof),8)
+key ctrl+F
+type "arrow"
+wait 300
+// The bows that shoot them come first, the arrows stand behind them.
+expect spot Cell(Bag(Christof),4)
+expect spot Cell(Storage,20)
+shot searched
+drag spot Cell(Bag(Christof),4) -> spot Cell(Storage,0) shift
+wait 300
+shot split
+key ENTER
+wait 400
+shot divided
+
+// Esc closes the window.
+key ESC
+wait 400
+expect not spot Cell(Storage,8)

@@ -12,6 +12,7 @@ pub(in crate::gate) mod picture;
 pub(in crate::gate) mod places;
 mod quests;
 pub(in crate::gate) mod talk;
+mod unseen;
 pub(in crate::gate) mod view;
 pub(in crate::gate) use notes::Notes;
 

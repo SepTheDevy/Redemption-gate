@@ -6,7 +6,7 @@
 //! | `answer` of a power | `blood_reason` with the pointed foe as the target |
 //! | `answer` of a thing | `site_reason`, `site_way`, `way` |
 //! | `answer` while something runs | the table of `ui/queue.rs` (`prospect`) |
-//! | `chance`, `harm`, `kill` | `odds::weigh` over `offense`, `defending`, `shelter`, `enemy_guard` |
+//! | `chance`, `harm`, `kill` | `odds::weigh` over `offense`, `defending`, `shelter`, `enemy_guard`, `terms` |
 //! | `walk` | `way` and `foresee`, the walker's own steps |
 //! | `hits`, `area` | `sweep_targets` and `can_hit`, as `impact` uses them |
 //! | `why` | `open_side`, `walk_penalty`, `guard_note` and the modifiers of `offense` |
@@ -95,6 +95,8 @@ pub struct Aim {
     /// At most four, the strongest first.
     pub why: Vec<(Sign, &'static str)>,
     pub warn: Vec<String>,
+    /// Which move of a combined turn this is, and its dice.
+    pub link: Option<(u8, u8)>,
     pub cost: Cost,
 }
 impl Aim {
@@ -112,6 +114,7 @@ impl Aim {
             hits: Vec::new(),
             why: Vec::new(),
             warn: Vec::new(),
+            link: None,
             cost: Cost::default(),
         }
     }
@@ -210,7 +213,7 @@ impl Gate {
         // While something else runs as well nobody knows yet how it ends.
         // What is meant is kept all the same.
         if aim.reason().is_none() && (!late || self.ready()) {
-            aim = self.weigh_deed(h, aim);
+            aim = self.weigh_deed(h, aim, held);
         }
         self.hud.world.moving = false;
         if walk.is_some() {
@@ -312,7 +315,7 @@ impl Gate {
     }
 
     /// The numbers, the way and the last reasons for a deed.
-    fn weigh_deed(&mut self, h: &Handle, aim: Aim) -> Aim {
+    fn weigh_deed(&mut self, h: &Handle, aim: Aim, held: Held) -> Aim {
         match (aim.on, aim.deed) {
             (Target::Foe(i), Deed::Strike(k)) => self.aim_strike(h, i, k),
             (Target::Foe(i), Deed::Power(p)) => self.aim_power(h, i, p),
@@ -333,7 +336,14 @@ impl Gate {
             }
             (Target::Thing(i), Deed::Use | Deed::Talk | Deed::Take) => self.aim_thing(h, i, aim),
             (Target::Ground(p), Deed::Climb) => self.aim_climb(h, p, aim),
-            (Target::Ground(p), Deed::Walk) => self.aim_walk(h, aim.on, p, Goal::Ground),
+            (Target::Ground(p), Deed::Walk) => {
+                let walk = self.aim_walk(h, aim.on, p, Goal::Ground);
+                // Shift only walks. Everybody else climbs where no way leads.
+                if walk.walk.is_some() || held.walk {
+                    return walk;
+                }
+                self.climb_instead(h, p).unwrap_or(walk)
+            }
             _ => aim,
         }
     }
@@ -351,6 +361,16 @@ impl Gate {
     /// Half a metre up or down is enough for a climb.
     pub(super) fn slope(&self, p: Pos) -> bool {
         (self.hero().at[2] - self.map.locate(p).1[2]).abs() >= METRE * 0.5
+    }
+
+    /// A climb to a place nobody can walk to, if there is a way for it.
+    fn climb_instead(&mut self, h: &Handle, p: Pos) -> Option<Aim> {
+        let free = self.movable() && self.stamina() > 0.5;
+        if !free || !self.slope(p) {
+            return None;
+        }
+        self.trail(h, p, Goal::Climb)?;
+        Some(self.aim_climb(h, p, Aim::new(Target::Ground(p), Deed::Climb)))
     }
 
     fn aim_climb(&mut self, h: &Handle, p: Pos, mut aim: Aim) -> Aim {
@@ -393,6 +413,8 @@ impl Gate {
             self.binding_hint()
         } else if !self.movable() {
             self.reason(Action::Move(self.hero().at))
+        } else if self.phase == Phase::Player && self.hero().condition.prone {
+            "Stand up first.".into()
         } else if self.stamina() <= 0.5 {
             "No movement left this turn.".into()
         } else if self.phase == Phase::Player && self.drags(HERO).is_some() {
@@ -427,12 +449,15 @@ impl Gate {
     }
 
     /// Whether a power can be used at all now. One that needs a foe is ready
-    /// when anybody in this place would do, not only the marked one.
+    /// when anybody in this place would do, not only the marked one. One that
+    /// needs no aim is ready when the last picture has shown somebody for it.
     pub(in crate::gate) fn power_reason(&self, p: vitae::Power) -> Option<&'static str> {
         let first = self.blood_reason(p);
-        if first.is_none() || p.reach() != vitae::Reach::Foe {
-            return first;
+        if p.reach() != vitae::Reach::Foe {
+            let near = self.hud.world.around.as_ref();
+            return first.or_else(|| self.around_reason(p, near?));
         }
+        first?;
         let eye = &self.hud.world.eye;
         let any = (self.team()..self.units.len()).any(|i| {
             eye.set(Some(i));

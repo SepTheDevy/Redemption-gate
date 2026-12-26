@@ -1078,6 +1078,33 @@ impl SoundSystem {
         Some(inst)
     }
 
+    /// A short sound of the Gate interface with a level of its own. `loud` counts
+    /// to 127, and the first `skip` ms of the file are silence nobody waits for.
+    pub(crate) fn interface_sound(
+        &mut self,
+        events: &mut EventLog,
+        t: u64,
+        name: &str,
+        loud: u8,
+        skip: u16,
+    ) -> Option<u64> {
+        // The files of the original game that are used here all have this rate.
+        const RATE: u64 = 22_050;
+        // Half a step more, so that rounding down gives exactly `loud`.
+        let vol = (f32::from(loud) + 0.5) / 127.;
+        let inst = self.request_2d(events, t, name, vol, 1)?;
+        if let Some(i) = self
+            .voices
+            .iter()
+            .position(|v| v.as_ref().is_some_and(|v| v.inst == inst))
+        {
+            let mut mixer = self.lock();
+            mixer.set_sample_bus(self.handles[i], Bus::Interface);
+            mixer.set_sample_offset(self.handles[i], u64::from(skip) * RATE / 1000);
+        }
+        Some(inst)
+    }
+
     /// Stops the 2D voice playing instance `inst` (a `stop` event); nothing when it no longer plays.
     pub fn stop_instance(&mut self, events: &mut EventLog, t: u64, inst: u64) {
         self.reap(events, t);

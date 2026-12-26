@@ -1,5 +1,5 @@
-// One turn of a fight with the new main screen. The same steps as fight.ui:
-// attack, look at the choices for a foe, end the turn, answer the foe.
+// One turn of a fight with the new main screen: attack, look at the choices for
+// a foe, end the turn, answer the foe.
 new-screen
 mine
 skip scene

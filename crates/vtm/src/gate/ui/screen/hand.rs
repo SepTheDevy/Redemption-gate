@@ -5,6 +5,7 @@
 use super::{
     super::{
         carry::{Load, Verdict},
+        flow::{Order, Verb},
         gesture::Touch,
         look::Held,
         menu::{Does, Line},
@@ -12,14 +13,19 @@ use super::{
         spot::{Button, Id, Point},
         tip::{Tip, Tone},
         view::{
-            State, arms, bar, bits, choice, close, cost, goal, line, log, map, party, portrait,
-            target, turns,
+            State, arms, bar, bits,
+            choice::{self, called},
+            close, cost, goal, line, log, map, party, portrait, target, turns,
         },
     },
     dock::lay::Group,
     place::Part,
 };
-use crate::gate::{Action, Gate, bar::Tile};
+use crate::gate::{
+    Attack, Gate, Panel,
+    bar::Tile,
+    ui::{windows::parts, world::plates},
+};
 use vtm_platform::input::Dik;
 
 /// Who answers for a spot. The group at the lower edge has several owners.
@@ -38,6 +44,8 @@ pub enum Owner {
     Cost,
     Line,
     Close,
+    /// A part of a window.
+    Window(parts::Part),
 }
 
 /// None for the world, for windows and for everything above them.
@@ -63,9 +71,9 @@ pub fn owner(id: Id) -> Option<Owner> {
             3200..=3299 => Owner::Goal,
             3300..=3999 => Owner::Party,
             4000..=4999 => Owner::Log,
-            _ => return None,
+            _ => Owner::Window(parts::Part::of(id)?),
         },
-        _ => return None,
+        _ => Owner::Window(parts::Part::of(id)?),
     })
 }
 
@@ -79,13 +87,14 @@ fn room(g: &Gate) -> usize {
 pub fn touch(g: &Gate, s: &mut State, t: &Touch) -> Vec<Does> {
     match owner(t.id) {
         Some(Owner::Party) => party::touch(g, &party::view(g, s), t),
+        Some(Owner::Window(part)) => part.touch(g, s, t),
         Some(owner) => one(g, s, t, owner).into_iter().collect(),
         None => Vec::new(),
     }
 }
 fn one(g: &Gate, s: &mut State, t: &Touch, owner: Owner) -> Option<Does> {
     match owner {
-        Owner::Party => None,
+        Owner::Party | Owner::Window(_) => None,
         Owner::Turns => turns::touch(g, &turns::view(g, s)?, &mut s.turns, t),
         Owner::Target => target::touch(&target::view(g, s)?, t),
         Owner::Map => map::touch(&map::view(g, s), t),
@@ -102,8 +111,12 @@ fn one(g: &Gate, s: &mut State, t: &Touch, owner: Owner) -> Option<Does> {
 }
 /// The tooltip of a spot. `long` asks for everything there is to say.
 pub fn tip(g: &Gate, s: &State, id: Id, long: bool) -> Option<Tip> {
-    match owner(id)? {
+    let Some(owner) = owner(id) else {
+        return plates::tip(g, plates::figure(g, id)?);
+    };
+    match owner {
         Owner::Party => party::view(g, s).tip(id).cloned(),
+        Owner::Window(part) => part.tip(g, s, id, long),
         Owner::Turns => turns::view(g, s)?.tip(id).cloned(),
         Owner::Target => target::view(g, s)?.tip(id).cloned(),
         Owner::Map => map::view(g, s).tip(id).cloned(),
@@ -119,14 +132,22 @@ pub fn tip(g: &Gate, s: &State, id: Id, long: bool) -> Option<Tip> {
     }
 }
 /// The menu of the right button, with its title.
-pub fn menu(g: &Gate, s: &State, id: Id) -> Option<(String, Vec<Line>)> {
-    if let Id::Act(Action::Target(i)) = id {
-        // With Alt the right button marks the place instead.
-        let here = g.offers_menu(i) && !g.keys.alt();
-        return here.then(|| (g.units[i].name().into(), bits::foe_menu(g, i)));
+pub fn menu(g: &Gate, s: &State, id: Id, picked: &Picked) -> Option<(String, Vec<Line>)> {
+    let (title, mut lines) = lines(g, s, id)?;
+    if picked.keys.is_empty() {
+        lines.retain(|l| !matches!(l.does, Some(Does::Order(Order::Items(Verb::Give(_))))));
+    }
+    Some((title, lines))
+}
+fn lines(g: &Gate, s: &State, id: Id) -> Option<(String, Vec<Line>)> {
+    if let Id::Act(a) = id
+        && let Some(on) = g.menu_at(a)
+    {
+        return g.world_menu(on);
     }
     match owner(id)? {
         Owner::Party => party::view(g, s).menu(id),
+        Owner::Window(part) => part.menu(g, s, id),
         Owner::Turns => turns::view(g, s)?.menu(id),
         Owner::Target => target::view(g, s)?.menu(id),
         Owner::Map => map::view(g, s).menu(id),
@@ -139,8 +160,22 @@ pub fn menu(g: &Gate, s: &State, id: Id) -> Option<(String, Vec<Line>)> {
     }
 }
 
+/// Where a portrait is held: beside the others, over one of them, or away.
+fn member(onto: Id) -> party::Over {
+    match onto {
+        Id::Face(p) => party::Over::Card(p),
+        id if owner(id) == Some(Owner::Party) => party::Over::Column,
+        _ => party::Over::Away,
+    }
+}
 /// Whether a part takes a load. None when no part has a say in it.
 pub fn verdict(g: &Gate, load: Load, picked: &Picked, onto: Id) -> Option<Verdict> {
+    if let Load::Face(p) = load {
+        return Some(match party::carried(g, p, member(onto)) {
+            Ok((text, _)) => Verdict::Yes(text.into()),
+            Err(why) => Verdict::No(why.into()),
+        });
+    }
     bar::verdict(g, load, picked, onto)
 }
 /// What letting go of a load does. None when no part has a say in it.
@@ -152,6 +187,10 @@ pub fn drop(
     onto: Id,
     at: Point,
 ) -> Option<Does> {
+    if let Load::Face(p) = load {
+        let (_, order) = party::carried(g, p, member(onto)).ok()?;
+        return order.map(Does::Act);
+    }
     bar::hold(g, s, Some((load, picked, onto)), column(g, load, at));
     let does = bar::drop(g, &s.bar, load, picked, onto);
     bar::hold(g, s, None, None);
@@ -184,6 +223,10 @@ pub fn held(g: &Gate, load: Load) -> Held {
     };
     let tile = tile.filter(|t| *t != Tile::Gap);
     let mut held = Held::default();
+    if let Load::Step(_, step) = load {
+        held.icons[0] = Some((step.icon(), Tone::Plain));
+        return held;
+    }
     held.icons[0] = tile.map(|t| (g.face(t).2, Tone::Plain));
     held
 }
@@ -198,13 +241,23 @@ pub fn prepare(
     at: Point,
 ) {
     bar::settle(g, s, hot);
-    let g = &*g;
-    let column = load.and_then(|l| column(g, l.0, at));
-    bar::hold(g, s, load, column);
-    map::refresh(g, &mut s.map);
-    s.hover = bits::pointed(g, hot);
+    {
+        let g = &*g;
+        let column = load.and_then(|l| column(g, l.0, at));
+        bar::hold(g, s, load, column);
+        map::refresh(g, &mut s.map);
+        s.hover = bits::pointed(g, hot);
+    }
     if let Some(v) = choice::view(g, s) {
+        choice::seen(&v, s, g.ui.wire.now);
         choice::point(&v, s, hot);
+        // A click on the foe itself goes for the part that is marked.
+        if let Some(part) = called::marked(&v, s)
+            && let Panel::Targeting(i, k, from) = g.panel
+            && let Some((mode, _, by)) = k.aimed()
+        {
+            g.panel = Panel::Targeting(i, Attack::called(mode, part, by), from);
+        }
     }
 }
 /// Esc, when nothing above the screen wants it. False when no part does.
@@ -212,11 +265,21 @@ pub fn escape(g: &Gate, s: &mut State) -> bool {
     bar::escape(g, s)
 }
 /// A key while the question box waits. None when the key is none of its own.
-pub fn press(g: &Gate, s: &mut State, key: Dik) -> Option<Option<Does>> {
+/// `named`: together with Shift it stands for a move, like "Parry and strike".
+pub fn press(g: &Gate, s: &mut State, key: Dik, named: bool) -> Option<Option<Does>> {
     let v = choice::view(g, s)?;
     if !v.kind.asks() {
         return None;
     }
+    let answers = matches!(key, Dik(2..=10) | Dik::RETURN | Dik::NUMPADENTER);
+    if answers && choice::fresh(&v, s, g.ui.wire.now) {
+        return Some(None);
+    }
+    if named && v.kind == choice::Kind::React {
+        return None;
+    }
     let does = choice::press(&v, s, key);
-    (does.is_some() || matches!(key, Dik::UP | Dik::DOWN)).then_some(does)
+    let own =
+        matches!(key, Dik::UP | Dik::DOWN) || v.kind == choice::Kind::Aim && called::owns(key);
+    (does.is_some() || own).then_some(does)
 }

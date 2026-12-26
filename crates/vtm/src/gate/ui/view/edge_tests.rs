@@ -147,13 +147,13 @@ fn a_reason_is_there_exactly_when_the_action_refuses() {
         let knobs = v
             .knobs()
             .into_iter()
-            .map(|k| (k.text.clone(), k.does, k.off.clone()));
+            .map(|k| (k.text.clone(), k.does, k.off.clone(), false));
         let rows = v
             .menus()
             .into_iter()
-            .map(|l| (l.text.clone(), l.does, l.off.clone()));
+            .map(|l| (l.text.clone(), l.does, l.off.clone(), true));
         let all: Vec<_> = knobs.chain(rows).collect();
-        for (text, does, why) in all {
+        for (text, does, why, listed) in all {
             // The rest are changes of the picture. They have reasons of their own.
             let Some(Does::Act(
                 a @ (Action::Route
@@ -178,11 +178,14 @@ fn a_reason_is_there_exactly_when_the_action_refuses() {
                 "{name}: {text}"
             );
             // After a defeat every hand is refused without a word.
+            let bare = |s: &str| s.strip_suffix('.').unwrap_or(s).to_owned();
             if g.phase != Phase::Defeat {
-                assert_eq!(g.note, why, "{name}: {text}");
+                assert_eq!(bare(&g.note), bare(&why), "{name}: {text}");
             }
+            // One sentence below the name of a row stands there without its stop.
+            let stop = !listed || why.contains(". ");
             assert!(
-                why.len() > 8 && why.ends_with('.'),
+                why.len() > 8 && why.ends_with('.') == stop,
                 "{name}: {text}: {why:?}"
             );
         }
@@ -505,7 +508,7 @@ fn the_map_stops_at_both_ends_and_has_one_spot_each() {
     ids.push(v.map.id);
     ids.sort_by_key(|id| format!("{id:?}"));
     ids.dedup();
-    assert_eq!(ids.len(), 10);
+    assert_eq!(ids.len(), 11);
     assert!(
         v.marks
             .iter()
@@ -634,8 +637,9 @@ fn the_word_tells_each_turn_once() {
     assert_eq!(step(&g, &mut s, 10), None);
     g.phase = Phase::Player;
     g.round = 1;
-    assert_eq!(step(&g, &mut s, 10), Some(("Your turn".into(), 1.)));
-    assert_eq!(s_under(&s, 20), "Round 1");
+    assert_eq!(step(&g, &mut s, 10), Some(("Fight".into(), 1.)));
+    let name = g.units[g.current()].name().to_owned();
+    assert_eq!(s_under(&s, 20), format!("Your turn, {name}"));
     assert_eq!(step(&g, &mut s, 4000), None);
     // A question in between does not begin the turn anew.
     g.phase = Phase::React;
@@ -644,12 +648,26 @@ fn the_word_tells_each_turn_once() {
     assert_eq!(step(&g, &mut s, 10), None);
     g.round = 2;
     assert_eq!(step(&g, &mut s, 10).unwrap().0, "Your turn");
+    assert_eq!(s_under(&s, 4020), format!("{name}, round 2"));
     // What happened is told, a refusal is not.
     g.note = "Too far away.".into();
     assert_eq!(step(&g, &mut s, 4000), None);
     g.note = "Game saved.".into();
     g.history.insert(0, g.note.clone());
-    assert_eq!(step(&g, &mut s, 10).unwrap().0, "Game saved.");
+    // In a fight the figure and the log tell it.
+    assert_eq!(step(&g, &mut s, 10), None);
+    g.phase = Phase::Explore;
+    for u in g.units.iter_mut().skip(1) {
+        u.engaged = false;
+    }
+    assert_eq!(step(&g, &mut s, 10).unwrap().0, "Fight won");
+    g.note = "Game saved again.".into();
+    g.history.insert(0, g.note.clone());
+    assert_eq!(step(&g, &mut s, 4000).unwrap().0, "Game saved again.");
+    // Another place, as after loading, begins without a word.
+    g.phase = Phase::Player;
+    g.map.serial += 1;
+    assert_eq!(step(&g, &mut s, 4000), None);
 }
 fn s_under(s: &word::State, now: u64) -> String {
     word::view(s, now + BANNER, false)

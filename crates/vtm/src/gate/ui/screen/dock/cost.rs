@@ -21,10 +21,18 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
     if g.units.is_empty() {
         return;
     }
+    if told(g, p, dock).is_some() {
+        // The answer stands in their place.
+        return;
+    }
     let v = view(g, &p.ui.screen);
     let unit = p.c.unit();
     let widths: Vec<f32> = v.parts.iter().map(|c| wide(p, c) * unit).collect();
     let places = dock.group.cost_places(&widths);
+    if let (Some(a), Some(b)) = (places.first(), places.last()) {
+        let ([x, y, _, h], [last, _, w, _]) = (dock.inside(*a), dock.inside(*b));
+        p.breath([x, y + 7., last + w - x, h - 14.]);
+    }
     for (c, at) in v.parts.iter().zip(places) {
         part(p, dock.inside(at), c);
     }
@@ -127,21 +135,67 @@ fn part(p: &mut Paint<'_, '_>, r: [f32; 4], c: &Part) {
 
 /// One line: what is in the way, else what is aimed.
 fn words(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
+    if covered(p, dock) {
+        return;
+    }
     let [x, y, w, h] = dock.inside(dock.group.line());
     let mut room = w;
     let v = line::view(g, &p.ui.screen);
     if v.plan {
-        let b = Button::new(line::PLAN, "Combine").size(Size::Small);
+        let b =
+            Button::new(line::PLAN, "Combine")
+                .size(Size::Small)
+                .on(g.hud.world.chain.is_some());
         let wide = p.button_wide(&b);
         p.button_in([x, y, wide, h], b);
         // The words stay in the middle of the bar.
         room -= 2. * (wide + 10.);
     }
+    say(p, &v, [x, y, w, h], room, false);
+}
+/// Whether a window lies over the line.
+fn covered(p: &Paint<'_, '_>, dock: &Dock) -> bool {
+    let [x, y, w, h] = p.ui.unit.design_rect(dock.group.line());
+    // The words stand in the middle.
+    let middle = [x + w * 0.3, y, w * 0.4, h];
+    p.ui.windows.over(middle, 0.1, p.now, p.ui.motion) > 0.
+}
+/// A window over the line would hide why something does not work. Then the
+/// answer takes the place of the costs, below the window, as long as it is new.
+fn told(g: &Gate, p: &Paint<'_, '_>, dock: &Dock) -> Option<line::LineView> {
+    if g.units.is_empty() || g.note.is_empty() || !covered(p, dock) {
+        return None;
+    }
+    // What was said before a window came or went is no answer to anything in
+    // those that stand there now.
+    if p.ui.screen.said.before(p.ui.windows.turned()) {
+        return None;
+    }
+    let v = line::view(g, &p.ui.screen);
+    matches!(v.kind, line::Kind::Block | line::Kind::Note).then_some(v)
+}
+pub fn above(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
+    let Some(v) = told(g, p, dock) else {
+        return;
+    };
+    let [x, _, w, h] = p.ui.unit.design_rect(dock.group.line());
+    let [_, costs, _, high] = p.ui.unit.design_rect(dock.group.costs());
+    // On a low picture a window lies over the bar too. There the answer
+    // stands at the foot of the picture.
+    let bar = [x + w * 0.3, costs + high, w * 0.4, 40.];
+    let y = if p.ui.windows.over(bar, 0.9, p.now, p.ui.motion) > 0. {
+        g.layout().pixels.1 as f32 / p.ui.unit.scale - 58.
+    } else {
+        costs + (high - h) / 2.
+    };
+    say(p, &v, [x, y, w, h], w - 48., true);
+}
+fn say(p: &mut Paint<'_, '_>, v: &line::LineView, [x, y, w, h]: [f32; 4], room: f32, plate: bool) {
     if v.text.is_empty() {
         return;
     }
     let ink = match v.kind {
-        line::Kind::Note => plain(18., LABEL),
+        line::Kind::Note if !plate => plain(18., LABEL),
         _ => strong(18., IVORY),
     };
     let stop = v.kind == line::Kind::Block;
@@ -151,7 +205,12 @@ fn words(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
     }
     let long = (p.wide(&v.text, ink) + 1.).min(room - before);
     let mut at = x + (w - before - long) / 2.;
-    p.put([at, y, before + long, h], line::ID, Traits::TIP);
+    if plate {
+        p.panel([at - 20., y - 6., before + long + 40., h + 8.]);
+    } else {
+        p.breath([at, y + 4., before + long, h - 8.]);
+        p.put([at, y, before + long, h], line::ID, Traits::TIP);
+    }
     if stop {
         p.c.sign(Sign::No, [at + 1., y + h / 2. - 9., 20., 20.], NIGHT);
         p.c.sign(Sign::No, [at, y + h / 2. - 10., 20., 20.], RED);

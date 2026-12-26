@@ -143,13 +143,13 @@ impl Gate {
             {
                 Some("Already distracted.")
             }
-            Call if w.tried => Some("Once per encounter."),
+            Call if w.tried => Some("Once per fight."),
             Song | Unleash if to.is_some_and(|v| !v.has_mind()) => Some("No Beast to sway."),
             Song if to.is_some_and(|v| v.wild().immune || v.wild().pacified > 0) => {
                 Some("Already calmed or immune.")
             }
             Subsume if w.scouting => Some("Already scouted this fight."),
-            Unleash if w.provoked => Some("Once per encounter."),
+            Unleash if w.provoked => Some("Once per fight."),
             Unleash if u.f.wounds == 0 && self.campaign.vitae().is_some_and(|v| v.pool >= 4) => {
                 Some("Requires wounds or hunger.")
             }
@@ -157,8 +157,8 @@ impl Gate {
                 Some("Break free first.")
             }
             Meld | Mist if w.shelter.is_some() || u.condition.prone => Some("Stand first."),
-            Meld if w.buried => Some("Once per encounter."),
-            Mist if w.misted => Some("Once per encounter."),
+            Meld if w.buried => Some("Once per fight."),
+            Mist if w.misted => Some("Once per fight."),
             _ => None,
         }
     }

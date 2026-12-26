@@ -163,11 +163,16 @@ impl Gate {
     }
     /// What the campaign takes for granted in everybody of the company.
     pub(in crate::gate) fn fixed_traits() -> [Figure; 3] {
-        let fixed = |name, n, note: &'static str| Figure::count(name, |_| n).note(note);
+        let fixed = |name, n: u8, note: &'static str| Figure::count(name, |_| n.into()).note(note);
+        let (perception, alertness) = Role::Hero.ambush_traits();
         [
-            fixed("Perception", 3, "Noticing hidden foes and reading souls."),
-            fixed("Alertness", 2, "Noticing hidden foes."),
-            fixed("Stealth", 2, "Hiding and ambushes."),
+            fixed(
+                "Perception",
+                perception,
+                "Noticing hidden foes and reading souls.",
+            ),
+            fixed("Alertness", alertness, "Noticing hidden foes."),
+            fixed("Stealth", tactics::STEALTH, "Hiding and ambushes."),
         ]
     }
     pub(in crate::gate) fn virtues(&self, i: usize) -> Vec<Figure> {
@@ -187,7 +192,7 @@ impl Gate {
             .note("Regret that keeps your Humanity."),
             plain("Self-control", v.control, "Holding back the hungry Beast."),
             plain("Courage", v.courage, "Standing against fire and fear."),
-            plain("Humanity", v.humanity, "How much of the man is left."),
+            plain("Humanity", v.humanity, "How human they still are."),
         ]
     }
     pub(in crate::gate) fn disciplines(&self, i: usize) -> Vec<Discipline> {
@@ -208,7 +213,7 @@ impl Gate {
                     }
                     (POWER | SPEED | FORTITUDE, _) => known(slot, dots).swap_remove(0).into(),
                     (_, 0) => Text::from("Dots open powers and add up over time."),
-                    (_, n) => format!("Worn gear changes its rolls by {n:+} dice.").into(),
+                    (_, n) => format!("Equipment changes its rolls by {n:+} dice.").into(),
                 };
                 Discipline {
                     slot,
@@ -312,26 +317,7 @@ impl Gate {
         ]
     }
     pub(in crate::gate) fn soak_figure(&self, i: usize, kind: Damage) -> Figure {
-        let f = self.profile(i);
-        let name = match kind {
-            Damage::Bashing => "Soak bashing",
-            Damage::Lethal => "Soak lethal",
-            Damage::Aggravated => "Soak aggravated",
-        };
-        let note = match kind {
-            Damage::Bashing => "Fists, falls and clubs. Each success stops one wound.",
-            Damage::Lethal => "Blades and arrows. Each success stops one wound.",
-            Damage::Aggravated => "Fire, sun and claws. Each success stops one wound.",
-        };
-        let sure = if f.mods.active_fortitude {
-            f.fortitude
-        } else {
-            0
-        };
-        Figure::dice(name, |l| f.soak_in(kind, 0, false, l))
-            .at(|l| Tally::new(l).add(STANDARD, 6).total())
-            .sure(sure)
-            .note(note)
+        soak(self.profile(i), kind)
     }
     pub(in crate::gate) fn initiative_figure(&self, i: usize) -> Figure {
         Figure::count("Initiative", |l| self.tempo(i, 0, l).0.into())
@@ -340,7 +326,7 @@ impl Gate {
     /// Walking beside an action, and running instead of one.
     pub(in crate::gate) fn stride_figures(&self, i: usize) -> [Figure; 2] {
         [
-            Figure::metres("Walk", |l| self.walk_metres_in(i, l)).note("Beside an action."),
+            Figure::metres("Move", |l| self.walk_metres_in(i, l)).note("Beside an action."),
             Figure::metres("Run", |l| {
                 let walk = self.walk_metres_in(i, l);
                 l.note("No other action", walk);
@@ -354,6 +340,28 @@ impl Gate {
     }
 }
 
+/// The soak of any fighter against a plain blow.
+pub(super) fn soak(f: Fighter, kind: Damage) -> Figure {
+    let (name, note) = match kind {
+        Damage::Bashing => (
+            "Soak bashing",
+            "Fists, falls and clubs. Each success stops one wound.",
+        ),
+        Damage::Lethal => (
+            "Soak lethal",
+            "Blades and arrows. Each success stops one wound.",
+        ),
+        Damage::Aggravated => (
+            "Soak claws",
+            "Claws and fangs. Fire and sun ignore armour: only Fortitude soaks them.",
+        ),
+    };
+    let plain = Attack::Strike;
+    Figure::dice(name, |l| f.soak_in(kind, 0, false, l))
+        .fixed(plain.soak_difficulty(f))
+        .sure(plain.sure_soak(f))
+        .note(note)
+}
 /// What a sheet can carry before weight slows it down.
 pub(super) fn limit(c: &Campaign) -> Figure {
     let most = c.capacity() as f32 / 10.;

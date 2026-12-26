@@ -1,5 +1,11 @@
 //! What a press in the world does: the answer of `aim`, carried out.
+use super::super::{
+    Ui,
+    gesture::Ms,
+    spot::{Point, apart},
+};
 use super::*;
+use crate::gate::figures::percent;
 use render::world3d::projection::View;
 
 /// How often a held button asks for a new way, and how far the pointer has
@@ -7,7 +13,51 @@ use render::world3d::projection::View;
 const FOLLOW: u32 = 300;
 const FOLLOW_FROM: f32 = METRE * 0.75;
 
+/// So long the reason of a refused press stands at the pointer, in
+/// milliseconds, and so far the pointer may move from it.
+const REFUSED: Ms = 1800;
+const NEARBY: f32 = 48.;
+
+/// A press that did nothing, and why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Refusal {
+    pub why: String,
+    at: Point,
+    since: Ms,
+}
+
 impl Gate {
+    /// The answer to the key that uses the nearest thing, when there is none.
+    pub(in crate::gate) fn nothing_near(&self) -> &'static str {
+        if self.new_screen() {
+            "Nothing to use within reach."
+        } else {
+            "Move closer, or choose a gold marker on the map."
+        }
+    }
+    /// Says why nothing happens where the player looks: at the pointer on the
+    /// new screen, else in the line of messages.
+    fn refuse(&mut self, why: String) {
+        self.hear_no();
+        if self.new_screen() {
+            self.hud.world.refused = Some(Refusal {
+                why,
+                at: self.ui.unit.design(self.ui.gesture.at),
+                since: self.ui.wire.now,
+            });
+        } else {
+            self.note = why;
+        }
+    }
+    /// The reason of the last press, while it is fresh and the pointer rests.
+    /// `ui` comes from outside: while a picture is drawn the game has none.
+    pub(in crate::gate) fn refused(&self, ui: &Ui) -> Option<&str> {
+        let r = self.hud.world.refused.as_ref()?;
+        let moved = apart(ui.unit.design(ui.gesture.at), r.at);
+        let fresh = ui.wire.now.saturating_sub(r.since) < REFUSED;
+        (fresh && moved < NEARBY).then_some(&r.why)
+    }
+
     /// What lies under the pointer, for the picture and for the press.
     pub(in crate::gate) fn pointed(&self, h: &Handle, cursor: (i32, i32)) -> Pointed {
         // Something of the interface in front hides the world behind it.
@@ -16,6 +66,9 @@ impl Gate {
             return Pointed::default();
         }
         let on = self.hud.hit(cursor);
+        if (self.by_key()).is_some_and(|i| on != Some(Action::Target(i))) {
+            return Pointed::default();
+        }
         let ground = (on.is_none() && (self.hud.hidden || self.over_floor(cursor)))
             .then(|| {
                 let layout = self.layout();
@@ -29,6 +82,14 @@ impl Gate {
             .flatten()
             .map(|g| (g.point.map(|v| v as f32), g.walkable));
         Pointed { on, ground }
+    }
+
+    /// The foe a key has chosen. It counts until the mouse moves again, else
+    /// the panel would name the one under a resting pointer and the strike
+    /// would go to the other.
+    pub(in crate::gate) fn by_key(&self) -> Option<usize> {
+        let still = self.hud.world.by_key? == self.hud.mouse;
+        self.marked_foe().filter(|_| still && self.new_screen())
     }
 
     /// True when a press there belongs to the world and not to a window.
@@ -45,6 +106,7 @@ impl Gate {
     /// The left button went down. False means it hit something else.
     pub(in crate::gate) fn press_at(&mut self, h: &Handle, cursor: (i32, i32)) -> bool {
         let held = self.modifiers();
+        self.hud.world.by_key = None;
         let at = self.pointed(h, cursor);
         if self.panel != Panel::World || !self.in_world(at, held) {
             return false;
@@ -54,10 +116,11 @@ impl Gate {
     }
 
     pub(in crate::gate) fn press(&mut self, h: &Handle, at: Pointed, held: Held) {
+        self.hud.world.refused = None;
         let aim = self.aim(h, at, held);
         if let Answer::No(why) = aim.answer {
             self.hud.world.shown = None;
-            self.note = why;
+            self.refuse(why);
             return;
         }
         if self.shows_first(&aim, held) {
@@ -79,7 +142,9 @@ impl Gate {
         let Target::Foe(i) = aim.on else {
             return false;
         };
-        if !self.settings.confirm || held.walk || self.phase != Phase::Player {
+        // Together with others it is only chosen by the click.
+        let chosen = self.hud.world.chain.is_some();
+        if !self.settings.confirm || held.walk || self.phase != Phase::Player || chosen {
             return false;
         }
         let now = Some((i, aim.deed));
@@ -90,7 +155,7 @@ impl Gate {
         self.target = Some(i);
         let chance = aim
             .chance
-            .map_or(String::new(), |c| format!(" {:.0}%.", c * 100.));
+            .map_or(String::new(), |c| format!(" {}.", percent(c)));
         self.note = format!("{}.{chance} Click again to do it.", self.deed_name(aim));
         true
     }
@@ -131,14 +196,17 @@ impl Gate {
         // It falls by itself in the next moment, and at whom it has to.
         if self.compelled() {
             self.note = "The forced strike comes first.".into();
+            self.hear_no();
             return;
         }
         if !self.ready() {
             self.note = self.reason(Action::Against(i, k));
+            self.hear_no();
             return;
         }
         if let Some(why) = self.strike_reason(k, i) {
             self.note = why;
+            self.hear_no();
             return;
         }
         self.hud.world.last = Some((k, self.primary()));
@@ -210,12 +278,14 @@ impl Gate {
             .or_else(|| self.power_reason(p))
             .unwrap_or("Nobody here to use it on.")
             .into();
+        self.hear_no();
     }
 
     pub(in crate::gate) fn cast_at(&mut self, h: &Handle, p: vitae::Power, i: usize) {
         self.panel = Panel::World;
         if let Some(why) = self.power_at(h, p, i) {
             self.note = why.into();
+            self.hear_no();
             return;
         }
         self.hud.world.power = None;
@@ -225,10 +295,8 @@ impl Gate {
 
     /// Takes back an armed attack or power, and what a first press showed.
     pub(in crate::gate) fn disarm(&mut self) -> bool {
-        let world = &mut self.hud.world;
-        let power = world.power.take().is_some();
-        let shown = world.shown.take().is_some();
-        self.armed.take().is_some() || power || shown
+        let world = self.hud.world.let_go();
+        self.armed.take().is_some() || world
     }
 
     /// Keeps walking after the pointer while the button stays down.

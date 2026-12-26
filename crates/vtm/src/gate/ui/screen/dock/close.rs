@@ -21,7 +21,12 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
     let r = dock.at(Spot::End);
     let [x, y, w, h] = r;
     let (mx, my) = (x + w / 2., y + h / 2.);
-    p.ring([mx, my], w / 2. + 2., 4.5, v.ring, SILVER);
+    let (ring, ink) = if v.calls {
+        (1., AMBER)
+    } else {
+        (v.ring, SILVER)
+    };
+    p.ring([mx, my], w / 2. + 2., 4.5, ring, ink);
     let feel = p.feel(ID);
     p.put(r, ID, Traits::TIP).off = v.off.clone().map(Reason::Owned);
     let free = v.off.is_none() && v.who.is_empty();
@@ -35,14 +40,8 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
         let at = |v: f32| v / times - 0.5;
         c.medallion(at(mx), at(my + down), v.lit, free && feel.hot > 0.5);
     });
-    let lower = !v.who.is_empty();
     let ink = title(17., if free { IVORY } else { LABEL }).center().dark();
-    let line = my + if lower { 12. } else { 17. } + down;
-    p.say([mx - 47., line, 94., 22.], v.word, ink);
-    if lower {
-        let ink = strong(14., RED).center().dark();
-        p.say([mx - 41., line + 20., 82., 17.], v.who, ink);
-    }
+    p.say([mx - 47., my + 17. + down, 94., 22.], v.word, ink);
     if v.gem {
         p.c.stud(Stud::Action, [mx - 8., y - 9., 16., 16.]);
     }

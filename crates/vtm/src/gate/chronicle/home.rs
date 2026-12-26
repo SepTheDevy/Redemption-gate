@@ -55,7 +55,7 @@ impl Gate {
         let s = &mut self.campaign.journey.story;
         if !s.council && s.vienna.home {
             s.council = true;
-            self.log("Ecaterina / Mountain road opened".into());
+            self.log("Ecaterina opened the mountain road.".into());
             self.note = self.campaign.objective().into();
             self.save(false);
         }

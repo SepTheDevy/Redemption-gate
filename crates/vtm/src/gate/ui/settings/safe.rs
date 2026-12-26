@@ -3,7 +3,7 @@
 //! and what makes the game hard to use is named here with one click to mend it.
 use super::{
     super::super::{Gate, interface::INTERFACE_SIZE, menu::Audio},
-    super::screen::place::Part,
+    super::{screen::place::Part, windows::parts::settings::LEAST},
 };
 
 /// What one click mends.
@@ -66,6 +66,20 @@ impl Gate {
     fn fitting(&self, least: (u32, u32)) -> u32 {
         let shown = shown_size(self.display.pixels, self.settings.interface_size, least);
         shown.max(INTERFACE_SIZE[0])
+    }
+    /// After a key changed the size: never more than this window shows, so the
+    /// key back is seen at the first press.
+    pub(in crate::gate) fn size_to_room(&mut self) {
+        let set = self.settings.interface_size;
+        let known = self.display.pixels.0 > 0;
+        let shown = if known { self.fitting(LEAST) } else { set };
+        self.note = if shown < set {
+            let most = shown / 10 * 10;
+            self.tune(|s| s.interface_size = most);
+            format!("This window has no room for more than {most}%.")
+        } else {
+            format!("Interface size {set}%.")
+        };
     }
     pub(in crate::gate) fn rescue(&mut self, way: Way, least: (u32, u32)) {
         match way {

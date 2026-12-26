@@ -1,11 +1,17 @@
 //! The new main screen in the running game, in the place of the old one, with
 //! the windows and everything above it. The old marks in the world stay below.
 use super::{
-    Ui, above,
-    look::Paint,
-    screen::{self, hand, place::Part},
-    spot::{Id, Spots, Surface, Traits, within},
+    Ui, above, hints,
+    look::{Head, Paint},
+    screen::{
+        self, dock, hand,
+        place::{Part, Screen},
+    },
+    spot::{Id, Rect, Spots, Surface, Traits, within},
     window::Win,
+    windows::{crowd, parts},
+    wire::Behind,
+    world::{plates, rise, tags},
 };
 use crate::gate::{Action, Gate, Panel, canvas::Canvas};
 
@@ -26,8 +32,6 @@ impl Gate {
         if !self.new_screen() {
             return false;
         }
-        self.adopt(spots, &c.regions, Surface::World);
-        let first = spots.list.len();
         c.anchor(0, 0);
         let mut ui = std::mem::take(&mut self.ui);
         self.look_again(&mut ui);
@@ -35,6 +39,12 @@ impl Gate {
         let pixels = g.layout().pixels;
         let place = g.arranged(pixels);
         let now = ui.wire.now;
+        // What the world shows by itself lies below every part of the screen,
+        // and is pressed like the figure or the thing it belongs to.
+        let rows = over_the_world(g, &mut Paint::new(c, spots, &mut ui, now), &place);
+        g.adopt(spots, &c.regions, Surface::World);
+        plates::cover(g, spots, &rows);
+        let first = spots.list.len();
         spots.on(Surface::Screen);
         let mut p = Paint::new(c, spots, &mut ui, now);
         screen::show(g, &mut p, &place);
@@ -43,7 +53,10 @@ impl Gate {
         let unit = p.ui.unit.scale;
         if awake {
             p.part(all, unit, |p| {
-                windows(g, p);
+                hints::line::line(g, p, &place);
+                if !windows(g, p, &place) {
+                    dock::cost::above(g, p, &dock::Dock::of(g, place.at(Part::Dock)));
+                }
                 above::show(g, p, &place);
             });
         }
@@ -54,6 +67,34 @@ impl Gate {
         });
         true
     }
+    /// The windows over the start picture or a scene, where the main screen is
+    /// not drawn.
+    pub(in crate::gate) fn paint_over(&mut self, c: &mut Canvas, spots: &mut Spots) {
+        let Some(behind) = self.backdrop().filter(|b| *b != Behind::World) else {
+            return;
+        };
+        c.anchor(0, 0);
+        let mut ui = std::mem::take(&mut self.ui);
+        let mut s = std::mem::take(&mut ui.screen);
+        parts::look(self, &mut s, &ui.windows);
+        ui.screen = s;
+        let g = &*self;
+        let pixels = g.layout().pixels;
+        let place = g.arranged(pixels);
+        let (now, unit) = (ui.wire.now, ui.unit.scale);
+        spots.on(Surface::Screen);
+        let mut p = Paint::new(c, spots, &mut ui, now);
+        p.part([0., 0., pixels.0 as f32, pixels.1 as f32], unit, |p| {
+            match behind {
+                Behind::Title => parts::menus::title(g, p),
+                Behind::Scene => parts::talk::over(g, p),
+                Behind::World => {}
+            }
+            windows(g, p, &place);
+            above::show(g, p, &place);
+        });
+        self.ui = ui;
+    }
     /// The parts of the screen that remember something look at the game.
     fn look_again(&mut self, ui: &mut Ui) {
         let mut s = std::mem::take(&mut ui.screen);
@@ -62,6 +103,8 @@ impl Gate {
             (c.load, &ui.picked, onto)
         });
         hand::prepare(self, &mut s, ui.hot.map(|h| h.0), load, ui.gesture.at);
+        s.choice.make_room(self, ui.wire.now);
+        parts::look(self, &mut s, &ui.windows);
         if hand::strayed(self, &s) {
             ui.cancel();
         }
@@ -79,28 +122,53 @@ impl Gate {
         let pixels = self.layout().pixels;
         let more = self.bar_sight().rows.saturating_sub(USUAL_ROWS) as f32;
         let unit = self.arranged(pixels).at(Part::Dock).unit;
-        more * screen::place::ROW * unit / pixels.1.max(1) as f32
+        more * screen::place::ROW * unit / pixels.1.max(1) as f32 + self.ui.screen.choice.room()
     }
+}
+
+/// Names, plates and numbers in the world. Gives back the rows of signs that
+/// explain themselves.
+fn over_the_world(g: &Gate, p: &mut Paint<'_, '_>, place: &Screen) -> Vec<(Rect, usize)> {
+    let (w, h) = g.layout().pixels;
+    let unit = p.ui.unit.scale;
+    let mut rows = Vec::new();
+    p.part([0., 0., w as f32, h as f32], unit, |p| {
+        rows = tags::show(g, p, place);
+        rise::show(g, p);
+    });
+    rows
 }
 
 /// The open windows, the one touched last on top. Every new window gets one
 /// arm in `window`: `Win::Loot => loot::show(g, p)`. It draws its frame with
 /// `Paint::window` and puts its spots into the list like a part of the screen.
-fn windows(g: &Gate, p: &mut Paint<'_, '_>) {
+/// Whether the front one says why a click did nothing.
+fn windows(g: &Gate, p: &mut Paint<'_, '_>, place: &Screen) -> bool {
     for n in 0..p.ui.windows.drawn().len() {
         let win = p.ui.windows.drawn()[n].win;
-        // No window has come over to the new way yet.
-        window(g, p, win);
+        #[cfg(test)]
+        if let Some(draw) = p.ui.wire.probe {
+            draw(g, p, win);
+            continue;
+        }
+        match win {
+            Win::Examine => g.items_card(p),
+            Win::Party if g.items.crowd => crowd::show(g, p),
+            Win::Tip(n) => kept(p, n),
+            _ => parts::show(g, p, win),
+        }
     }
+    g.answer(p, place)
 }
-#[cfg(not(test))]
-fn window(_: &Gate, _: &mut Paint<'_, '_>, _: Win) {}
-/// The window a test has brought along.
-#[cfg(test)]
-fn window(g: &Gate, p: &mut Paint<'_, '_>, win: Win) {
-    if let Some(draw) = p.ui.wire.probe {
-        draw(g, p, win);
-    }
+
+/// A tooltip that stays open.
+fn kept(p: &mut Paint<'_, '_>, n: u8) {
+    let Some(tip) = p.ui.pins.get(n).cloned() else {
+        return;
+    };
+    p.window(Win::Tip(n), &Head::default(), |p, [x, y, w, _]| {
+        p.tip_body([x, y, w], &tip);
+    });
 }
 
 /// What the old half of the game must know of the new parts: below them there

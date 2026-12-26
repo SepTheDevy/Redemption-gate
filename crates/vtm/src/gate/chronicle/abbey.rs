@@ -268,7 +268,7 @@ impl Gate {
                 Some(Cue::Skull)
             }
             174 if !a.skull => {
-                self.message("Sealed   /   Find Lamia’s skull.");
+                self.message("Sealed. Find Lamia’s skull.");
                 return;
             }
             174 if !a.unlocked => {
@@ -366,7 +366,7 @@ impl Gate {
                 if let Some(sin) = sin {
                     self.conscience(sin);
                 }
-                self.log("Mercurio lowers his staff   /   Sweep   /   Dodge or parry".into());
+                self.log("Mercurio lowers his staff. Dodge or parry his sweep.".into());
             }
             Cue::MercuryFight => a.heard |= 1,
             Cue::FirstCapp => a.heard |= 2,

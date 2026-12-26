@@ -460,7 +460,8 @@ impl Gate {
             avoid.push([x + layout.dx, y + layout.dy, w, h]);
         }
         let mut bodies = Vec::new();
-        if self.campaign.journey.room == prague::Room::Place(34)
+        if !self.new_screen()
+            && self.campaign.journey.room == prague::Room::Place(34)
             && !self.campaign.journey.story.chantry.erik
             && let Some((i, s)) = self.sites.iter().enumerate().find(|(_, s)| s.key == 37)
             && v.near.get(i).copied().unwrap_or(false)
@@ -480,6 +481,8 @@ impl Gate {
                 ]);
             }
         }
+        // The new screen draws its own marks, only the places are the same.
+        let new = self.new_screen();
         let mut shown = Vec::new();
         let mut compact = Vec::new();
         let selected = self.marked_foe();
@@ -498,6 +501,12 @@ impl Gate {
                 (x - a).abs() + 78,
                 (y - b).abs() + 22,
             ];
+            if new && i < self.team() {
+                if let Some(person) = u.person.filter(|_| i > 0) {
+                    c.zone(r, Action::Focus(person));
+                }
+                continue;
+            }
             if i < self.team() {
                 if self.hunted(i) {
                     self.floor_arc(c, u.at, 58., RED, true);
@@ -516,7 +525,7 @@ impl Gate {
                 bodies.push(padded(r, ((b - y).abs() / 4).clamp(35, 86)));
                 continue;
             }
-            if (self.hud.cones || self.rules.sneaking) && !u.engaged && !u.kind.neutral() {
+            if !new && (self.hud.cones || self.rules.sneaking) && !u.engaged && !u.kind.neutral() {
                 let mut last = None;
                 for k in 0..=84 {
                     let (sn, cs) = (k as f32 * std::f32::consts::TAU / 84.).sin_cos();
@@ -532,6 +541,9 @@ impl Gate {
                 }
             }
             let hot = c.zone(r, Action::Target(i)) && self.phase != Phase::React;
+            if new {
+                continue;
+            }
             let marked = selected == Some(i);
             let incoming = self.phase == Phase::React && self.current() == i;
             if u.condition.earth > 0 {
@@ -589,12 +601,6 @@ impl Gate {
             }
         }
         shown.sort_by_key(|m| (!m.incoming, !m.marked, !m.hot));
-        if self.new_screen() {
-            // The new screen has a tag over the figure under the pointer and
-            // a plate for the target. Here only the names of all are left.
-            let names = self.hud.labels || self.hud.high || self.hud.held;
-            shown.retain(|m| names && !m.hot);
-        }
         for m in shown {
             self.plate(c, m, (width, bottom), &mut avoid, &bodies);
         }

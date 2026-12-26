@@ -8,8 +8,10 @@ use crate::gate::{
     bar::plan_icon,
     dice,
     feeding::Source,
+    figures::hundredths as percent,
     keys::{Habit, Reaction},
     odds,
+    planner::Edit,
     portrait::Face,
     prague::Visit,
     tactics::UNAVAILABLE,
@@ -21,6 +23,8 @@ use spot::{Button, Id};
 use std::borrow::Cow;
 use tip::{Cost, Row as Say, Tip};
 use vtm_platform::input::Dik;
+
+pub(in crate::gate) mod called;
 
 const ROWS: u16 = 1500;
 pub const EVERY: Id = Id::Button(Button::Other(1540));
@@ -42,11 +46,15 @@ pub enum Kind {
     /// A spell or a bond that Willpower can break.
     Bond,
     Gun,
+    /// The moves of a combined turn.
+    Chain,
+    /// Where on the body a blow goes.
+    Aim,
 }
 impl Kind {
     /// The fight waits for the answer: numbers, Enter and a marked row.
     pub fn asks(self) -> bool {
-        matches!(self, Self::React | Self::Feed | Self::Follow)
+        matches!(self, Self::React | Self::Feed | Self::Follow | Self::Aim)
     }
 }
 /// Which question it is. What a hand did to an older one counts no more.
@@ -62,6 +70,43 @@ pub struct State {
     /// Where the pointer rests. It chooses only when it comes to a new row.
     under: Option<usize>,
     of: Option<Mark>,
+    /// When the question was first drawn.
+    since: Option<gesture::Ms>,
+    /// How much of the picture the question covered when it was last drawn.
+    pub tall: f32,
+    room: Room,
+}
+/// A key in the first moments of a question was meant for something else.
+const HASTE: gesture::Ms = 250;
+/// The part of the picture that is kept free for the questions of a fight.
+#[derive(Default)]
+struct Room {
+    want: f32,
+    now: f32,
+    seen: gesture::Ms,
+}
+impl State {
+    /// A question lifts the picture, so that nobody who fights stands behind
+    /// it. The first one of a fight does so and it lasts until the fight is
+    /// over: the picture moves once and not with every blow.
+    pub fn make_room(&mut self, g: &Gate, now: gesture::Ms) {
+        let r = &mut self.room;
+        let tall = std::mem::take(&mut self.tall);
+        r.want = if g.phase == Phase::Explore {
+            0.
+        } else {
+            r.want.max(tall)
+        };
+        let dt = now.saturating_sub(r.seen).min(100) as f32;
+        r.seen = now;
+        r.now += (r.want - r.now) * (1. - (-dt / 120.).exp());
+        if (r.want - r.now).abs() < 0.001 {
+            r.now = r.want;
+        }
+    }
+    pub fn room(&self) -> f32 {
+        self.room.now
+    }
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Row {
@@ -120,7 +165,7 @@ pub struct ChoiceView {
     pub kind: Kind,
     /// Who the question is about.
     pub face: Option<Face>,
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// It stands against the party.
     pub foe: bool,
     pub head: String,
@@ -140,7 +185,7 @@ pub struct ChoiceView {
 }
 impl PartialEq for ChoiceView {
     fn eq(&self, o: &Self) -> bool {
-        (self.of, self.name, &self.head, &self.rows) == (o.of, o.name, &o.head, &o.rows)
+        (self.of, &self.name, &self.head, &self.rows) == (o.of, &o.name, &o.head, &o.rows)
             && (self.hot, self.every, self.more) == (o.hot, o.every, o.more)
     }
 }
@@ -161,7 +206,7 @@ impl ChoiceView {
         Self {
             kind,
             face: None,
-            name: "",
+            name: "".into(),
             foe: false,
             head: String::new(),
             column: "",
@@ -174,18 +219,30 @@ impl ChoiceView {
             of: (kind, g.round, g.turn, usize::from(g.rules.guard_step)),
         }
     }
+    /// Where the second column begins, for the questions with many answers.
+    pub fn split(&self) -> Option<usize> {
+        let many = matches!(self.kind, Kind::React | Kind::Feed);
+        let other = self.rows.iter().skip(1).position(|r| r.apart);
+        many.then(|| other.map_or(self.rows.len(), |n| n + 1))
+    }
     fn of(mut self, g: &Gate, who: usize) -> Self {
         let u = &g.units[who];
         self.face = Some(u.portrait());
-        self.name = u.name();
+        self.name = named(g, who);
         self.foe = who != HERO;
         self
     }
 }
 
-fn percent(p: f32) -> u8 {
-    (p * 100.).round().clamp(0., 100.) as u8
+/// Which one of several with the same name.
+fn named(g: &Gate, i: usize) -> Cow<'static, str> {
+    let name = g.units[i].name();
+    match g.same_name(i) {
+        Some(n) => format!("{name} {n}").into(),
+        None => name.into(),
+    }
 }
+
 /// The reason why it is off. Nothing goes grey while a body still moves.
 fn off(g: &Gate, act: Action) -> Option<String> {
     (g.ready() && !g.usable(act)).then(|| plain(&g.reason(act)))
@@ -240,18 +297,23 @@ fn react(g: &Gate) -> ChoiceView {
         v.head += &format!(" {} {kind} damage.", k.damage_pool(foe, 1));
     }
     v.head += risk(k);
-    v.column = "to be hit";
-    v.foot = "The fight waits for you";
-    v.more = true;
+    let free = g.guards_free();
+    if free {
+        v.head += " The last turn was lost, so a defense costs none.";
+    }
+    v.column = "Chance to be hit";
+    // Several moves together are a turn of their own.
+    v.more = !free;
     v.every = Some(false);
 
     let instead = g.rules.opening.map(|(_, k)| k.label());
     let price = |row: Row| match instead {
+        _ if free => row.cost(None, "no turn"),
         Some(k) => row.cost(
             Some(Cost::Action(1)),
             format!("instead of {}", k.to_lowercase()),
         ),
-        None => row.cost(Some(Cost::Action(1)), "next action"),
+        None => row.cost(Some(Cost::Action(1)), "your turn"),
     };
     let firing = k.fire().is_some();
     let guards = [
@@ -288,7 +350,7 @@ fn react(g: &Gate) -> ChoiceView {
                 foe,
                 hero,
                 k,
-                Some((n, at, f.mods.charm.guard)),
+                odds::Throw::guard(f, d, k, foe),
             )));
         }
         row.habit = Some(Habit::Auto(r));
@@ -306,7 +368,8 @@ fn react(g: &Gate) -> ChoiceView {
         Plan::Pair(dodge, strike)
     };
     let pairs = [Plan::Pair(alt, strike), other];
-    for (n, &p) in pairs.iter().take(2 - usize::from(firing)).enumerate() {
+    let many = if free { 0 } else { 2 - usize::from(firing) };
+    for (n, &p) in pairs.iter().take(many).enumerate() {
         let Plan::Pair(d, a) = p else { continue };
         let act = Action::Plan(p);
         let name = if a == Attack::Riposte {
@@ -322,8 +385,14 @@ fn react(g: &Gate) -> ChoiceView {
             Ok((_, costs)) if costs.len() > 1 && row.off.is_none() => {
                 let ((n, at), (m, to)) = (costs[0], costs[1]);
                 row.note = format!("{n} dice at {at}, then {m} dice at {to}");
-                let sure = g.defending(who, HERO, d).mods.charm.guard;
-                row.chance = Some(percent(odds::hit(foe, hero, k, Some((n, at, sure)))));
+                // The turn is split: the guard rolls what is left of its dice.
+                let guard =
+                    odds::Throw::guard(g.defending(who, HERO, d), d, k, foe).map(|t| odds::Throw {
+                        dice: n,
+                        difficulty: at,
+                        ..t
+                    });
+                row.chance = Some(percent(odds::hit(foe, hero, k, guard)));
             }
             _ => row.note = "Splits the turn between both".into(),
         }
@@ -344,7 +413,7 @@ fn react(g: &Gate) -> ChoiceView {
         (n, 0) => format!("{n} dice to soak the damage"),
         (n, sure) => format!("{n} dice and {sure} more to soak the damage"),
     })
-    .cost(None, "no cost");
+    .cost(None, "no turn");
     if hero.mods.charm.ward > 0 {
         take.note += &format!(", a ward stops up to {}", hero.mods.charm.ward);
     }
@@ -369,9 +438,9 @@ fn feed(g: &Gate, src: Source) -> Option<ChoiceView> {
         Source::Offer(i) => {
             let sire = g.sites.get(i)?.kind == SiteKind::Prague(Visit::Sire);
             (v.name, v.head) = if sire {
-                ("Ecaterina", "offers one draught.".into())
+                ("Ecaterina".into(), "offers one draught.".into())
             } else {
-                ("Passerby", "Stop at two to spare the vessel.".into())
+                ("Passerby".into(), "Stop at two to spare the vessel.".into())
             };
             None
         }
@@ -389,6 +458,8 @@ fn feed(g: &Gate, src: Source) -> Option<ChoiceView> {
                 "Self-Control at 8 can break the Kiss."
             } else if u.mortal_vessel() {
                 "Stop at two to spare the vessel."
+            } else if g.borrows(i) {
+                "One action. The hold stays."
             } else {
                 "One action, then you let go."
             }
@@ -413,6 +484,7 @@ fn feed(g: &Gate, src: Source) -> Option<ChoiceView> {
         let mut row = Row::new("bloodRageIcon", "Bite to wound", Action::WoundBite)
             .say("Strength + 1 aggravated, no blood taken".into())
             .cost(Some(Cost::Action(1)), "1 action");
+        row.apart = true;
         row.off = g.bite_reason().map(Into::into);
         v.rows.push(row);
     }
@@ -429,14 +501,14 @@ fn follow(g: &Gate) -> Option<ChoiceView> {
     let mut v = ChoiceView::new(g, Kind::Follow);
     let icon = plan_icon(Plan::Single(k), Item::Sword);
     let mut hit =
-        Row::new(icon, k.label(), Action::QuickAttack).cost(Some(Cost::Action(1)), "declared");
+        Row::new(icon, k.label(), Action::QuickAttack).cost(Some(Cost::Action(1)), "1 action");
     if let Some(to) = g.plan_target() {
         let f = g.attack_profile(k, to);
         let victim = g.profile(to);
         let (n, at) = (f.attack_pool(k), k.difficulty(f, victim));
         v = v.of(g, to);
         let far = g.range(to) / METRE;
-        v.head = format!("is the target of action {}. {far:.1} m away.", a.step);
+        v.head = format!("is next, as move {} of your turn. {far:.1} m away.", a.step);
         if a.fixed || k == Attack::Riposte {
             v.head += " The target is fixed.";
         }
@@ -451,11 +523,11 @@ fn follow(g: &Gate) -> Option<ChoiceView> {
         }
     } else {
         // The first blow took its foe, and nobody else is chosen yet.
-        v.head = format!("Choose a foe for action {}.", a.step);
+        v.head = format!("Choose a foe for move {} of your turn.", a.step);
         hit.off = Some("Choose a foe first.".into());
     }
     v.of.3 = usize::from(a.step);
-    v.column = "to hit";
+    v.column = "Chance to hit";
     let mut pass = Row::new("pocketWatchIcon", "Pass", Action::End).cost(None, "no cost");
     pass.note = "Ends the turn without it".into();
     v.rows = vec![hit, pass];
@@ -479,7 +551,7 @@ fn bond(g: &Gate) -> Option<ChoiceView> {
     if g.phase == Phase::Player
         && let Some(s) = g.hero().hostile().spell
     {
-        v.name = s.art.label();
+        v.name = s.art.label().into();
         v.head = s.effect().into();
         let row = break_free(g).map(|r| r.cost(Some(Cost::Will(1)), ""));
         v.rows.extend(row);
@@ -496,11 +568,49 @@ fn bond(g: &Gate) -> Option<ChoiceView> {
         v.rows.push(row.cost(Some(Cost::Will(1)), ""));
     }
     if alone {
-        v.name = name;
+        v.name = name.into();
         v.head = rest;
     } else if !g.can_resist_bond() {
         v.head += &format!(" {name}. {rest}.");
     }
+    Some(v)
+}
+
+/// The moves chosen so far, then the two buttons.
+fn chain(g: &Gate) -> Option<ChoiceView> {
+    let c = g.hud.world.chain.as_ref()?;
+    let mut v = ChoiceView::new(g, Kind::Chain);
+    v.name = "Combine".into();
+    v.head = match &c.why {
+        Some(why) => plain(why),
+        None if c.steps().next().is_none() => "Click foes in the order you want to strike.".into(),
+        None if c.steps().nth(1).is_none() => "Each move has fewer dice than one alone.".into(),
+        None => "The first comes now, the rest after everyone.".into(),
+    };
+    for (n, s) in c.steps().enumerate() {
+        let act = Action::Compose(Edit::Remove(n));
+        let mut row = match s {
+            Step::Attack(_, Some(i)) if i < g.units.len() => Row::new(s.icon(), named(g, i), act),
+            _ => Row::new(s.icon(), s.label(), act),
+        };
+        if matches!(s, Step::Attack(..)) {
+            row.note = s.label().into();
+        }
+        if let Some(l) = c.links.get(n) {
+            row.chance = l.hit;
+            row.note = match l.dice {
+                (0, _) => "Always works".into(),
+                (n, _) if l.hit.is_some() => format!("{}, {n} dice", s.label()),
+                (n, _) => format!("{n} dice"),
+            };
+        }
+        v.rows.push(row);
+    }
+    let mut go = Row::new("", "Do it", Action::Compose(Edit::Declare));
+    go.off = (c.why.as_deref().map(plain))
+        .or_else(|| v.rows.is_empty().then(|| "Click a foe first.".into()));
+    let stop = Row::new("", "Cancel", Action::Compose(Edit::Reset));
+    v.rows.extend([go, stop]);
     Some(v)
 }
 
@@ -510,7 +620,7 @@ fn gun(g: &Gate) -> Option<ChoiceView> {
     let gun = b.gun().filter(|_| b.ranged && own)?;
     let mut v = ChoiceView::new(g, Kind::Gun);
     let load = b.load(gun);
-    v.name = gun.item().name();
+    v.name = gun.item().name().into();
     v.head = format!(
         "{}{} loaded, {} spare",
         load.magazine,
@@ -544,10 +654,7 @@ fn gun(g: &Gate) -> Option<ChoiceView> {
 }
 
 pub(in crate::gate) fn view(g: &Gate, s: &Shared) -> Option<ChoiceView> {
-    let old = matches!(
-        g.panel,
-        Panel::Maneuvers(_) | Panel::Planner | Panel::Targeting(..)
-    );
+    let old = matches!(g.panel, Panel::Maneuvers(_) | Panel::Planner);
     // The old pages stand where the box would.
     if g.units.is_empty() || g.phase == Phase::Defeat || old {
         return None;
@@ -556,8 +663,12 @@ pub(in crate::gate) fn view(g: &Gate, s: &Shared) -> Option<ChoiceView> {
         react(g)
     } else if let Panel::Feeding(src) = g.panel {
         feed(g, src)?
+    } else if let Panel::Targeting(i, k, _) = g.panel {
+        called::view(g, i, k)?
     } else if g.following() {
         follow(g)?
+    } else if let Some(v) = chain(g) {
+        v
     } else {
         match (bond(g), gun(g)) {
             // One line for both, the shots stay within reach.
@@ -569,16 +680,41 @@ pub(in crate::gate) fn view(g: &Gate, s: &Shared) -> Option<ChoiceView> {
         }
     };
     if v.kind.asks() {
-        for (n, r) in v.rows.iter_mut().enumerate().take(KEYS) {
+        let keys = if v.kind == Kind::Aim {
+            called::PARTS
+        } else {
+            KEYS
+        };
+        for (n, r) in v.rows.iter_mut().enumerate().take(keys) {
             r.key = n as u8 + 1;
         }
         let s = &s.choice;
         let same = s.of == Some(v.of);
         v.every = v.every.map(|_| same && s.every);
-        let first = || v.rows.iter().position(|r| r.off.is_none());
+        // The best answer is the usual one, else the first that can be given.
+        let free = |r: &Row| r.off.is_none();
+        let first = || {
+            if v.kind == Kind::Aim {
+                return v.rows.iter().position(|r| r.on);
+            }
+            let best = v.rows.iter().position(|r| free(r) && r.best);
+            best.or_else(|| v.rows.iter().position(free))
+        };
         v.hot = s.hot.filter(|&n| same && n < v.rows.len()).or_else(first);
     }
+    // What the page Defenses names as the first choice stands ready.
+    if s.choice.hot.is_none() || s.choice.of != Some(v.of) {
+        v.hot = wished(g, &v).or(v.hot);
+    }
     Some(v)
+}
+
+fn wished(g: &Gate, v: &ChoiceView) -> Option<usize> {
+    let to = (g.phase == Phase::React).then(|| g.against_kind(g.current(), g.maneuver()))?;
+    let habit = Some(Habit::Auto(g.keys.wished(to)?));
+    v.rows
+        .iter()
+        .position(|r| r.off.is_none() && r.habit == habit)
 }
 
 pub(in crate::gate) fn tip(g: &Gate, v: &ChoiceView, id: Id) -> Option<Tip> {
@@ -596,12 +732,15 @@ pub(in crate::gate) fn tip(g: &Gate, v: &ChoiceView, id: Id) -> Option<Tip> {
     }
     if id == MORE && v.more {
         return Some(Tip {
-            title: "Combine actions".into(),
+            title: "Combine moves".into(),
             rows: vec![Say::Text(
                 "Several moves in one round, each with fewer dice.".into(),
             )],
             ..Tip::default()
         });
+    }
+    if v.kind == Kind::Aim {
+        return called::tip(g, v, id);
     }
     let r = v.rows.iter().enumerate().find(|(n, _)| row(*n) == id)?.1;
     let mut rows = match r.act {
@@ -611,9 +750,12 @@ pub(in crate::gate) fn tip(g: &Gate, v: &ChoiceView, id: Id) -> Option<Tip> {
                 k.label(),
                 g.units.get(to).map_or("the foe", |u| u.name())
             ))],
-            None => vec![Say::Text("Keeps the action of this round.".into())],
+            None => vec![Say::Text("You keep your turn.".into())],
         },
         Action::End | Action::Close | Action::Drink(_) | Action::WoundBite => vec![],
+        Action::Compose(Edit::Remove(_)) => vec![Say::Text("A click takes it out again.".into())],
+        Action::Compose(Edit::Declare) => vec![Say::Text("All moves, from left to right.".into())],
+        Action::Compose(_) => vec![],
         Action::ResistBond => vec![Say::Text(plain(g.bond_label()?))],
         Action::Plan(Plan::Will) => vec![Say::Text(g.hero().hostile().spell?.effect().into())],
         Action::QuickAttack => {
@@ -639,8 +781,19 @@ pub(in crate::gate) fn tip(g: &Gate, v: &ChoiceView, id: Id) -> Option<Tip> {
         )],
         a => lines(&g.hint(a)),
     };
-    if !r.note.is_empty() && rows.is_empty() {
-        rows.push(Say::Text(format!("{}.", r.note)));
+    if let (Kind::React, Action::Defend(_), None) = (v.kind, r.act, g.rules.opening) {
+        rows.push(Say::Text(
+            if r.price.is_some() {
+                "Takes your turn this round."
+            } else {
+                "Costs no turn, as the last one was lost. It holds until yours begins."
+            }
+            .into(),
+        ));
+    }
+    // The narrow columns have no room for it.
+    if !r.note.is_empty() && (rows.is_empty() || v.split().is_some()) {
+        rows.insert(0, Say::Text(format!("{}.", r.note)));
     }
     rows.extend(r.off.clone().map(Say::Reason));
     Some(Tip {
@@ -658,7 +811,12 @@ pub(in crate::gate) fn tip(g: &Gate, v: &ChoiceView, id: Id) -> Option<Tip> {
 
 /// The row the pointer rests on is the one that Enter takes.
 pub(in crate::gate) fn point(v: &ChoiceView, s: &mut Shared, id: Option<Id>) {
-    let under = (0..v.rows.len()).find(|&n| Some(row(n)) == id);
+    let marks = match v.kind {
+        Kind::Aim if v.rows.len() > 2 => called::PARTS,
+        Kind::Aim => 0,
+        _ => v.rows.len(),
+    };
+    let under = (0..marks).find(|&n| Some(row(n)) == id);
     let s = remember(v, s);
     if s.under != under {
         s.under = under;
@@ -675,9 +833,22 @@ fn remember<'a>(v: &ChoiceView, s: &'a mut Shared) -> &'a mut State {
     }
     s
 }
+/// Every picture of the question tells the time, see [`fresh`].
+pub(in crate::gate) fn seen(v: &ChoiceView, s: &mut Shared, now: gesture::Ms) {
+    remember(v, s).since.get_or_insert(now);
+}
+/// A question that has only just opened takes no answer from the keys: the
+/// key was meant for the bar.
+pub(in crate::gate) fn fresh(v: &ChoiceView, s: &Shared, now: gesture::Ms) -> bool {
+    let s = &s.choice;
+    s.of == Some(v.of) && s.since.is_some_and(|t| now.saturating_sub(t) < HASTE)
+}
 /// A refused row still says its act: the game answers with the same reason.
 fn take(v: &ChoiceView, s: &mut Shared, n: usize) -> Option<Does> {
     let r = v.rows.get(n)?;
+    if v.kind == Kind::Aim && r.off.is_some() {
+        return None;
+    }
     let every = v.every == Some(true) && r.off.is_none();
     let answers = r.act != Action::Plan(Plan::Will);
     if v.kind == Kind::React && r.off.is_none() && answers {
@@ -708,6 +879,9 @@ pub(in crate::gate) fn press(v: &ChoiceView, s: &mut Shared, key: Dik) -> Option
     if !v.kind.asks() {
         return None;
     }
+    if v.kind == Kind::Aim {
+        return called::press(v, s, key);
+    }
     let last = v.rows.len().checked_sub(1)?;
     match key {
         Dik(n @ 2..=10) => take(v, s, usize::from(n - 2)),
@@ -721,6 +895,16 @@ pub(in crate::gate) fn press(v: &ChoiceView, s: &mut Shared, key: Dik) -> Option
                 0
             } else {
                 at + 1
+            });
+            None
+        }
+        // The same row of the other column.
+        Dik::LEFT | Dik::RIGHT if v.split().is_some_and(|n| n <= last) => {
+            let (at, other) = (v.hot.unwrap_or(0), v.split()?);
+            remember(v, s).hot = Some(match key == Dik::RIGHT {
+                true if at < other => (at + other).min(last),
+                false if at >= other => (at - other).min(other - 1),
+                _ => at,
             });
             None
         }

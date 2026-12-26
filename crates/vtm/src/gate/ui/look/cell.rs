@@ -348,6 +348,11 @@ impl Paint<'_, '_> {
         self.fill(r, 0xf0050408);
         self.fill([r[0], r[1], r[2], one], 0xff34323e);
         self.border(r, 0xff3b3945);
+        if coins == 0 && !enough {
+            // Nothing is paid for it: a dash, not a price too dear.
+            self.say(r, "-", strong(15., LABEL).center());
+            return;
+        }
         let ink = strong(15., if enough { IVORY } else { RED });
         let text = Digits::new(coins);
         let long = self.wide(&text, ink).min(r[2] - 6.);
@@ -370,7 +375,7 @@ impl Paint<'_, '_> {
         f.gradient([x, my, mx - x, foot], [rim, heart, rim, rim]);
     }
     /// A broken line inside a box, for places that wait for something.
-    pub(super) fn dashes(&mut self, r: Rect, c: u32) {
+    pub fn dashes(&mut self, r: Rect, c: u32) {
         let (area, one, u) = (self.c.area(r), self.c.hair(), self.c.unit());
         let [x, y, w, h] = area;
         let h2 = one / 2.;

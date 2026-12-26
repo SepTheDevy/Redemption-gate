@@ -7,15 +7,14 @@
 mod above;
 mod ahead;
 mod ask;
-mod bags;
 mod carry;
 pub(in crate::gate) mod chart;
 #[cfg(test)]
 pub(super) mod check;
 mod draw;
 pub(super) mod ease;
-mod field;
-mod flow;
+pub(super) mod field;
+pub(super) mod flow;
 #[cfg(test)]
 mod frame_tests;
 mod game;
@@ -41,8 +40,12 @@ mod scroll;
 pub(super) mod settings;
 mod shelf;
 pub(in crate::gate) mod shots;
-mod spot;
-pub(super) use {flow::Order, spot::Surface};
+pub(in crate::gate) mod sounds;
+pub(super) mod spot;
+pub(super) use {
+    flow::Order,
+    spot::{Spot, Surface},
+};
 #[cfg(test)]
 mod stage;
 pub(in crate::gate) mod stock;
@@ -50,7 +53,9 @@ mod strokes;
 mod sync;
 pub(super) mod tip;
 pub(super) mod view;
-mod window;
+mod walk;
+pub(super) mod window;
+pub(in crate::gate) mod windows;
 mod wire;
 pub(super) mod world;
 
@@ -73,6 +78,9 @@ pub struct Ui {
     pub spots: Vec<spot::Spot>,
     pub gesture: gesture::Gesture,
     pub hot: Option<(spot::Id, gesture::Ms)>,
+    /// The thing the arrow keys lead to. It lights up and tells about itself
+    /// in place of what lies below the pointer, until that moves.
+    pub led: Option<(spot::Grid, spot::Key)>,
     pub carry: Option<carry::Carry>,
     pub picked: pick::Picked,
     pub windows: window::Windows,
@@ -81,9 +89,9 @@ pub struct Ui {
     pub menu: Option<menu::Menu>,
     pub ask: Option<ask::Ask>,
     pub scrolls: scroll::Scrolls,
-    pub searches: Vec<(window::Win, field::Entry)>,
+    pub searches: Vec<(spot::Field, field::Entry)>,
     /// The search field that gets the keys.
-    pub focus: Option<window::Win>,
+    pub focus: Option<spot::Field>,
     pub motion: ease::Motion,
     pub glow: ease::Glow,
     /// What the main screen itself remembers.
@@ -91,5 +99,9 @@ pub struct Ui {
     /// What the last event was recognised as.
     pub said: Vec<gesture::Touch>,
     pub wire: wire::Wire,
+    /// What the player hears of it.
+    pub sounds: sounds::Sounds,
     layers: flow::Layers,
+    /// Where the arrow keys have gone in a window without a grid.
+    walk: walk::Walk,
 }

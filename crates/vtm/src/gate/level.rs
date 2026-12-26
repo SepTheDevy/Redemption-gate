@@ -26,11 +26,11 @@ impl Level {
     pub const fn hint(self) -> &'static str {
         match self {
             Self::Story => {
-                "Enemies make mistakes, pause after a hit, spare the badly hurt and give up early."
+                "Foes make mistakes, pause after a hit, spare the badly hurt and give up early."
             }
-            Self::Standard => "Enemies pick good moves, work together and know when to run.",
+            Self::Standard => "Foes pick good moves, work together and know when to run.",
             Self::Ruthless => {
-                "Enemies find the best move, all go for one hero and may return after running."
+                "Foes find the best move, all go for one hero and may return after running."
             }
         }
     }

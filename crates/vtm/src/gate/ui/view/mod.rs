@@ -59,6 +59,8 @@ pub struct State {
     /// What the thing under the pointer would take, else the one being aimed.
     /// Written by the bar, shown in the row of costs.
     pub wants: Vec<Cost>,
+    /// Its blood may go past the limit of a turn.
+    pub past: bool,
     pub show: Show,
     pub bar: bar::State,
     pub choice: choice::State,
@@ -68,7 +70,14 @@ pub struct State {
     pub turns: turns::State,
     pub target: target::State,
     pub word: word::State,
+    pub said: line::Said,
+    /// Where names and signs stand in the world, for the sign at the pointer.
+    pub tags: Vec<[f32; 4]>,
+    /// The place in reach that has its name and key over it in this picture.
+    pub named: Option<usize>,
     /// The fighter under the pointer: a card, a tile or the figure itself.
     /// Written before every picture from `bits::fighter` or the pointer.
     pub hover: Option<usize>,
+    /// What the parts of the windows remember.
+    pub windows: super::windows::parts::Memory,
 }

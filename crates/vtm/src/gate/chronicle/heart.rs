@@ -216,7 +216,7 @@ impl Gate {
                     }
                     v.potence += 1;
                     self.campaign.level_mut().opened.push(k);
-                    self.log("Tower tome / Potence +1".into());
+                    self.log("The tome in the Tower taught Potence: one more dot.".into());
                     self.hex_take(h, k);
                     self.refresh(h);
                     return true;
@@ -240,7 +240,7 @@ impl Gate {
                     a.used = true;
                     salvage::empty_container(h, a.id, false);
                 }
-                self.log(format!("Tower chest / {} +{count}", item.name()));
+                self.log(format!("Found in the Tower: {}.", item.counted(count)));
                 self.save(false);
             }
             _ => return false,
@@ -277,9 +277,9 @@ impl Gate {
                 }
                 self.log(
                     if self.campaign.journey.story.heart.drained() {
-                        "Heart drained / Generation 8 / Humanity −3"
+                        "You drained the heart. Generation 8, Humanity −3."
                     } else {
-                        "Heart destroyed / Lily is free."
+                        "You destroyed the heart. Lily is free."
                     }
                     .into(),
                 );

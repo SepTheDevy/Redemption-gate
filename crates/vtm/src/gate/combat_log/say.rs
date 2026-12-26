@@ -174,10 +174,7 @@ impl Entry {
         if let Some(c) = self.check(Stage::Attack) {
             let pool = c.roll.dice.len() - usize::from(c.roll.extra_dice).min(c.roll.dice.len());
             if pool > 0 && c.difficulty > 0 {
-                w.put(
-                    Ink::Plain,
-                    format!("{} against {}: ", dice(pool), c.difficulty),
-                );
+                w.put(Ink::Plain, format!("{} at {}: ", dice(pool), c.difficulty));
             }
             w.put(
                 if c.roll.botch { Ink::Bad } else { Ink::Strong },

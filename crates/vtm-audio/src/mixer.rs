@@ -69,6 +69,8 @@ pub enum Bus {
     Music,
     Ambience,
     Dialogue,
+    /// Touches of the Redemption Gate interface.
+    Interface,
 }
 
 /// Percentage levels for the live output, independent of sample position
@@ -80,6 +82,7 @@ pub struct Levels {
     pub music: u8,
     pub ambience: u8,
     pub dialogue: u8,
+    pub interface: u8,
 }
 impl Default for Levels {
     fn default() -> Self {
@@ -89,6 +92,7 @@ impl Default for Levels {
             music: 100,
             ambience: 100,
             dialogue: 100,
+            interface: 100,
         }
     }
 }
@@ -99,6 +103,7 @@ impl Levels {
             Bus::Music => self.music,
             Bus::Ambience => self.ambience,
             Bus::Dialogue => self.dialogue,
+            Bus::Interface => self.interface,
         };
         if factor >= 100 {
             pair

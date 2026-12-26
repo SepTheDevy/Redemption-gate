@@ -391,7 +391,7 @@ fn a_wound_that_kills_in_the_middle_of_a_flight_ends_the_turn() {
         }
         step(&mut g, &h);
     }
-    assert!(!g.units[2].engaged && logged(&g, "Bone guard defeated."));
+    assert!(!g.units[2].engaged && logged(&g, "Bone guard 1 defeated."));
     // It counts as a kill and not as a flight.
     let (level, key) = (g.campaign.level(), g.units[2].key);
     assert!(level.defeated.contains(&key) && !level.left.contains(&key));
@@ -431,7 +431,7 @@ fn a_death_in_a_tie_waits_for_the_blows_of_that_instant() {
     g.end_turn();
     settle(&mut g, &h);
     assert!(!g.pending_wounds() && hurt(&g, 1) + hurt(&g, 0) == 1);
-    assert!(!g.units[2].engaged && logged(&g, "Bone guard defeated."));
+    assert!(!g.units[2].engaged && logged(&g, "Bone guard 1 defeated."));
     reloaded(&mut g);
 }
 

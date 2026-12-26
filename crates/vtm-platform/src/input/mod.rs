@@ -11,6 +11,7 @@
 
 pub mod dik;
 pub mod mouse;
+pub mod printed;
 
 use std::collections::VecDeque;
 

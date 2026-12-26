@@ -30,6 +30,8 @@ mod atmosphere;
 mod bounce;
 mod glow;
 mod lamps;
+mod later;
+mod outline;
 mod picture;
 mod quality;
 mod relight;
@@ -899,6 +901,7 @@ pub struct WgpuDevice {
     depth_view: wgpu::TextureView,
     motion: Option<(wgpu::Texture, wgpu::TextureView)>,
     gamma_target: Option<(wgpu::Texture, wgpu::TextureView)>,
+    later: Option<later::Waiting>,
     draw_module: wgpu::ShaderModule,
     draw_af_module: wgpu::ShaderModule,
     post_module: wgpu::ShaderModule,
@@ -926,6 +929,7 @@ pub struct WgpuDevice {
     atmosphere: Option<atmosphere::AirGpu>,
     /// The interface lists, from the first one on.
     ui: Option<Box<ui2d::UiGpu>>,
+    outline: outline::State,
     aa_counts: Vec<u32>,
     samples: u32,
     /// The multisampled scene targets while `samples` > 1.
@@ -1563,6 +1567,7 @@ impl WgpuDevice {
             depth_view: targets.depth_view,
             motion: targets.motion,
             gamma_target: None,
+            later: None,
             draw_module,
             draw_af_module,
             post_module,
@@ -1586,6 +1591,7 @@ impl WgpuDevice {
             world_image: None,
             atmosphere: None,
             ui: None,
+            outline: Default::default(),
             aa_counts,
             samples: 1,
             msaa: None,
@@ -5026,6 +5032,10 @@ impl RenderDevice for WgpuDevice {
         self.paint_ui(frame, textures)
     }
 
+    fn draw_outlines(&mut self, frame: &crate::outline::OutlineFrame) -> bool {
+        self.paint_outlines(frame)
+    }
+
     fn begin_ui_target(
         &mut self,
         texture: crate::ui2d::UiTexture,
@@ -5134,6 +5144,14 @@ impl RenderDevice for WgpuDevice {
 
     fn gpu_times(&mut self) -> Option<GpuTimes> {
         self.gpu_timer.get_mut().as_mut().map(GpuTimer::take)
+    }
+
+    fn ask_scene(&mut self) -> bool {
+        self.copy_later()
+    }
+
+    fn take_scene(&mut self) -> Option<RgbImage> {
+        self.copied()
     }
 
     fn read_back_buffer(&mut self) -> Result<RgbImage, DeviceError> {

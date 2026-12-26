@@ -319,6 +319,16 @@ fn a_locked_bar_takes_things_in_and_moves_nothing() {
     b.put(Source::Window(t(40)), 0, more).unwrap();
     assert_eq!(b.layout.picture()[SEEN], t(40));
     assert_eq!(b.layout.picture()[..SEEN], old.layout.picture()[..SEEN]);
+    // With room only in the columns beside those in sight the deck shows them.
+    let width = WIDTHS[MOVES];
+    let seen: Vec<_> = (0..SEEN).filter(|n| n % COLUMNS < width).collect();
+    let mut wide = bar(&seen);
+    let next = wide.preview(Source::Window(t(40)), 0, SHUT).unwrap();
+    wide.put(Source::Window(t(40)), 0, SHUT).unwrap();
+    assert_eq!(wide.layout.place(spot(MOVES, width)), Some(width - 1));
+    assert_eq!(wide.layout.picture()[width - 1], t(40));
+    assert_eq!(next, Some(wide.layout.picture()));
+    assert_eq!(wide.layout.beyond(MOVES, SHUT), [true, false]);
     // Below the last row there is nothing to put anything on.
     assert_eq!(b.preview(Source::Window(t(41)), 30, SHUT), Ok(None));
     assert_eq!(b.preview(Source::Window(t(41)), 30, OPEN), Ok(None));
@@ -708,7 +718,8 @@ fn a_cost_filter_shows_only_what_takes_it() {
     let own = g.bar_picture();
     for (c, want) in [
         (Cost::Action, [true, false, true, true, false]),
-        (Cost::Movement, [false, false, true, false, false]),
+        // Running takes the turn and gives movement.
+        (Cost::Movement, [false; 5]),
         (Cost::Blood, [false, false, false, false, true]),
         (Cost::Willpower, [false, true, false, false, false]),
         (Cost::Arrows, [false, false, false, true, false]),

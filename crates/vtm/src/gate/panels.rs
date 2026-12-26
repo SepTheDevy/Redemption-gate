@@ -1266,7 +1266,13 @@ impl Gate {
                     IVORY,
                     BODY,
                 );
-                c.txt(649, 438, "Advance at the haven sarcophagus.", DIM, BODY);
+                c.txt(
+                    649,
+                    438,
+                    "Learn at the sarcophagus in the haven.",
+                    DIM,
+                    BODY,
+                );
                 if j.story.departure.ready {
                     c.line((649, 480), (1149, 480), EDGE);
                     c.txt(649, 515, "Prague", SILVER, CAPS);
@@ -1522,7 +1528,7 @@ impl Gate {
                 146,
                 y + 29,
                 &format!(
-                    "{} / {} defeated     {} encounters     {} caches and finds",
+                    "{} / {} defeated     {} fights     {} caches and finds",
                     f.defeated.len(),
                     campaign::ROSTER[k],
                     f.fights,
@@ -1579,9 +1585,9 @@ impl Gate {
             "Each further defense in a round rolls one less die.",
             "A superior parry can wound an unarmed attacker.",
             if self.campaign.double_health {
-                "At fourteen wounds Christof falls. Retry the encounter."
+                "At fourteen wounds Christof falls. Then try again."
             } else {
-                "At seven wounds Christof falls. Retry the encounter."
+                "At seven wounds Christof falls. Then try again."
             },
         ]
         .iter()
@@ -1698,7 +1704,7 @@ impl Gate {
             .clamp(0, pages.max(1) as i32 - 1);
     }
     /// Any fallen member of the party ends the fight. Say whose fall it was.
-    fn defeat(&self) -> String {
+    pub(super) fn defeat(&self) -> String {
         let fallen = self.units[..self.team()]
             .iter()
             .find(|u| !u.alive())

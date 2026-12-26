@@ -507,7 +507,7 @@ impl Gate {
                         let gained = v.humanity - before;
                         self.campaign.swap_sheet(i);
                         if gained > 0 {
-                            self.log("Mercy   /   Humanity +1".into());
+                            self.log("You showed mercy. Humanity +1.".into());
                         }
                     }
                     self.skylight(h);

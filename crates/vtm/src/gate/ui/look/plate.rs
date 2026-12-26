@@ -77,7 +77,7 @@ impl Paint<'_, '_> {
         self.worded(at, 420., say, text, under)
     }
     /// The same, at most this wide.
-    pub(super) fn worded(
+    pub fn worded(
         &mut self,
         [x, y]: [f32; 2],
         most: f32,
