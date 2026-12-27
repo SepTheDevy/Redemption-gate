@@ -21,6 +21,7 @@ for (const p of all("#how p")) {
     p.textContent = "Visit merchants, take on quests and train in havens. Read scrolls to learn Disciplines. Press T on gear to inspect its sockets and fit gems.";
   }
 }
+$("[data-public-controls]")?.remove();
 for (const link of all('a[href$="/docs/CONTROLS.md"]')) {
   const search = document.createElement("button");
   search.className = "button slim";
@@ -40,36 +41,9 @@ for (const label of all("[data-edition]")) label.textContent = "v" + version;
 const latest = $("#download .issue");
 if (window.ROADMAP) {
   const road = window.ROADMAP;
+  // The issue form should report the running build even when the website offers an older one.
   road.version = version;
-  road.updated = latest.querySelector(".dateline span:last-child").textContent;
-  const screen = road.streams.find((s) => s.id === "screen");
-  if (screen) {
-    screen.status = "testing";
-    screen.label = "In testing";
-    screen.why = "The bag, character, trade, map, journal, conversations, saves and settings now share the new interface.";
-    screen.phases = [
-      ["Main screen and hotbar", "done"], ["Bag and equipment", "done"],
-      ["Party, storage and trade", "done"], ["Powers, sheet, journal, map and talks", "done"],
-      ["Menus, settings, saves and help", "done"], ["Campaign playtesting", "part"],
-    ];
-    screen.done.push(screen.why);
-    screen.left = ["Test the new interface throughout the campaign and with existing saves.", "Check controls and readability on different screens."];
-  }
-  const installer = road.streams.find((s) => s.id === "release");
-  if (installer) {
-    installer.status = "testing";
-    installer.phases.push(["Desktop launcher and one-click updates", "done"]);
-    installer.done = [
-      "The launcher includes the world tour, turn practice, roadmap, searchable controls and changelog.",
-      "The update button checks the Windows ZIP against the SHA-256 digest from GitHub.",
-      "Setup and repair use your original game and preserve your saved games.",
-    ];
-    installer.known = installer.known.filter((line) => !line.includes("outdated developer test"));
-    installer.known.push("The launcher uses the basic window if the WebView2 Runtime is unavailable.");
-  }
-  road.now.unshift("Playtesting the updated game windows and launcher.");
-  road.next = road.next.filter((item) => !item.startsWith("The rest of the new screen"));
-  const archived = [...all("#archive .issue")].map((item) => item.dataset.releaseNumber);
+  const archived = [...all("#download .issue")].map((item) => item.dataset.releaseNumber);
   for (const [date, title, lines] of road.updates) {
     if (archived.some((number) => title.startsWith("Version " + number + " "))) continue;
     const article = document.createElement("article");

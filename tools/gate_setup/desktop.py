@@ -10,7 +10,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 HERE = Path(__file__).parent
 SITE = HERE.parents[1] / "site"
 DOCS = HERE.parents[1] / "docs"
-PREVIEWS = ("menu-vienna-1.2.jpg", "bag-1.2.jpg", "boots-1.2.jpg")
+PREVIEWS = ("launcher-1.2.png", "menu-vienna-1.2.jpg", "bag-1.2.jpg", "boots-1.2.jpg")
 WEBVIEW = (
     "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3537.50/"
     "microsoft.web.webview2.1.0.3537.50.nupkg",
@@ -32,6 +32,7 @@ REQUIRED = ["index.html", "roadmap.js", "favicon.svg", "js/app.js", "art/title-s
 def site_files(site):
     paths = [site / name for name in REQUIRED[:3]]
     paths.extend((site / "media").glob("shot-*.jpg"))
+    paths.extend(site / "media" / name for name in PREVIEWS)
     for name, extensions in MEDIA.items():
         paths.extend(p for p in (site / name).rglob("*") if p.is_file() and p.suffix in extensions)
     files = {path.relative_to(site).as_posix(): path for path in paths}
@@ -144,8 +145,6 @@ def bundle(work, version, fetch):
                 add("sdk/" + name, package.read(name))
         for name, data in site_files(SITE):
             add("site/" + name, front_page(data, version) if name == "index.html" else data)
-        for name in PREVIEWS:
-            add("site/media/" + name, (DOCS / "media" / name).read_bytes())
         rows = controls((DOCS / "CONTROLS.md").read_text(encoding="utf-8"))
         add("site/controls.js", ("export default " + json.dumps(rows) + ";\n").encode("utf-8"))
         for name in ("launcher.css", "launcher.js"):

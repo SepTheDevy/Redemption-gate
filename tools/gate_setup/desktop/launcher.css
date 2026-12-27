@@ -54,7 +54,6 @@ button:disabled { cursor: default; opacity: .6; }
 .dispatch:hover .i { translate: .25rem 0; }
 .dispatch:hover { background: linear-gradient(90deg, transparent, #5611238f 35% 65%, transparent); }
 .live .medal .word { width: 4.65rem; height: 1.75rem; }
-#how .panel.scroll, #roadmap .detail { background: linear-gradient(90deg, #09080d38, #09080db3); text-shadow: 0 1px 3px #000; }
 #download .wide { gap: 1rem; }
 #download .head { gap: 1rem; justify-content: space-between; }
 #download .tabs a { padding-inline: .85rem; }
@@ -112,10 +111,6 @@ button:disabled { cursor: default; opacity: .6; }
   .release-tools strong, #release-note { font-size: .92rem; }
   .release-tools .button { min-height: 2.5rem; font-size: .9rem; padding-inline: .65rem; }
   .issue h3 { font-size: 1.66rem !important; }
-}
-@media (min-width: 881px) and (max-width: 1080px) and (min-height: 501px) and (min-aspect-ratio: 1/1) {
-  .live #play .table { width: 48vw; padding-left: 1.35rem; }
-  #play .moves { column-gap: .2rem; }
 }
 @media (max-width: 880px), (max-height: 500px), (max-aspect-ratio: 1/1) {
   .live .cover { width: auto; }

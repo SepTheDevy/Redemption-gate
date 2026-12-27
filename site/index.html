@@ -14,7 +14,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://septhedevy.github.io/Redemption-gate/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=cfc79524">
+<link rel="stylesheet" href="css/app.css?v=b36a9d15">
 <script>
 // The plain page is for browsers in which the script fails or never comes. A script that comes late still wins.
 document.documentElement.className = "live wait";
@@ -23,7 +23,7 @@ window.giveUp = setTimeout(plainPage, 8000);
 addEventListener("error", function (event) { if (/\/js\//.test(event.filename || "")) plainPage(); });
 </script>
 <script nomodule>plainPage();</script>
-<script type="importmap">{"imports":{"./js/ankh.js":"./js/ankh.js?v=3982f01b","./js/app.js":"./js/app.js?v=e668fa70","./js/clips.js":"./js/clips.js?v=bc5cbcee","./js/fightview.js":"./js/fightview.js?v=106443b4","./js/how.js":"./js/how.js?v=87a4b3c2","./js/kit.js":"./js/kit.js?v=b84b49d3","./js/petals.js":"./js/petals.js?v=4731eb17","./js/play.js":"./js/play.js?v=8c2d6b68","./js/report.js":"./js/report.js?v=4c904a70","./js/road.js":"./js/road.js?v=7ad67124","./js/rules.js":"./js/rules.js?v=499a888b","./js/scenes.js":"./js/scenes.js?v=ca6299e0","./js/shaders.js":"./js/shaders.js?v=2ffcbf4c","./js/silver.js":"./js/silver.js?v=2de42140","./js/stage.js":"./js/stage.js?v=c2f506f3","./js/title.js":"./js/title.js?v=1b0f1df7","./js/words.js":"./js/words.js?v=feb0c664","./js/world.js":"./js/world.js?v=d5fd28a7"}}</script>
+<script type="importmap">{"imports":{"./js/ankh.js":"./js/ankh.js?v=3982f01b","./js/app.js":"./js/app.js?v=e668fa70","./js/clips.js":"./js/clips.js?v=bc5cbcee","./js/fightview.js":"./js/fightview.js?v=106443b4","./js/how.js":"./js/how.js?v=87a4b3c2","./js/kit.js":"./js/kit.js?v=b84b49d3","./js/petals.js":"./js/petals.js?v=4731eb17","./js/play.js":"./js/play.js?v=8c2d6b68","./js/report.js":"./js/report.js?v=4c904a70","./js/road.js":"./js/road.js?v=6e60171a","./js/rules.js":"./js/rules.js?v=499a888b","./js/scenes.js":"./js/scenes.js?v=ca6299e0","./js/shaders.js":"./js/shaders.js?v=2ffcbf4c","./js/silver.js":"./js/silver.js?v=2de42140","./js/stage.js":"./js/stage.js?v=c2f506f3","./js/title.js":"./js/title.js?v=1b0f1df7","./js/words.js":"./js/words.js?v=feb0c664","./js/world.js":"./js/world.js?v=d5fd28a7"}}</script>
 <link rel="modulepreload" href="js/ankh.js?v=3982f01b">
 <link rel="modulepreload" href="js/app.js?v=e668fa70">
 <link rel="modulepreload" href="js/clips.js?v=bc5cbcee">
@@ -33,7 +33,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
 <link rel="modulepreload" href="js/petals.js?v=4731eb17">
 <link rel="modulepreload" href="js/play.js?v=8c2d6b68">
 <link rel="modulepreload" href="js/report.js?v=4c904a70">
-<link rel="modulepreload" href="js/road.js?v=7ad67124">
+<link rel="modulepreload" href="js/road.js?v=6e60171a">
 <link rel="modulepreload" href="js/rules.js?v=499a888b">
 <link rel="modulepreload" href="js/scenes.js?v=ca6299e0">
 <link rel="modulepreload" href="js/shaders.js?v=2ffcbf4c">
@@ -44,7 +44,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
 <link rel="modulepreload" href="js/world.js?v=d5fd28a7">
 <link rel="preload" as="image" href="art/slab-s.webp" fetchpriority="high">
 <link rel="preload" as="image" href="art/title-stack.webp" fetchpriority="high">
-<script defer src="roadmap.js" fetchpriority="high"></script>
+<script defer src="roadmap.js?v=5f4d8d60" fetchpriority="high"></script>
 <script type="module" src="js/app.js?v=e668fa70" onerror="plainPage()"></script>
 </head>
 <body>
@@ -74,13 +74,13 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
   <div class="cover">
     <h1 class="title-box" id="home-title"><img src="art/title-stack.webp" width="1200" height="810" alt="Dark Ages: Redemption Gate"></h1>
     <div class="cover-words" data-calm>
-      <p class="lead">A turn-based mod for <em>Vampire: The Masquerade – Redemption</em>. Dice you can read, a hotbar you build, and the whole story played one turn at a time.</p>
+      <p class="lead">Play <em>Vampire: The Masquerade – Redemption</em> one turn at a time. See the dice and build your own hotbar.</p>
       <p class="acts">
         <a class="button main" href="#download"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg>Download for Windows</a>
         <a class="button" href="#play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Play a turn here</a>
       </p>
-      <p class="small">Version <span data-version>1.1.0</span>, free. You need your own copy of the game.</p>
-      <a class="news" href="#roadmap/next"><span class="pulse" aria-hidden="true"></span><span><b>Working on now</b> <span data-now>See the roadmap for what is done and what is not.</span></span></a>
+      <p class="small">Free mod · v<span data-version>1.1.0</span> · Requires the original game</p>
+      <a class="news" href="#roadmap/preview"><span class="pulse" aria-hidden="true"></span><span><b>1.2.0 in review</b> <span data-now>Preview the launcher and the new game windows.</span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a>
     </div>
   </div>
   <div class="gates" aria-label="Five places in the game" role="group"></div>
@@ -261,7 +261,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
           <div><dt><kbd>F11</kbd></dt><dd>Change any key</dd></div>
         </dl>
         <p>Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.</p>
-        <p><a class="link" href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/docs/CONTROLS.md" target="_blank" rel="noopener">All the controls</a></p>
+        <p><span data-public-controls><a class="link" href="https://github.com/SepTheDevy/Redemption-gate/blob/v1.1.0/docs/CONTROLS.md" target="_blank" rel="noopener">Controls for 1.1</a> · </span><a class="link" href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/docs/CONTROLS.md" target="_blank" rel="noopener">1.2 preview controls</a></p>
       </div>
 
       <div class="panel" role="tabpanel" data-panel="hard" data-open=".14">
@@ -310,16 +310,16 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
 
       <div class="panel" role="tabpanel" data-panel="clicks" data-open=".14">
         <h3><img class="word" src="art/h/clicks.svg" width="454" height="100" alt="Fewer clicks"></h3>
-        <p class="lead">How do you measure "easy to use"? Count the clicks. These were counted before the work on the new screen began.</p>
+        <p class="lead">We counted the clicks in the old windows. The <a class="link" href="#roadmap/preview">1.2 preview</a> adds shortcuts for common tasks. We’ll count again during playtesting.</p>
         <table class="pips">
-          <thead><tr><th scope="col">What you want to do</th><th scope="col">Before</th><th scope="col">The aim</th><th scope="col">Is it there?</th></tr></thead>
+          <thead><tr><th scope="col">What you want to do</th><th scope="col">Before</th><th scope="col">The aim</th><th scope="col">In 1.2</th></tr></thead>
           <tbody>
-            <tr data-done><th scope="row">Attack a foe you have not chosen yet</th><td>3</td><td>1</td><td>Done</td></tr>
-            <tr><th scope="row">Give five different items to a companion</th><td>11</td><td>4</td><td>Not there yet</td></tr>
-            <tr><th scope="row">Put ten items into storage</th><td>11</td><td>4</td><td>Not there yet</td></tr>
-            <tr><th scope="row">Sell ten things marked as junk</th><td>10</td><td>1</td><td>Not there yet</td></tr>
-            <tr><th scope="row">Empty five sacks</th><td>10</td><td>2</td><td>Not there yet</td></tr>
-            <tr><th scope="row">Look at a companion's sheet in a fight</th><td>Not possible</td><td>2</td><td>Not there yet</td></tr>
+            <tr data-done><th scope="row">Attack a foe you have not chosen yet</th><td>3</td><td>1</td><td>Click the foe</td></tr>
+            <tr><th scope="row">Give five different items to a companion</th><td>11</td><td>4</td><td>Multi-select</td></tr>
+            <tr><th scope="row">Put ten items into storage</th><td>11</td><td>4</td><td>Select and store</td></tr>
+            <tr><th scope="row">Sell ten items marked as wares</th><td>10</td><td>1</td><td>Sell wares</td></tr>
+            <tr><th scope="row">Empty five sacks</th><td>10</td><td>2</td><td>Take all per pile</td></tr>
+            <tr><th scope="row">Look at a companion's sheet in a fight</th><td>Unavailable</td><td>2</td><td>Party tabs</td></tr>
           </tbody>
         </table>
       </div>
@@ -367,14 +367,43 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
     <div class="head">
       <h2 id="roadmap-title"><img class="word" src="art/h/roadmap.svg" width="301" height="100" alt="Roadmap"></h2>
       <div class="tabs" role="tablist" aria-label="Roadmap" data-tabs="roadmap">
-        <a role="tab" href="#roadmap" data-tab="pieces">Piece by piece</a>
-        <a role="tab" href="#roadmap/next" data-tab="next">Now, next and later</a>
+        <a role="tab" href="#roadmap" data-tab="pieces">Progress</a>
+        <a role="tab" href="#roadmap/preview" data-tab="preview">1.2 preview</a>
+        <a role="tab" href="#roadmap/next" data-tab="next">What’s next</a>
         <a role="tab" href="#roadmap/updates" data-tab="updates">Updates</a>
         <a role="tab" href="#roadmap/open" data-tab="open">Decisions</a>
       </div>
       <p class="small updated"></p>
     </div>
     <div class="panel" role="tabpanel" data-panel="pieces"><noscript><p>The roadmap is drawn with JavaScript. You can also <a class="link" href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/site/roadmap.js">read it as plain text on GitHub</a>.</p></noscript></div>
+    <div class="panel" role="tabpanel" data-panel="preview" aria-label="Version 1.2 preview">
+      <div class="slab preview-notes">
+        <div class="scroll">
+          <p class="preview-edition">Version 1.2.0 · In review</p>
+          <div class="preview-picks" role="group" aria-label="Choose a screenshot"></div>
+          <div class="preview-caption" aria-live="polite"></div>
+          <a class="link" href="#roadmap/updates">Read the changes</a>
+        </div>
+      </div>
+      <div class="preview-plates">
+        <figure data-name="Launcher" data-icon="home">
+          <img src="media/launcher-1.2.png" width="1366" height="810" loading="lazy" alt="The silver ankh and roses frame the Windows launcher with Play, game setup and updates.">
+          <figcaption><h3>Before you play</h3><p>Visit five places, practice a fight or look up a key offline. The launcher checks GitHub when it opens. Press Update to install a newer public build.</p></figcaption>
+        </figure>
+        <figure data-name="Bag" data-icon="how">
+          <img src="media/bag-1.2.jpg" width="2138" height="1240" loading="lazy" alt="Christof’s equipment, attributes and bag with filters and the details of his jerkin.">
+          <figcaption><h3>Pack for the road</h3><p>Search your bag, compare a find with what you wear and move several items at once. Ctrl-click picks individual items. Shift-click selects a range.</p></figcaption>
+        </figure>
+        <figure data-name="Combat" data-icon="strike">
+          <img src="media/menu-vienna-1.2.jpg" width="1510" height="876" loading="lazy" alt="Christof facing a crossbowman in Vienna with a menu of attacks and their chances to hit.">
+          <figcaption><h3>Choose your strike</h3><p>Right-click the crossbowman to compare attacks. Aim for a body part or combine moves. The odds account for the walk into reach.</p></figcaption>
+        </figure>
+        <figure data-name="Examine" data-icon="gem">
+          <img src="media/boots-1.2.jpg" width="1971" height="1143" loading="lazy" alt="Road boots beside the bag, showing protection, a power and two gem sockets.">
+          <figcaption><h3>Inside the sockets</h3><p>Press T on the road boots to examine their protection and powers. Fit two gems of the same family in one item to unlock a link bonus.</p></figcaption>
+        </figure>
+      </div>
+    </div>
     <div class="panel" role="tabpanel" data-panel="next"></div>
     <div class="panel" role="tabpanel" data-panel="updates"></div>
     <div class="panel" role="tabpanel" data-panel="open"></div>
@@ -452,12 +481,13 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
       </div>
     </div>
     <p class="get"><a class="button main large" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span>Get version <span data-version>1.1.0</span><small>A ZIP on GitHub, for Windows 10 and 11</small></span></a>
-      <a class="link" href="https://github.com/SepTheDevy/Redemption-gate/releases" target="_blank" rel="noopener">All releases</a></p>
+      <a class="link" href="https://github.com/SepTheDevy/Redemption-gate/releases" target="_blank" rel="noopener">All releases</a>
+      <a class="link" href="#roadmap/preview">Preview 1.2.0</a></p>
     <div class="panel scroll" role="tabpanel" data-panel="steps">
       <ol class="steps">
         <li><b>Install the original game</b> from Steam or GOG, in English.</li>
         <li><b>Download the ZIP</b> and extract it anywhere.</li>
-        <li><b>Run Redemption Gate.exe.</b> It looks for your game by itself. If Windows warns you, choose More info, then Run anyway.</li>
+        <li><b>Run Redemption Gate.exe.</b> It looks for your game by itself. For the checksum and Windows warnings, see <a class="link" href="#download/needs">What you need</a>.</li>
         <li><b>Not found?</b> Press Browse and pick Vampire.exe, or drag your game folder onto the window.</li>
         <li><b>Press Set up &amp; play.</b> The first setup takes a few minutes. There is nothing else to install.</li>
       </ol>
@@ -472,7 +502,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
       </dl>
       <div class="two">
         <div><h3><img class="word" src="art/h/hd.svg" width="423" height="100" alt="HD textures"></h3><p>Optional. Get the Neural Redemption v1.0 ZIP yourself and leave it in Downloads or in the game folder. Setup finds it.</p></div>
-        <div><h3><img class="word" src="art/h/warn.svg" width="808" height="100" alt="If Windows warns you"></h3><p>The EXE is an unsigned fan build, so SmartScreen may stop it. Download it only from the Releases page, then choose More info and Run anyway. A .sha256 file is published beside each download.</p></div>
+        <div><h3><img class="word" src="art/h/warn.svg" width="808" height="100" alt="If Windows warns you"></h3><p>The EXE is unsigned, so Windows may warn you. Get the ZIP from GitHub Releases. Compare its SHA-256 checksum with the .sha256 file beside it before opening it. Stop if they differ.</p></div>
       </div>
     </div>
     <div class="panel scroll" role="tabpanel" data-panel="faq">
@@ -480,9 +510,10 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
         <details name="faq"><summary>Is this official?</summary><p>No. It is a fan project.</p></details>
         <details name="faq"><summary>Is the game included?</summary><p>No. You need your own copy. No game files are included, and your original game is only read, never changed.</p></details>
         <details name="faq"><summary>Is it finished?</summary><p>You can play through to all three endings, but parts are still half done and some things break. The <a class="link" href="#roadmap">roadmap</a> says which.</p></details>
-        <details name="faq"><summary>Why does my game look different from these pictures?</summary><p>The scenery pictures were staged: free camera, black-and-white filter off, optional HD textures. In play you see the game from your own camera, and what you have not seen stays dark.</p></details>
+        <details name="faq"><summary>Why does my game look different from these pictures?</summary><p>The <a class="link" href="#how/screen">screen guide</a> shows the 1.1 release. The <a class="link" href="#roadmap/preview">preview</a> shows 1.2 in review. The world tour uses a free camera and optional HD textures. In play, unexplored areas stay dark.</p></details>
         <details name="faq"><summary>Does it run on Mac or Linux?</summary><p>The installer is for Windows. The turn-based game has only been played on Windows.</p></details>
-        <details name="faq"><summary>How do I update or uninstall?</summary><p>To update, close the game and run the EXE from the newer release. Your saves stay. To uninstall, back up your saves, delete the two shortcuts, then delete %LOCALAPPDATA%\Redemption Gate.</p></details>
+        <details name="faq"><summary>When can I get the new launcher?</summary><p>Version 1.2.0 is <a class="link" href="#roadmap/preview">in review</a>. The public download is still 1.1.0. Once 1.2 is released, download its ZIP, extract it and run Redemption Gate.exe once. The full launcher uses WebView2. Without it, you get a basic window.</p></details>
+        <details name="faq"><summary>How do I update or uninstall?</summary><p>On 1.1, close the game and run the EXE from the newer release. From 1.2 onward the launcher checks GitHub at startup. Press Update to download, verify and install a newer public version. Your saves stay. To uninstall, back up your saves, delete the two shortcuts, then delete %LOCALAPPDATA%\Redemption Gate.</p></details>
         <details name="faq"><summary>Something went wrong</summary><p>Press Repair in the launcher to rebuild the game files, and Setup log to see which step failed. Then <a class="link" href="#report/bug">report it</a>. The log can contain folder names from your PC, so read it before you share it.</p></details>
         <details name="faq"><summary>Can I change the keys?</summary><p>Yes. Press F11 in the game.</p></details>
       </div>

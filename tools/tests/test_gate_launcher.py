@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 import unittest
@@ -23,11 +24,11 @@ class GateDesktopTests(unittest.TestCase):
         self.assertLess(page.index('src="launcher.js"'), page.index('src="js/app.js'))
         for name in desktop.PREVIEWS:
             self.assertIn(f'src="media/{name}"', page)
-            self.assertTrue((desktop.DOCS / "media" / name).is_file())
+            self.assertIn(f"media/{name}", files)
 
     def test_website_allowlist(self):
         site = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        allowed = set(desktop.REQUIRED) | {"media/shot-test.jpg"}
+        allowed = set(desktop.REQUIRED) | {"media/shot-test.jpg"} | {f"media/{name}" for name in desktop.PREVIEWS}
         refused = {"art/secret.ini", "saves/save.json", "js/notes.txt", "media/profile.jpg", "secret.js"}
         for path in allowed | refused:
             (site / path).parent.mkdir(parents=True, exist_ok=True)
@@ -36,6 +37,21 @@ class GateDesktopTests(unittest.TestCase):
         (site / "js/.draft.js").touch()
         with self.assertRaises(ValueError):
             dict(desktop.site_files(site))
+
+    def test_shared_roadmap_and_preview(self):
+        files = dict(desktop.site_files(desktop.SITE))
+        page = files["index.html"].decode()
+        roadmap = files["roadmap.js"].decode()
+        public = re.search(r'\bversion: "([\d.]+)"', roadmap)[1]
+        self.assertEqual(set(re.findall(r'data-version>([\d.]+)<', page)), {public})
+        self.assertIn('href="#roadmap/preview"', page)
+        gallery = page.split('class="preview-plates"', 1)[1].split('</div>', 1)[0]
+        self.assertCountEqual(re.findall(r'<img src="media/([^"]+)"', gallery), desktop.PREVIEWS)
+        versions = re.findall(r'((?:css|js)/[\w-]+\.(?:css|js)|roadmap\.js)\?v=(\w+)', page)
+        self.assertIn("roadmap.js", dict(versions))
+        for path, version in versions:
+            data = files[path].replace(b"\r\n", b"\n")
+            self.assertEqual(hashlib.sha256(data).hexdigest()[:8], version, path)
 
     def test_offline_bindings(self):
         guide = (desktop.DOCS / "CONTROLS.md").read_text(encoding="utf-8")

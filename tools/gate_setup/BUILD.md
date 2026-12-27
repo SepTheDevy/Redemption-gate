@@ -18,7 +18,7 @@ For a save check, build with `--dist` pointing to an isolated copy. Run its loca
 
 ## Desktop content
 
-`desktop.py` packages the artwork, film clips, guide, practice fight and scripts from `site/`. It inserts the launcher controls at build time. The Windows icon is the website's `favicon.svg` encoded at 16 through 256 pixels. The three updated guide images are in `docs/media/`. The control index is built from the keyboard and mouse tables in `docs/CONTROLS.md`.
+`desktop.py` packages the artwork, film clips, guide, practice fight and scripts from `site/`. It inserts the launcher controls at build time. The Windows icon is the website's `favicon.svg` encoded at 16 through 256 pixels. The website preview and launcher share the screenshots in `site/media/` and the progress notes in `site/roadmap.js`. Run `python tools/site_version.py` after changing the roadmap, scripts or styles. The control index is built from the keyboard and mouse tables in `docs/CONTROLS.md`.
 
 Prepend each new release to `CHANGELOG.md`, keeping its version and date, title, lead paragraph and bold bullet labels in the existing format. The first entry appears on Home and Updates. Earlier entries appear with the site's older development notes. The public website can stay on the last published release during review.
 

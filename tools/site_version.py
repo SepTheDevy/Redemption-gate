@@ -16,6 +16,6 @@ def number(match):
 
 
 before = page.read_bytes().decode("utf-8")
-after = re.sub(r"((?:css|js)/[\w-]+\.(?:css|js))\?v=\w+", number, before)
+after = re.sub(r"((?:css|js)/[\w-]+\.(?:css|js)|roadmap\.js)\?v=\w+", number, before)
 page.write_bytes(after.encode("utf-8"))
 print("site/index.html", "is up to date" if after == before else "has new version numbers")

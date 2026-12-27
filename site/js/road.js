@@ -4,8 +4,71 @@ import { $, $$, el, icon, svg, word, phone } from "./kit.js";
 const NAMES = { active: "Working on it", testing: "Being tested", paused: "Paused", parked: "Set aside", playable: "Playable", shipped: "Released" };
 const STATES = { done: "Done", part: "Partly done", todo: "Not started" };
 
+// Keep the full set of captioned pictures in the plain page, and load only the visible picture here.
+function gallery(panel) {
+  const plates = $(".preview-plates", panel), figures = $$("figure", plates);
+  const caption = $(".preview-caption", panel), picks = $(".preview-picks", panel);
+  let current = 0;
+  const buttons = figures.map(({ dataset: { name, icon: sign } }, n) =>
+    el("button", { onclick: () => choose(n) }, icon(sign), name));
+  picks.append(...buttons);
+  const expand = el("button.expand", { "aria-haspopup": "dialog", onclick: () => {
+    viewer.showModal();
+    showLarge();
+  } });
+  const frame = el("div", null, expand);
+  plates.classList.add("glass");
+  plates.replaceChildren(frame);
+
+  const label = el("b", { id: "picture-name", "aria-live": "polite" });
+  const full = el("button.full-picture", { onclick: () => {
+    const zoom = full.classList.toggle("zoomed");
+    full.setAttribute("aria-label", zoom ? "Fit to window" : "See full size");
+  } });
+  const step = (by) => choose((current + by + figures.length) % figures.length);
+  const viewer = el("dialog.viewer", { "aria-labelledby": label.id },
+    el("div.viewer-tools", null,
+      el("button.round", { "aria-label": "Previous picture", onclick: () => step(-1) }, icon("left")),
+      label,
+      el("button.round", { "aria-label": "Next picture", onclick: () => step(1) }, icon("right")),
+      el("button.round", { "aria-label": "Close picture", autofocus: true, onclick: () => viewer.close() }, icon("close"))),
+    el("div.pan.scroll", null, full));
+  document.body.append(viewer);
+  function showLarge() {
+    label.textContent = figures[current].dataset.name + " · " + (current + 1) + " / " + figures.length;
+    full.classList.remove("zoomed");
+    full.setAttribute("aria-label", "See full size");
+    full.replaceChildren($("img", expand).cloneNode());
+    $(".pan", viewer).scrollTo(0, 0);
+  }
+  function choose(n) {
+    current = n;
+    const figure = figures[n], image = $("img", figure);
+    buttons.forEach((one, k) => one.setAttribute("aria-pressed", String(n === k)));
+    frame.style.setProperty("--shape", image.getAttribute("width") / image.getAttribute("height"));
+    expand.replaceChildren(image.cloneNode(), el("span", null, icon("eye"), "Enlarge"));
+    caption.replaceChildren(...$("figcaption", figure).cloneNode(true).children);
+    if (viewer.open) showLarge();
+  }
+  function move(event) {
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    if (!by || event.altKey || event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    step(by);
+    if (picks.contains(event.target)) buttons[current].focus({ preventScroll: true });
+  }
+  panel.addEventListener("keydown", move);
+  viewer.addEventListener("keydown", move);
+  viewer.addEventListener("click", (event) => {
+    if (event.target === viewer || event.target.classList.contains("pan")) viewer.close();
+  });
+  choose(0);
+  return viewer;
+}
+
 export default function road(app) {
   const page = $("#roadmap"), data = window.ROADMAP;
+  const viewer = gallery($("[data-panel=preview]", page));
   const pieces = $("[data-panel=pieces]", page), next = $("[data-panel=next]", page), updates = $("[data-panel=updates]", page), open = $("[data-panel=open]", page);
   let chosen = data.streams[0].id, side = "left";
 
@@ -71,12 +134,15 @@ export default function road(app) {
   );
 
   const story = el("div.story.scroll", { "aria-live": "polite", tabindex: "0", role: "region", "aria-label": "The update" });
-  const line = el("div.line.scroll", null, data.updates.map(([date, title], n) => el("button", { onclick: () => (tell(n), reveal(story)) }, el("b", null, title), el("span", null, date))));
+  const line = el("div.line.scroll", { role: "group", "aria-label": "Update history" }, data.updates.map(([date, title], n) => el("button", { onclick: () => tell(n) }, el("b", null, title), el("span", null, date))));
   updates.append(line, story);
   function tell(n) {
     const [date, title, lines] = data.updates[n];
     $$("button", line).forEach((one, k) => (k === n ? one.setAttribute("aria-current", "true") : one.removeAttribute("aria-current")));
     story.replaceChildren(el("p.note", null, date), el("h3.plainword", null, title), el("ul.gems", null, lines.map((text) => el("li", null, text))));
+    if (title.startsWith("Version 1.2.0 ")) story.append(el("p", null, el("a.link", { href: "#roadmap/preview" }, "See the 1.2 screenshots")));
+    story.scrollTop = 0;
+    if (phone()) line.scrollTo({ left: line.children[n].offsetLeft, behavior: app.quiet ? "auto" : "smooth" });
   }
   tell(0);
 
@@ -87,8 +153,10 @@ export default function road(app) {
   );
 
   return {
-    title: () => "Roadmap",
+    title: () => $("[data-panel=preview].on", page) ? "1.2 preview" : "Roadmap",
+    leave: () => viewer.close(),
     enter(sub) {
+      if (sub !== "preview") viewer.close();
       const stream = data.streams.find((one) => one.id === sub);
       if (stream) chosen = stream.id;
       app.tab(page, stream || !sub ? "pieces" : sub, "pieces");
@@ -103,7 +171,7 @@ export default function road(app) {
       if (to) app.go(`#roadmap/${to.id}`);
       return true;
     },
-    share: () => ({ updates: 0.3, open: 0.16, next: 0.13 })[$(".panel.on", page)?.dataset.panel] || 0.13,
+    share: () => ({ preview: 0.055, updates: innerWidth < 1180 ? 0.16 : 0.3, open: 0.16, next: 0.13 })[$(".panel.on", page)?.dataset.panel] || 0.13,
     window: () => 0,
   };
 }
