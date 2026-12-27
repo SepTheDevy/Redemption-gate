@@ -1,0 +1,174 @@
+<!-- Inserted when building the Windows launcher only. Reuse the site's stage, controls and navigation. -->
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-gear" viewBox="0 0 24 24">
+    <path d="M10 2h4l.6 2.6 2 .9 2.3-1.3 2.7 3-1.4 2.2.7 1.8 2.1.8v3l-2.6.6-1 1.9 1 2.1-2.6 2.2-2.4-1.3-2 .6-.6 2.1H9l-.6-2.5-1.9-.9-2 1.2-2.6-2.8 1.4-2.3-.6-2L1 13v-3l2.4-.7 1-1.9-1-2 2.7-2.2 2.1 1.4 1.5-.6Z"/>
+    <circle cx="12" cy="12" r="4"/>
+  </symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24">
+    <path d="M2 19V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v3M2 19l3-8h18l-3 9H3z"/>
+  </symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24">
+    <path d="M20 5v6h-6M4 19v-6h6M20 11a8 8 0 0 0-14-4M4 13a8 8 0 0 0 14 4"/>
+  </symbol>
+</svg>
+
+<template id="home-tools">
+  <div class="edition">
+    <a href="#download" class="version-link" aria-label="View changelog"><i class="gem"></i>Open beta <b data-edition></b></a>
+    <button class="release-action" type="button" data-update disabled>
+      <svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>Checking GitHub…</span>
+    </button>
+  </div>
+</template>
+
+<template id="game-actions">
+  <div class="start-line">
+    <button type="button" class="play-gate" data-launch disabled>
+      <span class="play-face"><i></i><b>Play</b><i></i></span>
+    </button>
+  </div>
+  <div class="tools-line">
+    <button type="button" class="quiet-button" data-setup><svg class="i" aria-hidden="true"><use href="#i-gear"/></svg>Game setup</button>
+    <i aria-hidden="true"></i>
+    <button type="button" class="quiet-button" data-command="saves"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>Open saves</button>
+  </div>
+  <a class="dispatch" href="#download">
+    <span><small>What's new in <span data-edition></span></small>
+      <b>Read the changelog</b></span>
+    <svg class="i" aria-hidden="true"><use href="#i-right"/></svg>
+  </a>
+  <span hidden data-now></span>
+</template>
+
+<template id="release-desk">
+  <div class="wide" data-calm>
+    <div class="head">
+      <h2 id="download-title"><img class="word" src="art/h/updates.svg" width="276" height="100" alt="Updates"></h2>
+      <div class="tabs" role="tablist" aria-label="Updates">
+        <a role="tab" href="#download" data-tab="steps">Changelog</a>
+        <a role="tab" href="#download/history" data-tab="history">History</a>
+        <a role="tab" href="#download/help" data-tab="help">Help</a>
+      </div>
+    </div>
+    <div class="release-tools">
+      <div><small>Installed version</small><strong data-edition></strong><span id="release-note" role="status"></span></div>
+      <button class="button" type="button" data-update disabled><svg class="i" aria-hidden="true"><use href="#i-refresh"/></svg><span>Checking…</span></button>
+    </div>
+    <section class="panel scroll" role="tabpanel" data-panel="steps" tabindex="0">
+      <article id="incoming" hidden><h3></h3><div></div></article>
+      <!-- current -->
+      <p class="links"><a class="button slim" href="#how/screen">See the interface</a><button type="button" class="button slim" data-controls>Search controls</button></p>
+    </section>
+    <section class="panel scroll" role="tabpanel" data-panel="history" tabindex="0">
+      <div id="archive"><!-- previous --></div>
+      <p><a class="link" href="https://github.com/SepTheDevy/Redemption-gate/releases" target="_blank" rel="noopener">All releases on GitHub ↗</a></p>
+    </section>
+    <section class="panel scroll" role="tabpanel" data-panel="help" tabindex="0">
+      <h3>Installing an update</h3>
+      <p>The launcher checks GitHub when it opens. Press Update to download, verify and install a newer public Windows release. The launcher will reopen. Your saves stay in place.</p>
+      <p>Offline? Keep playing the current version. You can also download the ZIP from <a class="link" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest" target="_blank" rel="noopener">GitHub Releases ↗</a>.</p>
+      <h3>Before you play</h3>
+      <p>Use your own English installation from Steam or GOG. Allow 3 GB free, or 5 GB with Neural Redemption. Setup reads the original game and keeps the campaign separate.</p>
+      <p class="links"><button type="button" class="button slim" data-setup>Game setup</button><button type="button" class="button slim" data-command="saves">Open saves</button><a class="button slim" href="#report">Report a bug</a></p>
+    </section>
+  </div>
+</template>
+
+<!-- New screens in this build. Keep the public site's guide with the released game. -->
+<template id="current-shots">
+  <figure data-shot="right-click" data-label="Right-click">
+    <img src="media/menu-vienna-1.2.jpg" width="1510" height="876" loading="lazy" alt="Christof facing a crossbowman in Vienna. His attack menu lists the odds for each move.">
+    <figcaption>
+      <p data-at="83,37"><b>Strike or shoot?</b> Compare chances before spending an action.</p>
+      <p data-at="64,52"><b>Disabled moves.</b> Here, suppressing the crossbowman requires more distance, arrows and Archery.</p>
+      <p data-at="54,57"><b>Called shots.</b> Open the submenu to see the odds and effect for each body part.</p>
+      <p data-at="67,89"><b>Delay.</b> Let this enemy act before you.</p>
+    </figcaption>
+  </figure>
+  <figure data-shot="inventory" data-label="Bag">
+    <img src="media/bag-1.2.jpg" width="2138" height="1240" loading="lazy" alt="The Bag tab with Christof's attributes and equipment, search filters and details of his jerkin.">
+    <figcaption>
+      <p data-at="24,20"><b>Change tabs.</b> Press I for the bag, N for character, K for powers and L for defenses.</p>
+      <p data-at="27,44"><b>Worn gear.</b> Click a slot to find items that fit. Double-click to unequip.</p>
+      <p data-at="61,26"><b>Find an item.</b> Type part of its name or filter by kind.</p>
+      <p data-at="57,46"><b>Move a group.</b> Ctrl-click to select items, Shift-click to select a range. Tab shows the party's bags.</p>
+      <p data-at="85,39"><b>Read the effects.</b> Press T on an item to examine it and work with gems.</p>
+    </figcaption>
+  </figure>
+  <figure data-shot="armoury" data-label="Examine">
+    <img src="media/boots-1.2.jpg" width="1971" height="1143" loading="lazy" alt="Road boots open beside the bag, showing defensive properties, a power and two gem sockets.">
+    <figcaption>
+      <p data-at="68,44"><b>Properties.</b> The diamonds show how often a bonus applies over five rounds.</p>
+      <p data-at="68,61"><b>Power.</b> These boots slow a foe after a successful sweep.</p>
+      <p data-at="54,73"><b>Equipped gem.</b> Between fights you can remove it and try a different combination.</p>
+      <p data-at="54,82"><b>Free socket.</b> Drop a jewel here or click to choose one.</p>
+    </figcaption>
+  </figure>
+</template>
+
+<dialog class="window" id="controls" aria-labelledby="controls-title">
+  <button type="button" class="round close" aria-label="Close controls" data-dismiss><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  <h2 id="controls-title">Controls</h2>
+  <p class="note">F12 opens help. Press F11 in the game to change your keys.</p>
+  <div class="lookup">
+    <input id="key-search" type="search" aria-label="Search controls" placeholder="Search by action, key or gesture" autocomplete="off" autofocus>
+    <select id="key-set" aria-label="Control set">
+      <option value="new">New keys</option>
+      <option value="mines">Mines keys</option>
+      <option value="mouse">Mouse and gestures</option>
+    </select>
+  </div>
+  <div class="window-body" tabindex="0">
+    <dl id="key-results"></dl>
+    <p id="no-match" hidden>No matches in this set. Try a shorter search or choose a different set.</p>
+  </div>
+</dialog>
+
+<dialog class="window" id="game-setup" aria-labelledby="setup-name">
+  <button type="button" class="round close" aria-label="Close setup" data-dismiss><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+  <h2 id="setup-name">Game setup</h2>
+  <div class="window-body">
+    <div data-install-only>
+      <h3>English game folder</h3>
+      <div class="path-row"><output id="game-folder"></output><button type="button" data-command="browse" class="button slim">Browse…</button></div>
+      <p class="note" id="folder-state"></p>
+    </div>
+    <div data-install-only>
+      <h3>Textures</h3>
+      <div class="links" id="packs" role="group" aria-label="Texture source">
+        <button type="button" class="button slim" data-command="original">Original</button>
+        <button type="button" class="button slim" data-command="auto">Auto-detect</button>
+        <button type="button" class="button slim" data-command="zip">Choose ZIP…</button>
+        <button type="button" class="button slim" data-command="folder">Choose folder…</button>
+      </div>
+      <p class="note" id="texture-note"></p>
+    </div>
+    <label id="shortcut-row"><input type="checkbox" id="shortcuts"> Add desktop and Start menu shortcuts</label>
+    <div id="local-info" hidden>
+      <h3>Local campaign</h3>
+      <p id="local-textures"></p>
+      <p class="note">This copy uses the Data and PragueSaves folders beside the game. Your Windows installer profile is separate.</p>
+    </div>
+    <div class="links">
+      <button class="button slim" type="button" data-command="saves">Open saves</button>
+      <button class="button slim" type="button" data-command="log">Setup log</button>
+      <button class="button slim" type="button" data-controls>Controls</button>
+      <button class="button slim" type="button" data-command="licenses">Licenses</button>
+      <button class="button slim" type="button" data-command="repair" data-install-only data-tip="Rebuild game files and play. Your saves stay in place.">Repair &amp; play</button>
+    </div>
+    <div class="setup-close">
+      <p class="note">NVIDIA RTX™ · Uses the NVIDIA DLSS SDK</p>
+      <button class="button main" type="button" data-launch disabled><b>Play</b></button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="window" id="operation" aria-labelledby="doing">
+  <div class="window-body">
+    <h2 id="doing">Redemption Gate</h2>
+    <p id="job-detail" role="status"></p>
+    <progress max="100" aria-label="Progress"></progress>
+    <button class="button slim" type="button" data-command="cancel" hidden>Cancel download</button>
+  </div>
+</dialog>
+<div id="notice" role="status" hidden></div>

@@ -5,11 +5,11 @@ INSTALL
 1   Own and install the English game, Vampire: The Masquerade - Redemption
     (Steam or GOG).
 2   Extract this ZIP anywhere.
-3   Run Redemption Gate.exe. It looks for your game by itself. If it cannot
-    find it, press Browse and pick Vampire.exe, or drag the game folder (or
-    Vampire.exe) onto the window or onto Redemption Gate.exe.
-4   Click Set up & play. Choose New Game or load a save from the main menu.
-    Use Esc for options and sound.
+3   Run Redemption Gate.exe. Choose Set up game. If you see Find game,
+    open Game setup and use Browse to pick Vampire.exe, or drag the game
+    folder onto the window.
+4   Choose your textures, then Set up & play. Pick New Game or load a save
+    from the main menu. Use Esc for options and sound.
 
 Setup copies the launcher into your Windows profile and adds a desktop and
 Start menu shortcut, so you can delete the download afterwards. Untick the
@@ -17,11 +17,20 @@ box in the window if you would rather not. Your original game is only read.
 
 UPDATING
 
-Close the game, then run Redemption Gate.exe from the newer ZIP. It replaces
-the installed copy and keeps your saves. The first launch after an update may
-take a little longer. Keep your original English game available.
+Coming from 1.1? Extract this ZIP and run the new EXE once. Press Play to
+refresh your shortcuts. Keep your original English game available.
+
+From 1.2 on, the launcher checks GitHub when it opens. Press Updates to
+read the changelog. When a newer public Windows release is ready, press
+Update once to download it, check its SHA-256 and restart. You can cancel
+before installation. Your campaign and saves stay in place. If the check
+fails, you can still play offline or install from the next official ZIP.
 
 PLAYING
+
+Explore the world, try a turn or search Game setup > Controls before you
+play. In game, F12 opens help. Press Tab for all bags. In a bag, Ctrl-click
+to select several items, Shift-click to select a range and T to examine.
 
 At the Monastery III stairs, press the plate by the pillar. Choose Raise
 upper grate at the landing. Crossing into the room opens the side gate.
@@ -47,6 +56,8 @@ This is an unsigned fan build. Use a trusted copy. It requires Windows 10
 or 11 x64 with .NET Framework 4.8 and a current Vulkan graphics driver.
 A compatible RTX card is only needed for DLSS. Setup works offline.
 The engine is prebuilt. There is no separate Python, Rust or FFmpeg install.
+The animated launcher uses Microsoft Edge WebView2. Without its Runtime,
+the basic launcher opens automatically. Use --basic to choose it directly.
 
 Allow 3 GB free on your Windows profile drive, or 5 GB for HD. First setup
 prepares the films, voices and campaign files, which may take a few minutes.
@@ -56,7 +67,7 @@ The launcher leaves the original game and its saves alone.
 Open saves leads to the folder below. Back it up before uninstalling.
 %LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves
 
-Repair rebuilds the campaign files without replacing your saves.
+Game setup > Repair & play rebuilds the campaign files and starts the game.
 
 UNINSTALL
 

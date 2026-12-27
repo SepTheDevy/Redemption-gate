@@ -6,6 +6,12 @@ licenses/CRATES.txt. The engine includes SDL 3.4.20 under the zlib
 license. See licenses/SDL3.txt for its bundled component notices.
 Windows builds also use the Microsoft Visual C++ runtime.
 
+The animated launcher uses the Microsoft Edge WebView2 Runtime on
+the player's PC. The Microsoft.Web.WebView2 1.0.3537.50 bindings and
+x64 loader are included under the Microsoft license. See LICENSE.txt
+and NOTICE.txt beside WebView2Loader.dll in Interface/<build>/sdk.
+https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.3537.50
+
 OpenAL Soft 1.25.1 provides spatial audio through soft_oal.dll.
 This replaceable library is licensed under the GNU Library General
 Public License, version 2 or later. See licenses/openal-soft for

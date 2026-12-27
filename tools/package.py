@@ -323,7 +323,7 @@ def main():
         require(WINDOWS and platform.machine().lower() in {"amd64", "x86_64"}, "Gate packaging needs Windows x64")
         if args.gate_play:
             from gate_setup.build import local_play
-            local_play(version, args.dist.resolve())
+            local_play(version, args.dist.resolve(), fetch)
             return
         from gate_setup.build import package_gate
         package_gate(ROOT, version, args.dist.resolve(), fetch, checksum)

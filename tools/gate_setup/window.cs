@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.IO;
 using System.Windows.Forms;
 
-internal sealed class Launcher : Form
+internal sealed partial class Launcher : Form
 {
     static readonly Color Ink = Color.FromArgb(25, 20, 23), Raised = Color.FromArgb(47, 36, 39),
         Gold = Color.FromArgb(225, 185, 122), Ivory = Color.FromArgb(246, 232, 210),
@@ -21,7 +21,7 @@ internal sealed class Launcher : Form
     readonly float scale;
     bool running;
 
-    internal Launcher(Gate state)
+    internal Launcher(Gate state, bool basic)
     {
         gate = state;
         Text = "Redemption Gate";
@@ -50,10 +50,7 @@ internal sealed class Launcher : Form
         Title("TEXTURES", 32, 209, 250, 22, "Segoe UI Semibold", 9, Gold);
         original = Clicker("Original", 34, 237, 122, 36, delegate { SelectMode(true, ""); });
         auto = Clicker("Auto-detect", 164, 237, 142, 36, delegate { SelectMode(false, ""); });
-        chooseZip = Clicker("Choose ZIP…", 314, 237, 148, 36, delegate {
-            using (var d = new OpenFileDialog { Filter = "Neural Redemption ZIP|*.zip", RestoreDirectory = true })
-                if (d.ShowDialog(this) == DialogResult.OK) SelectMode(false, d.FileName);
-        });
+        chooseZip = Clicker("Choose ZIP…", 314, 237, 148, 36, delegate { TextureZip(); });
         chooseFolder = Clicker("Choose folder…", 470, 237, 160, 36, delegate { TextureFolder(); });
         pack = Title("", 32, 280, 598, 25, "Segoe UI", 9.5f, Muted);
         pack.AutoEllipsis = true;
@@ -67,34 +64,33 @@ internal sealed class Launcher : Form
         play.FlatAppearance.BorderColor = Gold;
         AcceptButton = play;
         ActiveControl = play;
-        Clicker("Repair", 339, 376, 128, 52, delegate { Begin(true, false); });
-        Clicker("Open saves", 477, 376, 153, 52, delegate {
-            string saves = Path.Combine(gate.Campaign, "PragueSaves");
-            if (Directory.Exists(saves)) OpenPath(saves);
-            else MessageBox.Show(this, "Your saves will appear here after you start a game.", Text);
-        });
+        Clicker("Repair", 339, 376, 128, 52, delegate { Begin(true, false); }).Enabled = !gate.Local;
+        Clicker("Open saves", 477, 376, 153, 52, delegate { OpenSaves(); });
         shortcut = new CheckBox { Text = "Add a desktop and Start menu shortcut", Checked = gate.Shortcuts,
-                                  Bounds = Box(36, 440, 420, 26), ForeColor = Ivory, BackColor = Color.Transparent,
+                                  Bounds = Box(36, 440, 380, 26), ForeColor = Ivory, BackColor = Color.Transparent,
                                   Font = new Font("Segoe UI", 9.5f), Visible = !gate.Installed };
         shortcut.CheckedChanged += delegate { gate.Shortcuts = shortcut.Checked; };
         Controls.Add(shortcut);
         Title("NVIDIA RTX™    /    Uses the NVIDIA DLSS SDK", 32, 492, 355, 21, "Segoe UI", 8.5f, Muted);
-        Foot("Setup log", 416, delegate {
-            string log = Path.Combine(gate.Home, "Setup.log");
-            if (File.Exists(log)) OpenPath(log);
-            else MessageBox.Show(this, "The log is created when setup starts.", Text);
-        });
+        Foot(gate.Local ? "Game log" : "Setup log", 416, delegate { OpenLog(); });
         Foot("Licenses", 531, delegate { Begin(false, true); });
+        updateButton = Clicker("Check for updates", 428, 437, 202, 34, delegate {
+            if (download != null) download.Cancel();
+            else if (offer == null) CheckRelease();
+            else InstallRelease();
+        });
         SelectMode(gate.Original, gate.Pack);
         RefreshPaths();
-        gate.Progress = delegate(string s) { BeginInvoke(new Action(delegate { status.Text = s; })); };
-        AllowDrop = game.AllowDrop = true;
+        gate.Progress = delegate(string s) { BeginInvoke(new Action(delegate {
+            status.Text = s;
+            Send(new { type = "busy", text = s });
+        })); };
+        AllowDrop = game.AllowDrop = !gate.Local;
         DragEnter += Entering;
         DragDrop += Dropping;
         game.DragEnter += Entering;
         game.DragDrop += Dropping;
-        // A file dragged onto the program itself starts the install straight away.
-        Shown += delegate { if (gate.Dropped && Finder.IsGame(game.Text)) Begin(false, false); };
+        PrepareWindow(basic);
         FormClosing += delegate(object sender, FormClosingEventArgs e) {
             if (running && e.CloseReason == CloseReason.UserClosing) e.Cancel = true;
         };
@@ -173,6 +169,26 @@ internal sealed class Launcher : Form
         }
     }
 
+    void TextureZip()
+    {
+        using (var d = new OpenFileDialog { Filter = "Neural Redemption ZIP|*.zip", RestoreDirectory = true })
+            if (d.ShowDialog(this) == DialogResult.OK) SelectMode(false, d.FileName);
+    }
+
+    void OpenSaves()
+    {
+        string saves = Path.Combine(gate.Campaign, "PragueSaves");
+        if (Directory.Exists(saves)) OpenPath(saves);
+        else MessageBox.Show(this, "Your saves will appear here after you start a game.", Text);
+    }
+
+    void OpenLog()
+    {
+        string log = gate.Local ? Path.Combine(gate.Campaign, "PragueDemo.log") : Path.Combine(gate.Home, "Setup.log");
+        if (File.Exists(log)) OpenPath(log);
+        else MessageBox.Show(this, "The log is created when you start the game.", Text);
+    }
+
     void Choose(string path)
     {
         string folder = Finder.Locate(path);
@@ -225,20 +241,23 @@ internal sealed class Launcher : Form
         pack.Text = stock ? "Use the original textures. Your installed HD pack stays available." :
             source.Length != 0 ? "Neural Redemption  /  " + source :
             "Uses Neural Redemption v1 if it is by the game or in Downloads, else original textures.";
+        SyncSettings();
     }
 
     void RefreshPaths()
     {
-        bool installed = File.Exists(Path.Combine(gate.Campaign, "Data", ".gate-source"));
+        bool installed = InstalledGame;
         string text = game.Text.Trim().Trim('"');
         play.Text = installed ? "Play" : "Set up & play";
-        status.Text = installed ? "Campaign installed. Your saves stay in your Windows profile." :
+        status.Text = gate.Local ? "Local campaign. Your saves stay beside Data." :
+            installed ? "Campaign installed. Your saves stay in your Windows profile." :
             Finder.IsGame(text) ? "Found your game. Allow 3 GB free, or 5 GB with HD." :
             text.Length == 0 ? "Show me your game: press Browse, or drag its folder here." :
             "That folder needs Levels.nob and Local_Eng.nob (the English game).";
+        SyncSettings();
     }
 
-    void OpenPath(string path)
+    internal void OpenPath(string path)
     {
         try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
         catch (Exception ex) { MessageBox.Show(this, ex.Message, Text); }
@@ -248,13 +267,14 @@ internal sealed class Launcher : Form
     {
         if (running) return;
         if (!licenses && String.IsNullOrWhiteSpace(game.Text)) { PickGame(); return; }
-        string located = Finder.Locate(game.Text);
+        string located = gate.Local ? null : Finder.Locate(game.Text);
         if (located != null) game.Text = located;
         gate.Game = game.Text.Trim().Trim('"');
         gate.Repair = repair;
         running = true;
-        foreach (Control c in Controls) if (c is Button || c is TextBox || c is CheckBox) c.Enabled = false;
+        EnableBasic(false);
         status.Text = "Checking the launcher files…";
+        Send(new { type = "busy", text = status.Text });
         bar.Visible = true;
         DoWorkEventHandler action = delegate {
             if (licenses) gate.InstallTools();
@@ -266,13 +286,14 @@ internal sealed class Launcher : Form
             worker.RunWorkerCompleted -= end;
             running = false;
             if (e.Error == null && !licenses) { Close(); return; }
-            foreach (Control c in Controls) if (c is Button || c is TextBox || c is CheckBox) c.Enabled = true;
+            EnableBasic(true);
             bar.Visible = false;
             Show();
             RefreshPaths();
+            Send(new { type = "idle" });
             if (e.Error != null)
             {
-                try { gate.Record(e.Error.ToString()); } catch (IOException) {}
+                LogProblem(e.Error);
                 status.Text = "Couldn’t finish. Check your choices or open the setup log.";
                 MessageBox.Show(this, e.Error.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }

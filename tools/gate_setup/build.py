@@ -3,12 +3,11 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
-import struct
 import subprocess
 import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
-from . import runtime
+from . import desktop, runtime
 
 HERE = Path(__file__).parent
 HOST = "x86_64-pc-windows-msvc"
@@ -118,36 +117,9 @@ def payload(stage, work):
     return hashlib.sha256(dst.read_bytes()).hexdigest()
 
 
-def launcher_icon(path):
-    """Draw the launcher's gold lozenge and ruby drop at Windows shell sizes."""
-    sizes = [16, 24, 32, 48, 64, 128]
-    header = bytearray(struct.pack("<HHH", 0, 1, len(sizes)))
-    images = bytearray()
-    for size in sizes:
-        bitmap = bytearray()
-        for row in reversed(range(size)):
-            y = (row + .5) * 2 / size - 1
-            for col in range(size):
-                x = (col + .5) * 2 / size - 1
-                d = 1.18 * abs(x) + abs(y)
-                color = (0, 0, 0, 0)
-                if d <= 1:
-                    color = (32, 16, 44, 255)
-                    if d > .83 or .55 < (x*x + y*y) ** .5 < .60:
-                        color = (111, 187, 233, 255)
-                    if (y <= .16 and abs(x) < (y + .48) * .44) or x*x + (y - .16)**2 < .078:
-                        color = (64, 40, int(189 + 65 * (y + .48)), 255)
-                bitmap.extend(color)
-        dib = struct.pack("<IIIHHIIIIII", 40, size, size * 2, 1, 32, 0, len(bitmap), 0, 0, 0, 0)
-        data = dib + bitmap + bytes(((size + 31) // 32) * 4 * size)
-        header.extend(struct.pack("<BBBBHHII", size, size, 0, 0, 1, 32, len(data),
-                                  6 + len(sizes) * 16 + len(images)))
-        images.extend(data)
-    path.write_bytes(header + images)
-
-
-def compile_launcher(work, version, sha=None):
+def compile_launcher(work, version, fetch, sha=None):
     csc = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    front = desktop.bundle(work, version, fetch)
     src = work / "version.cs"
     numeric = ".".join(str(min(65534, int(p))) for p in version.split(".")) + ".0"
     manifest = work / "launcher.manifest"
@@ -155,33 +127,40 @@ def compile_launcher(work, version, sha=None):
         "@VERSION@", numeric), encoding="utf-8")
     src.write_text(
         'using System.Reflection;\n[assembly:AssemblyTitle("Redemption Gate")]\n'
+        '[assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]\n'
         '[assembly:AssemblyProduct("Redemption Gate")]\n'
         f'[assembly:AssemblyFileVersion("{numeric}")]\n'
         f'[assembly:AssemblyInformationalVersion("{version}")]\n'
         'internal static class GateBuild {\n'
         f'    internal const string Version = "{version}", Hash = "{sha or ""}";\n'
+        f'    internal const string Front = "{front}";\n'
         '}\n', encoding="utf-8")
     exe = work / NAME
-    launcher_icon(work / "gate.ico")
-    sources = ([HERE / "play.cs"] if sha is None else [
-        "/resource:payload.zip,Gate.Payload", "/resource:files.txt,Gate.Files",
-        HERE / "launcher.cs", HERE / "window.cs", HERE / "finder.cs",
-    ])
+
+    sources = [HERE / name for name in ("launcher.cs", "window.cs", "finder.cs", "play.cs",
+                                        "surface.cs", "presenter.cs", "updates.cs")]
+    if sha:
+        sources.extend(["/resource:payload.zip,Gate.Payload", "/resource:files.txt,Gate.Files"])
     subprocess.run([csc, "/nologo", "/target:winexe", "/platform:x64", "/optimize+", "/debug-",
                     "/codepage:65001", "/warnaserror+", "/reference:System.IO.Compression.dll",
                     "/reference:System.Drawing.dll", "/reference:System.Windows.Forms.dll",
+                    "/reference:System.Web.Extensions.dll", "/reference:System.Net.Http.dll",
+                    *["/reference:" + name for name in desktop.MANAGED],
+                    "/resource:front.zip,Gate.Front", "/resource:front.txt,Gate.FrontFiles",
                     f"/win32manifest:{manifest}", f"/out:{exe}",
-                    "/win32icon:gate.ico", *sources, src], cwd=work, check=True)
+                    f"/win32icon:{HERE / 'launcher.ico'}", *sources, src], cwd=work, check=True)
     check_private(NAME, exe.read_bytes())
     return exe
 
 
-def local_play(version, dist):
+def local_play(version, dist, fetch):
     """Build only the local direct launcher, without touching an installer or profile."""
     dest = dist / "Launcher" / NAME
     dest.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as temp:
-        compile_launcher(Path(temp), version).replace(dest)
+        compile_launcher(Path(temp), version, fetch).replace(dest)
+    # Keep local mode even if a future update installs the full release EXE.
+    (dest.parent / "Gate.local").write_text("Redemption Gate\n", encoding="ascii")
     print(f"Built local Play launcher {dest}")
 
 
@@ -204,7 +183,7 @@ def package_gate(root, version, dist, fetch, checksum):
         stage_setup(stage, cache, fetch)
         sha = payload(stage, work)
         print(f"Verified offline payload {sha}", flush=True)
-        launcher = compile_launcher(work, version, sha)
+        launcher = compile_launcher(work, version, fetch, sha)
         readme = (HERE / "README.txt").read_text(encoding="utf-8").replace("@VERSION@", version)
         outer = work / final.name
         with ZipFile(outer, "w") as archive:

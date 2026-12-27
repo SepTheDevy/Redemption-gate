@@ -21,6 +21,24 @@
   Free. One EXE. Bring your own copy of the game from Steam or GOG.
 </p>
 
+**1.2.0 is in review.** The [latest public download](https://github.com/SepTheDevy/Redemption-gate/releases/latest) is still 1.1.0. The source here includes the new desktop launcher and game interface. [Read the changelog](CHANGELOG.md).
+
+<p align="center">
+  <img src="docs/media/launcher-1.2.png" alt="The 1.2 launcher with Play, game setup, saves and Updates beside a view of Prague" width="100%">
+</p>
+
+The new launcher brings the website's five locations, practice fight, controls and roadmap to the desktop. Open **Updates** to see changes. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
+
+<p align="center">
+  <img src="docs/media/bag-1.2.jpg" alt="Christof's new bag, character tabs, equipment and active effects" width="100%">
+  <img src="docs/media/menu-vienna-1.2.jpg" alt="Attack chances against a Vienna crossbowman" width="49%">
+  <img src="docs/media/boots-1.2.jpg" alt="The Examine panel with boot properties, powers and gem sockets" width="49%">
+</p>
+
+<details>
+<summary><b>Screens from the public 1.1.0 build</b></summary>
+<br>
+
 <p align="center">
   <img src="docs/media/fight.webp" alt="Every swing is a roll. A fight in the mod, with the turn order, the hotbar and the dice in the log." width="100%">
 </p>
@@ -40,7 +58,8 @@
   <img src="docs/media/talk.webp" alt="Choose your words: a conversation with Ecaterina and three replies" width="49%">
 </p>
 
-<p align="center"><sub>All of it is the released mod, with the optional HD textures and DLSS turned on.</sub></p>
+<p align="center"><sub>Captured with the optional HD textures and DLSS turned on.</sub></p>
+</details>
 
 ## Highlights
 
@@ -48,7 +67,8 @@
 - **Real dice.** Pools of d10s, parries, dodges, soak, aimed blows and up to four moves in one turn.
 - **A new screen** in the manner of Baldur's Gate, with a hotbar you fill yourself and keys you can change.
 - **Disciplines and firearms**, paid for in blood, Willpower and bullets.
-- **Gems, sockets and relics**, and an Armoury that compares them before you commit.
+- **Gems, sockets and relics** with equipment comparisons and item powers.
+- **A desktop launcher** with offline turn practice, searchable controls, a changelog and one-click updates.
 - **Enemies that think.** They flank, plan together, lose their nerve and run.
 - **New light.** Weather, blue night in the windows, ray tracing and DLSS.
 
@@ -82,7 +102,9 @@
 - Every command can be rebound, two keys each, with presets for Baldur's Gate 3 habits or the older keys.
 - Orders given while someone is still walking are kept. Other turns play at three speeds, and **Space** hurries them.
 - The interface is drawn at your screen's real resolution and scales from 80% to 200%. Saving happens in the background.
-- The bag, character sheet, map, journal and menus still use the older look.
+- Press **I** for the bag, **Tab** for the whole party, **N** for traits and **T** over an item to examine it.
+- Search and sort gear, select ranges with **Shift-click**, split stacks with **Shift-drag** and undo a move or trade with **Ctrl+Z**.
+- The map lists unexplored exits. The journal, conversations, saves, settings and help use the same keyboard navigation.
 
 **Disciplines, powers and firearms**
 
@@ -93,7 +115,7 @@
 **Gear, gems and relics**
 
 - Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
-- Gems to fit, pair, recut and be cursed by. The **Armoury** compares a change over five rounds before you commit.
+- Gems to fit, pair, recut and be cursed by. **Examine** shows each item's sockets and how often a bonus applies over five rounds.
 - Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
 - Eight named relics. Each exists once in a campaign and changes how one move works.
 - Old finds and plain weapons have habits of their own. Weapons and armour do not stack, and you can drop things and come back for them.
@@ -136,6 +158,7 @@
 | Inventory, map, journal | **I**, **M**, **J** |
 | Edit the lighting | **F7** |
 | Change any key | **F11** |
+| Search help | **F12** |
 
 The full list is in the [controls guide](docs/CONTROLS.md).
 
@@ -145,7 +168,7 @@ The full list is in the [controls guide](docs/CONTROLS.md).
 
 1. **Download** the ZIP from the [latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest) and extract it.
 2. Run **Redemption Gate.exe**. It finds your game, or you drag your game folder onto it.
-3. Press **Set up & play**.
+3. In 1.2, open **Game setup** and choose your textures. Press **Set up & play**.
 
 That is all. Your original game is only read, never changed. No game files are included, so you need your own English copy.
 
@@ -157,6 +180,7 @@ That is all. Your original game is only read, never changed. No game files are i
 |---|---|
 | The game | Your own English copy of *Vampire: The Masquerade – Redemption* (Steam or GOG) |
 | System | Windows 10 or 11, 64-bit, with .NET Framework 4.8 (part of current Windows) |
+| Desktop launcher | The animated view uses Microsoft Edge WebView2. Without it, the basic launcher still supports setup, play and updates. |
 | Graphics | A current driver with Vulkan. An RTX card is only needed for DLSS |
 | Disk | 3 GB free, or 5 GB with HD textures |
 
@@ -202,10 +226,11 @@ Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads fol
 <summary><b>Updating, saves and uninstalling</b></summary>
 <br>
 
-- **Update:** close the game and run the EXE from the newer release. Your saves stay.
-- **Repair:** the **Repair** button rebuilds the game files without touching your saves.
-- **Saves:** press **Open saves**, or look in `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
-- **Uninstall:** back up your saves, delete the two shortcuts, then delete `%LOCALAPPDATA%\Redemption Gate`.
+- **From 1.1**, download and run the new ZIP's EXE once it is released. Play once to refresh your shortcuts.
+- **From 1.2**, open **Updates** to read the changelog. Press **Update** to install a newer public Windows build. You can play offline if GitHub is unavailable.
+- **Repair** rebuilds the campaign files and keeps your saves.
+- **Open saves** takes you to `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
+- **To uninstall**, back up your saves, delete the two shortcuts, then delete `%LOCALAPPDATA%\Redemption Gate`.
 
 </details>
 

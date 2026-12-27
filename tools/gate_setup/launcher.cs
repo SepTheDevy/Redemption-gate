@@ -13,6 +13,7 @@ internal sealed class Gate
 {
     internal static readonly string Here = Path.GetDirectoryName(Application.ExecutablePath);
     internal readonly string Home, Runtime, Campaign;
+    internal readonly bool Local, Updated;
     internal string Game, Pack;
     internal bool Original, Repair, PrepareOnly, Verify;
     internal bool Shortcuts = true, Dropped;
@@ -22,6 +23,20 @@ internal sealed class Gate
 
     internal Gate(string[] args)
     {
+        Updated = Array.IndexOf(args, "--after-update") >= 0;
+        Local = GateBuild.Hash.Length == 0 || File.Exists(Path.Combine(Here, "Gate.local"));
+        if (Local)
+        {
+            if (args.Length != 0 && !(Updated && args.Length == 1) && args[0] != "--basic")
+                throw new ArgumentException("This is the local Play launcher.");
+            Home = Here;
+            Campaign = Runtime = Play.Root;
+            Game = Path.Combine(Campaign, "Data");
+            Pack = "";
+            Shortcuts = false;
+            log = Path.Combine(Home, "Launcher.log");
+            return;
+        }
         string profile = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         Home = Path.Combine(profile, "Redemption Gate");
         // Keep diagnostic installs separate from a real Windows profile.
@@ -55,6 +70,7 @@ internal sealed class Gate
         {
             switch (args[i])
             {
+                case "--basic": case "--after-update": break;
                 case "--profile": if (!diagnostic) throw new ArgumentException("Profile needs a diagnostic mode."); i++; break;
                 case "--prepare-only": PrepareOnly = true; break;
                 case "--verify": Verify = true; break;
@@ -96,7 +112,7 @@ internal sealed class Gate
         get { return String.Equals(Here, Home, StringComparison.OrdinalIgnoreCase); }
     }
 
-    private static string Quote(string value)
+    internal static string Quote(string value)
     {
         if (value.IndexOfAny(new [] {'"', '\n', '\r', '\0'}) >= 0)
             throw new ArgumentException("Choose a valid Windows path.");
@@ -115,16 +131,16 @@ internal sealed class Gate
         Progress(line);
     }
 
-    private static string Sha(Stream input)
+    internal static string Sha(Stream input)
     {
         using (var alg = SHA256.Create())
             return BitConverter.ToString(alg.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
     }
 
-    private static bool Intact(string folder)
+    internal static bool Intact(string folder, string resource)
     {
         // Verify the embedded manifest before trusting a previously unpacked tool.
-        using (Stream stream = typeof(Gate).Assembly.GetManifestResourceStream("Gate.Files"))
+        using (Stream stream = typeof(Gate).Assembly.GetManifestResourceStream(resource))
         using (var reader = new StreamReader(stream, Encoding.UTF8))
         {
             string line;
@@ -134,7 +150,8 @@ internal sealed class Gate
                 string path = Path.Combine(folder, name);
                 if (!File.Exists(path)) return false;
                 // The LGPL components may be replaced by the user.
-                if (name == "soft_oal.dll" || name == "libmp3lame.dll" || name == "ffmpeg.exe") continue;
+                if (resource == "Gate.Files" &&
+                    (name == "soft_oal.dll" || name == "libmp3lame.dll" || name == "ffmpeg.exe")) continue;
                 using (var input = File.OpenRead(path))
                     if (Sha(input) != line.Substring(0, 64)) return false;
             }
@@ -155,7 +172,7 @@ internal sealed class Gate
 
     internal void InstallTools()
     {
-        if (Intact(Runtime)) return;
+        if (Local || Intact(Runtime, "Gate.Files")) return;
         Report("Unpacking the engine and offline tools");
         string temp = Runtime + "-" + Guid.NewGuid().ToString("N");
         Directory.CreateDirectory(temp);
@@ -179,7 +196,7 @@ internal sealed class Gate
                     }
                 }
             }
-            if (!Intact(temp)) throw new InvalidDataException("Engine verification failed. Extract the launcher again.");
+            if (!Intact(temp, "Gate.Files")) throw new InvalidDataException("Engine verification failed. Extract the launcher again.");
             if (Directory.Exists(Runtime)) MoveRuntime(Runtime, Runtime + ".old-" + Guid.NewGuid().ToString("N"));
             MoveRuntime(temp, Runtime);
         }
@@ -228,6 +245,11 @@ internal sealed class Gate
 
     internal void Run(Action playing)
     {
+        if (Local)
+        {
+            Play.Run(null, playing);
+            return;
+        }
         File.WriteAllText(log, "Redemption Gate " + GateBuild.Version + "   " + DateTime.Now + Environment.NewLine);
         if (String.IsNullOrWhiteSpace(Game))
             throw new InvalidDataException("Redemption was not found on this PC. Install it from Steam or GOG, or pick its folder.");
@@ -250,7 +272,15 @@ internal sealed class Gate
         }
         string data = Path.Combine(Campaign, "Data");
         args = "silver-mines " + Quote(data) + " --prague-profile --main-menu";
-        if (Verify) args += " --verify --ui-only" + (Directory.Exists(Path.Combine(data, "HD")) ? " --hd-test" : "");
+        if (Verify)
+        {
+            // Exercise the current HUD without touching a real slot or invoking the old HUD tests.
+            string checks = Directory.CreateDirectory(Path.Combine(Campaign, "target")).FullName;
+            string script = Path.Combine(checks, "launcher-check.ui");
+            File.WriteAllText(script, "new-screen\nsettings PragueSaves\nsize 1280x720\nwait 6000\nshot launcher\n");
+            args += " --verify --new-screen --ui-script " + Quote(script)
+                + (Directory.Exists(Path.Combine(data, "HD")) ? " --hd-test" : "");
+        }
         Report(Verify ? "Verifying the campaign" : "Starting Redemption Gate");
         playing();
         RunTool("RedemptionGate.exe", args, true);
@@ -260,6 +290,12 @@ internal sealed class Gate
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == "--verify-slot" &&
+            (GateBuild.Hash.Length == 0 || File.Exists(Path.Combine(Here, "Gate.local"))))
+        {
+            try { return Play.Run(args[1], delegate {}); }
+            catch (Exception) { return 1; }
+        }
         bool silent = Array.IndexOf(args, "--verify") >= 0 || Array.IndexOf(args, "--prepare-only") >= 0;
         Gate gate = null;
         try
@@ -272,10 +308,16 @@ internal sealed class Gate
             bool owner;
             using (var mutex = new Mutex(true, @"Local\RedemptionGate-" + key, out owner))
             {
+                if (!owner && gate.Updated)
+                {
+                    try { owner = mutex.WaitOne(15000); }
+                    catch (AbandonedMutexException) { owner = true; }
+                }
                 if (!owner) throw new InvalidOperationException("Redemption Gate is already open for this Windows profile.");
                 if (silent) gate.Run(delegate {});
-                else Application.Run(new Launcher(gate));
+                else Application.Run(new Launcher(gate, Array.IndexOf(args, "--basic") >= 0));
                 GC.KeepAlive(mutex);
+                mutex.ReleaseMutex();
             }
             return 0;
         }
