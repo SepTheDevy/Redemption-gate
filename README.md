@@ -21,24 +21,6 @@
   Free. One EXE. Bring your own copy of the game from Steam or GOG.
 </p>
 
-**1.2.0 is in review.** The [latest public download](https://github.com/SepTheDevy/Redemption-gate/releases/latest) is still 1.1.0. The source here includes the new desktop launcher and game interface. [Read the changelog](CHANGELOG.md).
-
-<p align="center">
-  <img src="docs/media/launcher-1.2.png" alt="The 1.2 launcher with Play, game setup, saves and Updates beside a view of Prague" width="100%">
-</p>
-
-The new launcher brings the website's five locations, practice fight, controls and roadmap to the desktop. Open **Updates** to see changes. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
-
-<p align="center">
-  <img src="docs/media/bag-1.2.jpg" alt="Christof's new bag, character tabs, equipment and active effects" width="100%">
-  <img src="docs/media/menu-vienna-1.2.jpg" alt="Attack chances against a Vienna crossbowman" width="49%">
-  <img src="docs/media/boots-1.2.jpg" alt="The Examine panel with boot properties, powers and gem sockets" width="49%">
-</p>
-
-<details>
-<summary><b>Screens from the public 1.1.0 build</b></summary>
-<br>
-
 <p align="center">
   <img src="docs/media/fight.webp" alt="Every swing is a roll. A fight in the mod, with the turn order, the hotbar and the dice in the log." width="100%">
 </p>
@@ -58,8 +40,11 @@ The new launcher brings the website's five locations, practice fight, controls a
   <img src="docs/media/talk.webp" alt="Choose your words: a conversation with Ecaterina and three replies" width="49%">
 </p>
 
-<p align="center"><sub>Captured with the optional HD textures and DLSS turned on.</sub></p>
-</details>
+<p align="center"><sub>All of it is the released mod, with the optional HD textures and DLSS turned on.</sub></p>
+
+**Version 1.2.0 is in review.** The pictures above show [1.1.0, the latest public download](https://github.com/SepTheDevy/Redemption-gate/releases/latest). The source includes the redesigned game windows and Windows launcher. See the [1.2 preview](https://septhedevy.github.io/Redemption-gate/#roadmap/preview) or [read the changelog](CHANGELOG.md).
+
+The new launcher brings five locations, a practice fight, searchable controls and the roadmap to the desktop. **Updates** shows the changelog. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
 
 ## Highlights
 
