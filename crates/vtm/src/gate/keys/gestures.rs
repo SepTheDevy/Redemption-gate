@@ -178,7 +178,12 @@ pub(super) const GESTURES: &[(&str, &str, &str)] = &[
     (
         "Party",
         "Right-click a portrait",
-        "Wait here, follow, open the Bag, gather the group and more.",
+        "Choose a formation, give orders or open the Bag.",
+    ),
+    (
+        "Party",
+        "Ctrl + drag on open ground",
+        "Select who walks together. Group brings everyone back.",
     ),
     (
         "Party",

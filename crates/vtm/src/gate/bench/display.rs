@@ -377,8 +377,8 @@ impl Gate {
                 if hot { IVORY } else { col },
                 BODY,
             );
-            if let Some(r) = p.inscription() {
-                pip(c, 363, y + 14, 6, r.colour(), r.gift.rare());
+            if let Some(r) = p.heading() {
+                pip(c, 363, y + 14, 6, r.colour, r.rare);
             }
             if p.curse.is_some() {
                 pip(c, 379, y + 14, 6, RED, true);
@@ -447,20 +447,13 @@ impl Gate {
             "In pack"
         };
         c.txt(505, 245, state, if active { MINT } else { DIM }, BODY);
-        if let Some(r) = p.inscription().or_else(|| p.bond()) {
-            let x = if stored || worn && !active { 630 } else { 580 };
-            c.txt(
-                x,
-                245,
-                &c.fit(
-                    r.gift.name(),
-                    BODY,
-                    if base.class() > 0 { 739 - x } else { 836 - x },
-                ),
-                r.colour(),
-                BODY,
-            );
-            c.tooltip([x, 226, 837 - x, 27], r.gift.name(), r.explain());
+        let link = || p.bond().map(triggers::Heading::rule);
+        if let Some(r) = p.heading().or_else(link) {
+            // A pair has a long name. It starts right behind the state.
+            let x = 505 + c.width(BODY, state) + 16;
+            let end = if base.class() > 0 { 739 } else { 836 };
+            line(c, x, 245, &r.name, end - x, r.colour);
+            c.tooltip([x, 226, 837 - x, 27], r.name, r.detail);
         }
         if base.class() > 0 {
             c.right(

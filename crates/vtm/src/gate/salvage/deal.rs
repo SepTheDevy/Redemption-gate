@@ -562,7 +562,7 @@ mod tests {
         assert!(Gate::new(1, c.clone(), None).stage_company(install, &mut world));
         let mut r = crate::game::rehearsal_unseen(install, world);
         let mut g = Gate::new(1, c.clone(), None);
-        g.prepare(&mut r, install);
+        g.prepare_unseen(&mut r, install);
         (g, r)
     }
     fn of(id: &str, stem: &str) -> bool {

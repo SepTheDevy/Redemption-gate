@@ -8,7 +8,7 @@ use crate::gate::{
     ui::{Ui, ask::Ask, gesture::Ms, spot::Track, tip::Row, view::bits::Life},
 };
 use crate::gate::{
-    METRE, Pos,
+    METRE, Pos, distance,
     story::{
         notes::{MARKS, MarkKind},
         places::{Sign as Kind_, Spot as Place},
@@ -19,6 +19,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 mod plan;
 mod side;
+pub(in crate::gate) use side::row_below;
 
 /// Whether this window has taken over from the old one.
 pub const READY: bool = true;
@@ -178,6 +179,53 @@ impl State {
         let reach = 8. / self.view?.scale.max(0.001);
         g.map_ground(self.place(g, at)?, reach)
     }
+}
+
+/// A player can double-click either the row in the list or its marker.
+/// Only offer controls that correspond to a place actually revealed on this map.
+/// The first paint measures the map. Only the next one has its list of places.
+pub(in crate::gate) fn populated(g: &Gate) -> bool {
+    let m = &g.ui.screen.windows.map;
+    m.open && !m.fresh && m.view.is_some() && m.level == level_name(g)
+}
+
+/// Travel to the edge of known ground using a "Way to the …" row.
+/// The real map must expose it and allow walking there.
+pub(in crate::gate) fn explore_towards(g: &Gate, goal: Pos) -> Option<Id> {
+    let m = &g.ui.screen.windows.map;
+    let tree = g.map.tree(goal);
+    m.spots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| {
+            s.sign == Kind_::Unseen && s.walk.is_ok() && distance(g.hero().at, s.stand) > METRE
+        })
+        .min_by_key(|(_, s)| {
+            (
+                tree.cost[g.map.locate(s.stand).0],
+                distance(goal, s.stand) as u32,
+            )
+        })
+        .map(|(i, _)| Id::Row(List::Places, i as u32))
+}
+
+pub(in crate::gate) fn destinations(g: &Gate, a: Action) -> Vec<(Id, bool)> {
+    let m = &g.ui.screen.windows.map;
+    let button = |n| Id::Button(Button::Other(n));
+    if a == Action::Route {
+        return vec![(button(GOAL), true), (button(RESULTS), false)];
+    }
+    m.spots
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| s.action == Some(a))
+        .flat_map(|(i, _)| {
+            [
+                (Id::Row(List::Places, i as u32), true),
+                (button(MARKERS + i as u16), true),
+            ]
+        })
+        .collect()
 }
 
 /// What the tests look at.

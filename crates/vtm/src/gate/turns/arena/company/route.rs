@@ -133,6 +133,7 @@ pub(super) fn play(mut stop: impl FnMut(&mut Campaign, &Step) -> bool) -> Option
     None
 }
 /// Play until this encounter's room holds a group that `suits`.
+#[cfg(test)]
 pub(super) fn walk(e: &Encounter, suits: impl Fn(&[usize]) -> bool) -> Option<Campaign> {
     play(|c, step| {
         let Fight(f) = step else { return false };

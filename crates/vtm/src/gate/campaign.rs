@@ -52,6 +52,8 @@ pub struct Campaign {
     pub loot_seed: u64,
     #[serde(default)]
     pub(super) armoury: super::inventory::rewards::Ledger,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) heirlooms: Vec<super::relics::heirs::Growth>,
     #[serde(default)]
     pub(super) journey: super::prague::Journey,
     pub floor: u8,
@@ -118,6 +120,7 @@ impl Default for Campaign {
             study: vec![],
             loot_seed: 0,
             armoury: Default::default(),
+            heirlooms: Vec::new(),
             journey: Default::default(),
             floor: 1,
             at: None,
@@ -320,6 +323,7 @@ impl Campaign {
             && self.unique_pieces()
             && super::salvage::valid(&self.searched)
             && self.armoury.valid(&self.searched)
+            && super::relics::heirs::valid(&self.heirlooms)
             && self.at.is_none_or(|p| p.iter().all(|v| v.abs() < 10000.))
             && self.floors.iter().zip(ROSTER).all(|(f, n)| {
                 f.ammo.is_empty()

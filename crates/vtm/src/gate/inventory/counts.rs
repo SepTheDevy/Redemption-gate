@@ -12,7 +12,7 @@ pub fn serialize<S: Serializer>(counts: &Counts, serializer: S) -> Result<S::Ok,
 }
 pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Counts, D::Error> {
     let mut items = Vec::<u16>::deserialize(deserializer)?;
-    if matches!(items.len(), 22 | 46 | 48 | 49 | 50 | 65 | 66 | 175) {
+    if matches!(items.len(), 22 | 46 | 48 | 49 | 50 | 65 | 66 | 175 | 183) {
         items.resize(Item::ALL.len(), 0);
     }
     items

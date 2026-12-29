@@ -107,6 +107,13 @@ pub struct Items {
     said: Option<(String, Say)>,
 }
 impl Items {
+    pub(super) fn first_site(&self) -> Option<usize> {
+        self.near.iter().find_map(|n| match n.place.from {
+            Holder::Site(k) => Some(k),
+            _ => None,
+        })
+    }
+
     pub fn list(&self, grid: Grid) -> Option<&List> {
         self.lists.iter().find(|l| l.deal.grid == grid)
     }

@@ -61,6 +61,10 @@ pub(in crate::gate) fn holds(g: &Gate) -> bool {
     let s = &g.ui.screen.windows.menus.ask;
     s.pending.is_some() || s.open.is_some()
 }
+pub(in crate::gate) fn question(g: &Gate) -> Option<Panel> {
+    let open = g.ui.screen.windows.menus.ask.open?;
+    (g.ui.ask.as_ref()?.then == Then::Game(open.number())).then(|| open.panel())
+}
 
 fn build(g: &Gate, q: Question) -> Ask {
     let then = Then::Game(q.number());

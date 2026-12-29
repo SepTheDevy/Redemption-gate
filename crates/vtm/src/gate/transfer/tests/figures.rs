@@ -19,6 +19,8 @@ fn arena() -> (Gate, Handle) {
     foe.assign(Role::Resident(Resident::Adept), &g.campaign);
     foe.f = Fighter {
         vampire: false,
+        // The unopposed comparison assumes no parrying weapon or cover.
+        weapon: dark_ages::Weapon::Unarmed,
         ..dark_ages::KNIGHT
     };
     foe.engaged = true;
@@ -45,7 +47,7 @@ fn fought(g: &mut Gate, i: usize) -> Figures {
     let guard = |d| g.defending(foe, i, d).defense_pool(d) as f32;
     [
         f.attack_pool(a) as f32,
-        a.base_damage(f) as f32,
+        a.damage_pool(f, 1) as f32,
         guard(Defense::Parry(0)),
         guard(Defense::Block(0)),
         guard(Defense::Dodge(0)),
@@ -53,6 +55,15 @@ fn fought(g: &mut Gate, i: usize) -> Figures {
         own.soak(dark_ages::Damage::Bashing, 0, false) as f32,
         own.initiative(0).0 as f32,
         g.geared(i).movement(),
+        own.soak(dark_ages::Damage::Aggravated, 0, false).into(),
+        a.automatic_damage(f, 1).min(a.damage_pool(f, 1)).into(),
+        Attack::Strike.sure_soak(own).into(),
+        a.difficulty(f, g.units[foe].f).into(),
+        Attack::Strike.soak_difficulty(own).into(),
+        own.strength.into(),
+        own.dex.into(),
+        own.stamina.into(),
+        own.armor.into(),
         b.weight(),
     ]
 }

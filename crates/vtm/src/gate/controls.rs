@@ -3,6 +3,7 @@ use super::transfer::{Holder, Pick};
 use super::ui::sounds::Sound as Heard;
 use super::*;
 use render::world3d::projection::View;
+mod steering;
 impl Item {
     /// Is gone after it was used. The torch only goes on and off, gems and
     /// scrolls open the Armoury and the rest has no use of its own.
@@ -46,7 +47,7 @@ impl Gate {
     /// A bow with arrows, or a loaded gun that is out and that the hero can use.
     pub(super) fn takes_aim(&self) -> bool {
         let b = &self.campaign.bag;
-        b.worn(Item::Bow) && b.count(Item::Arrow) > 0
+        b.bow().is_some() && b.count(Item::Arrow) > 0
             || b.ranged
                 && b.gun()
                     .is_some_and(|g| self.hero().f.mods.firearms > 0 && b.load(g).total() > 0)
@@ -490,6 +491,30 @@ impl Gate {
                 return;
             }
             Divider(_) => return,
+            WalkKeys => {
+                if !self.settings.taste.walking && !self.keys.walk_bound() {
+                    self.note =
+                        "Choose New or Classic keys, or assign non-arrow directions.".into();
+                    return;
+                }
+                self.step_setting("walk_keys", 1);
+                self.note = if self.settings.taste.walking {
+                    "Direction keys move the leader. Arrow keys pan the camera."
+                } else {
+                    "Direction keys pan the camera."
+                }
+                .into();
+                return;
+            }
+            Formation(shape) => {
+                self.set_setting("formation", shape as i32);
+                if self.team() > 1 && self.order_block().is_none() {
+                    self.halt_followers(h);
+                    self.formation_held = false;
+                }
+                self.note = format!("{} formation.", shape.name());
+                return;
+            }
             Tactical => {
                 self.hud.tactical = !self.hud.tactical;
                 h.run(|r, _| r.camera.set_mines_overhead(self.hud.tactical));
@@ -809,7 +834,9 @@ impl Gate {
             }
             Prepare | Restart => {
                 self.retry_in_pack = cmd == Prepare;
-                self.reload = Some(self.checkpoint.clone());
+                let mut next = self.checkpoint.clone();
+                next.remember_deeds(&self.campaign);
+                self.reload = Some(next);
                 return;
             }
             Save => {
@@ -1654,6 +1681,10 @@ impl Gate {
             if a == Action::End && self.end_pressed() {
                 return;
             }
+            if a == Action::WalkKeys {
+                // Releasing Ctrl before W must not start a walk.
+                self.keys.taken.push(k);
+            }
             if a == Action::Examine {
                 if self.hud.pinned.take().is_some() {
                     return;
@@ -1712,6 +1743,7 @@ impl Gate {
         let motion = input.take_mouse_delta();
         let cursor = input.cursor();
         self.hud.point(self.layout(), input.cursor_share());
+        self.offer_trophy();
         self.watch_windows(h);
         if self.cinematic() {
             let mut command = None;
@@ -1752,7 +1784,7 @@ impl Gate {
             self.mouse_rests(h, input);
             self.held_keys(h, input);
             h.run(|r, _| {
-                if self.story.talk.is_some() || self.story.shop.is_some() {
+                if self.story.talk.is_some() || self.story.shop.is_some() || self.story.in_shot() {
                     r.camera.set_dialogue_viewport(self.target_size());
                 } else {
                     r.camera.set_mines_viewport(self.target_size(), 0.);
@@ -1857,6 +1889,9 @@ impl Gate {
         }
         let wheel = self.wheel_in_world();
         let runs = self.world_runs();
+        if self.reload.is_none() && !self.exit {
+            self.steer(h, input, runs);
+        }
         if self.panel == Panel::World && self.reload.is_none() && !self.exit {
             if runs {
                 self.hold_to_walk(h, cursor, input.button_down(MouseButton::Left), dt);
@@ -1864,7 +1899,10 @@ impl Gate {
                 self.hud.world.follow = None;
             }
             let exploring = self.phase == Phase::Explore && !self.rules.stepping;
-            if exploring && let Some(v) = &mut self.campaign.journey.vitae {
+            if runs
+                && exploring
+                && let Some(v) = &mut self.campaign.journey.vitae
+            {
                 v.elapsed(dt);
             }
             if runs {
@@ -1918,10 +1956,9 @@ impl Gate {
             }
             let axis =
                 |a, b| f32::from(self.keys.down(input, a)) - f32::from(self.keys.down(input, b));
-            let (fwd, side) = (
-                axis(Bind::Forward, Bind::Backward),
-                axis(Bind::Right, Bind::Left),
-            );
+            let [fwd, side] = self
+                .keys
+                .directions(input, self.settings.taste.walking, false);
             let dt_s = dt.min(100) as f32 / 1000.;
             if fwd != 0. || side != 0. {
                 let old = self.hud.anchor.unwrap_or(pos);
@@ -1939,21 +1976,26 @@ impl Gate {
                             + right[k] * side);
                 }
                 let d = distance(pos, anchor);
-                if d > 900. {
-                    anchor = nav::mix(pos, anchor, 900. / d);
+                let limit = if self.open_room() || self.calm() {
+                    900.
+                } else {
+                    h.run(|r, _| {
+                        if let Some((eye, ring)) = &r.scene.horizon
+                            && (eye[0] - pos[0]).hypot(eye[1] - pos[1]) < 2.
+                        {
+                            anchor = nav::Map::pan_visible(pos, anchor, ring);
+                        }
+                    });
+                    self.sight_radius().min(900.)
+                };
+                if d > limit {
+                    anchor = nav::mix(pos, anchor, limit / d);
                 }
-                // Follow ramps and stairs without snapping across gaps or
-                // changing to a different storey at a tunnel crossing.
-                let (_, floor) = self.map.locate(anchor);
-                if (floor[0] - anchor[0]).hypot(floor[1] - anchor[1]) < 1.
-                    && (floor[2] - anchor[2]).abs() < 24.
-                {
-                    anchor[2] = floor[2];
-                }
+                let anchor = self.map.pan_floor(old, anchor);
                 let p = h
                     .camera(|camera, world| camera.pan_anchor(world, old, anchor))
                     .unwrap_or(old);
-                self.hud.anchor = Some(self.map.pan_stop(old, p));
+                self.hud.anchor = Some(self.map.pan_floor(old, self.map.pan_stop(old, p)));
             }
             if let Some(anchor) = self.hud.anchor {
                 if distance(pos, anchor) > 1150. {
@@ -1969,6 +2011,7 @@ impl Gate {
                 [0.; 2]
             };
             orbit[0] += axis(Bind::RotateLeft, Bind::RotateRight) * 115. * dt_s;
+            orbit[1] += axis(Bind::TiltUp, Bind::TiltDown) * 54. * dt_s;
             let zoom = wheel + axis(Bind::ZoomIn, Bind::ZoomOut) * 7. * dt_s;
             let outdoors = self.lab.place.prague_day();
             use vtm_game::camera::Framing;
@@ -1987,6 +2030,14 @@ impl Gate {
                     let mut cam = std::mem::take(&mut r.camera);
                     cam.set_followed(&crate::game::View::of(r, install), subject);
                     r.camera = cam;
+                }
+                if !self.hud.tactical && r.camera.mode() == vtm_game::camera::CameraMode::Follow {
+                    orbit[1] += steering::tilt(
+                        &mut self.hud.world.applied_tilt,
+                        self.map.serial,
+                        self.settings.taste.tilt,
+                        r.camera.follow().pitch,
+                    );
                 }
                 r.camera.frame_opponent(opponent);
                 r.camera

@@ -177,7 +177,7 @@ impl Gate {
         } else if self.relic(i, Item::Yew)
             && bag.ranged
             && !bag.sheathed
-            && bag.worn(Item::Bow)
+            && bag.bow().is_some()
             && bag.count(Item::Arrow) > 0
         {
             Some((Item::Yew, Attack::Shot))

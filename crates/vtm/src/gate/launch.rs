@@ -535,14 +535,26 @@ pub fn launch(args: &[String]) -> Result<(), String> {
         let n = campaign.floor;
         let (level, scene) = campaign.scene();
         let beginning = campaign.journey.room == prague::Room::Night && campaign.at.is_none();
-        campaign.number_goods();
-        let mut gate = Gate::new(seed, campaign, saves.clone());
-        // The new screen is the one to play with. --old-screen is the way back.
-        // The checks press fixed places of the old one until they ask for the new.
+        let mut gate = Gate::enter_campaign(seed, campaign, saves.clone());
+        // Play always uses the current screen. Archived rehearsal scripts and
+        // comparison checks can still exercise the previous drawing path.
         gate.hud.new_screen = match &script {
             Some(s) => s.new_screen(),
-            None => !verify && !args.iter().any(|a| a == "--old-screen"),
+            None => !verify,
         } || args.iter().any(|a| a == "--new-screen");
+        if verify
+            && startup
+            && gate.hud.new_screen
+            && script.is_none()
+            && load_check.is_none()
+            && check_save.is_none()
+            && test.welcome == 0
+        {
+            gate.settings.exploding = !test.book;
+            gate.settings.double_health = test.double_health;
+            gate.settings.level = test.level;
+            gate.save_interface();
+        }
         let whole = args.iter().any(|a| a == "--main-menu");
         gate.menu.story = if verify {
             whole || test.story.enabled || load_check.is_some() || restart == Action::Story
@@ -683,6 +695,7 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                 }
                 if !g.fresh && g.resume.is_none() && g.campaign.loot_seed == next.loot_seed {
                     g.sync_xp(next.xp(), "Chronicle");
+                    g.announce_heirlooms(&next);
                 }
                 if lighting {
                     review = Some((std::mem::take(&mut g.lab), g.settings.clone()));
@@ -878,14 +891,24 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                         shot = Some("continue".to_string());
                     }
                     3 => click_action(g, &mut eng.core.input, restart, tick)?,
+                    4 if g.new_screen() && g.ui.ask.is_none() && tick < 24 => legacy_step -= 1,
                     4 => {
-                        if g.panel != Panel::Confirm {
-                            return Err("New did not ask before replacing the autosave".into());
+                        if g.shown_panel() != Panel::Confirm {
+                            return Err(format!(
+                                "New did not ask before replacing the autosave. {:?}, active {:?}, question {}, {}",
+                                g.shown_panel(),
+                                g.ui.windows.front(),
+                                g.ui.ask.is_some(),
+                                g.note
+                            ));
                         }
                         press(&mut eng.core.input, Dik::ESCAPE, tick);
                     }
+                    5 if g.new_screen() && g.shown_panel() != Panel::Start && tick < 32 => {
+                        legacy_step -= 1
+                    }
                     5 => {
-                        if g.panel != Panel::Start
+                        if g.shown_panel() != Panel::Start
                             || &Campaign::read(&g.saves.as_ref().unwrap().join("autosave.json"))?
                                 != c
                         {
@@ -894,6 +917,13 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                             );
                         }
                         click_action(g, &mut eng.core.input, Action::Open(Panel::Saves), tick)?;
+                    }
+                    6 if g.new_screen() => {
+                        g.settle_slots();
+                        shot = Some("load-menu".to_string());
+                        if !choose_save(g, &mut eng.core.input, 0, tick)? && tick < 64 {
+                            legacy_step -= 1;
+                        }
                     }
                     6 => {
                         shot = Some("load-menu".to_string());
@@ -904,6 +934,7 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                             click_action(g, &mut eng.core.input, Action::ReadSlot(0), tick)?;
                         }
                     }
+                    7 if g.new_screen() && g.startup && tick < 64 => legacy_step -= 1,
                     7 => shot = Some("resume".to_string()),
                     8 | 19 => {
                         // Exploration advances between the load and the proof frame.
@@ -1002,6 +1033,8 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                     22 if play_save => test.continue_run(g)?,
                     22 => break 'load,
                     9 => click_action(g, &mut eng.core.input, Action::Title, tick)?,
+                    11 if g.new_screen() && g.ui.ask.is_none() && tick < 90 => legacy_step -= 1,
+                    11 if g.new_screen() => click_spot(g, &mut eng.core.input, "Answer(0)", tick)?,
                     10 | 11 => click_action(g, &mut eng.core.input, restart, tick)?,
                     12 if restart == Action::Story => {
                         if !g.cinematic() || g.campaign.journey.room != prague::Room::Night {
@@ -1023,6 +1056,13 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                         press(&mut eng.core.input, Dik::ESCAPE, tick);
                     }
                     14 => click_action(g, &mut eng.core.input, Action::Open(Panel::Saves), tick)?,
+                    15 if g.new_screen() => {
+                        g.settle_slots();
+                        if g.desk.slots.get(6).is_none_or(|s| s.damaged.is_some()) {
+                            return Err("Missing Previous checkpoint".into());
+                        }
+                        shot = Some("previous".to_string());
+                    }
                     15 => {
                         if !g.hud.slots.get(6).is_some_and(|s| s.loadable)
                             || g.hud.regions().any(|(_, a)| a == Action::WriteSlot(6))
@@ -1031,6 +1071,16 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                         }
                         shot = Some("previous".to_string());
                     }
+                    16 if g.new_screen() => {
+                        if !choose_save(g, &mut eng.core.input, 6, tick)? && tick < 144 {
+                            legacy_step -= 1;
+                        }
+                    }
+                    17 if g.new_screen() => {
+                        if g.ui.ask.is_some() {
+                            click_spot(g, &mut eng.core.input, "Answer(0)", tick)?;
+                        }
+                    }
                     16 | 17 => click_action(g, &mut eng.core.input, Action::ReadSlot(6), tick)?,
                     _ => {}
                 }
@@ -1038,7 +1088,7 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                 eng.core.want_capture = true;
             } else if continuous
                 && audit.phase == 0
-                && g.panel == Panel::Victory
+                && g.shown_panel() == Panel::Victory
                 && test.complete(g)?
             {
                 // Use the same Return to Prague button as the player. A broken
@@ -1057,7 +1107,17 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                 g.hud.views.capture = true;
             } else if audit.phase > 0 {
                 let handle = eng.hooks.game.live().ok_or("Missing chapter world")?;
-                if !motion.as_mut().is_some_and(|m| m.begin(g)) {
+                // A new choice starts its short guard on the first *paint*.
+                // Let that happen before counting an answer in a branch.
+                let choice = g
+                    .story
+                    .talk
+                    .as_ref()
+                    .filter(|t| t.waiting && g.new_screen());
+                let asking = choice.is_some();
+                let guarded =
+                    choice.is_some_and(|t| !t.pages.open(g.ui.wire.now)) || waiting_for_paint(g);
+                if !guarded && !motion.as_mut().is_some_and(|m| m.begin(g)) {
                     shot = audit.step(
                         g,
                         &mut eng.core.input,
@@ -1087,6 +1147,9 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                 eng.core.want_capture = shot.is_some()
                     || frame
                     || tick == 2
+                    || asking
+                    || g.new_screen()
+                        && (g.ui.windows.any() || g.ui.ask.is_some() || g.ui.menu.is_some())
                     || (audit.company_test && !audit.formed)
                     || (audit.powers.enabled
                         && !audit.powers.verified()
@@ -1505,6 +1568,9 @@ impl Check {
         Ok(())
     }
     fn complete(&self, g: &Gate) -> Result<bool, String> {
+        if g.waiting_for_results() || waiting_for_paint(g) {
+            return Ok(false);
+        }
         if self.story.torch_complete {
             return Ok(true);
         }
@@ -1543,7 +1609,7 @@ impl Check {
         }
         if self.frames > 55000 || self.retries > 30 || self.stalls > 240 || g.round > 70 {
             return Err(format!(
-                "Test stalled at {:?}, {} {:?} / {} / {:?} / {} / {} / {:?}",
+                "Test stalled at {:?}, {} {:?} / {} / {:?} / {} / {} / {:?}, {:?}, menu {:?}, armed {:?}, acted {}, shots {:?}",
                 g.hero().at,
                 g.campaign.title(),
                 g.phase,
@@ -1552,10 +1618,15 @@ impl Check {
                     .map(|i| (g.units[i].key, g.units[i].at, g.range(i))),
                 g.campaign.total(),
                 g.round,
-                self.visited
+                self.visited,
+                g.shown_panel(),
+                g.menu_words(),
+                g.armed,
+                g.hero().acted,
+                self.shots
             ));
         }
-        if self.routed && g.panel == Panel::Victory && self.shots.contains("victory") {
+        if self.routed && g.shown_panel() == Panel::Victory && self.shots.contains("victory") {
             let saved = Campaign::read(&g.saves.as_ref().unwrap().join("autosave.json"))?;
             if self.story.enabled
                 && (!self.story.checked_mines
@@ -1605,7 +1676,7 @@ impl Check {
                 return Err("Missed the direct reaction strip.".into());
             }
             println!(
-                "Answered from the original hotbar with the separate defense strip and recent log open."
+                "Answered a reaction with the defense controls, hotbar and recent log visible."
             );
             if self.expanded {
                 println!(
@@ -1707,7 +1778,8 @@ impl Check {
             && self.probe >= PROBES
             && (g.campaign.total() < 2
                 || (g.campaign.floor == 2 && g.campaign.level().defeated.len() < 2)
-                || g.campaign.floor == 3 && (g.phase != Phase::Explore || g.panel != Panel::World))
+                || g.campaign.floor == 3
+                    && (g.phase != Phase::Explore || g.shown_panel() != Panel::World))
     }
     fn step(
         &mut self,
@@ -1718,6 +1790,14 @@ impl Check {
     ) -> Result<Option<String>, String> {
         self.frames += 1;
         self.redraw = false;
+        if g.waiting_for_results() || waiting_for_paint(g) {
+            self.redraw = true;
+            return Ok(None);
+        }
+        if keep_trophy(g, input, t)? {
+            self.redraw = true;
+            return Ok(None);
+        }
         if self.story.enabled && self.welcome >= 16 && (!self.story.checked_mines || g.cinematic())
         {
             self.welcome = WELCOME;
@@ -1726,7 +1806,7 @@ impl Check {
         if self.sword_check.is_some() {
             return self.check_sword(g, input, t, movie);
         }
-        if let Panel::Targeting(i, k, origin) = g.panel
+        if let Panel::Targeting(i, k, origin) = g.shown_panel()
             && origin != targeting::Origin::Planner
             && self.probe != 76
         {
@@ -1772,6 +1852,9 @@ impl Check {
             return Ok(None);
         }
         if self.welcome < WELCOME {
+            if g.new_screen() {
+                return self.current_welcome(g, input, t);
+            }
             return self.welcome_step(g, input, t);
         }
         if self.probe < PROBES {
@@ -1803,7 +1886,9 @@ impl Check {
             return Ok(None);
         }
         if self.post > 0
-            || (g.panel == Panel::Victory && self.shots.contains("victory") && self.delay == 0)
+            || (g.shown_panel() == Panel::Victory
+                && self.shots.contains("victory")
+                && self.delay == 0)
         {
             self.return_trip(g, input, t)?;
             return Ok(None);
@@ -1817,14 +1902,18 @@ impl Check {
         if self.last != Some(state) {
             self.stalls = 0;
             if movie && self.record(g) {
-                self.delay = if g.panel == Panel::Victory { 46 } else { 14 };
+                self.delay = if g.shown_panel() == Panel::Victory {
+                    46
+                } else {
+                    14
+                };
             }
             self.last = Some(state);
         }
         if g.walk.is_none() {
             self.stalls += 1;
         }
-        let shot = match (g.panel, g.phase) {
+        let shot = match (g.shown_panel(), g.phase) {
             (Panel::Context(..), _) => "context".into(),
             (Panel::Maneuvers(page), _) => format!("maneuvers-{page}"),
             (Panel::World, Phase::Player) if g.rules.extra.is_some() => "followup".into(),
@@ -1879,7 +1968,7 @@ impl Check {
             return Ok(Some(label));
         }
         if self.tactics
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && matches!(g.phase, Phase::Player | Phase::React)
         {
             if let Some((expected, loading)) = self.saved.take() {
@@ -1922,7 +2011,7 @@ impl Check {
                 return Ok(None);
             }
         }
-        if self.tactics && g.panel == Panel::World && g.phase == Phase::React {
+        if self.tactics && g.shown_panel() == Panel::World && g.phase == Phase::React {
             if self.shots.insert("incoming-roll".into()) {
                 let ([x, y, w, h], view) = (g.incoming_area(), g.layout());
                 let (x, y) = (x + w / 2 + view.dx / 2, y + h / 2 + view.dy);
@@ -1965,7 +2054,7 @@ impl Check {
                 return Ok(None);
             }
         }
-        if let Panel::Context(i, ..) = g.panel {
+        if let Panel::Context(i, ..) = g.shown_panel() {
             click_action(g, input, Action::Open(Panel::Examine(i)), t)?;
             self.shots.insert(format!("studied-{:?}", g.units[i].kind));
             self.redraw = true;
@@ -1974,7 +2063,7 @@ impl Check {
         }
         if g.phase == Phase::Player
             && !g.hero().acted
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && g.armed.is_none()
             && let Some(i) = g.target
             && !self.shots.contains("context")
@@ -1998,12 +2087,12 @@ impl Check {
             self.delay = if movie { 28 } else { 0 };
             return Ok(None);
         }
-        if let Panel::Examine(_) = g.panel {
+        if let Panel::Examine(_) = g.shown_panel() {
             press(input, Dik::ESCAPE, t);
             self.redraw = true;
             return Ok(None);
         }
-        if g.panel == Panel::World
+        if g.shown_panel() == Panel::World
             && matches!(g.phase, Phase::Player | Phase::React)
             && let Some(i) = g.target
             && !self.shots.contains(&format!("inspect-{}", g.units[i].key))
@@ -2023,7 +2112,7 @@ impl Check {
             if self.direct_pair
                 && !self.paired
                 && g.phase == Phase::Player
-                && g.panel == Panel::World
+                && g.shown_panel() == Panel::World
                 && g.usable(Action::Delay)
             {
                 keypress(g, input, Bind::Delay, t);
@@ -2032,12 +2121,15 @@ impl Check {
             if !self.paired
                 && (!self.direct_pair || g.phase == Phase::React)
                 && (self.compose > 0
-                    || g.panel == Panel::World
+                    || g.shown_panel() == Panel::World
                         && !g.hero().acted
                         && g.can_plan(Plan::Pair(Defense::Parry(0), Attack::Strike)))
             {
                 if self.direct_pair {
-                    if g.phase != Phase::React || g.panel != Panel::World || self.compose != 0 {
+                    if g.phase != Phase::React
+                        || g.shown_panel() != Panel::World
+                        || self.compose != 0
+                    {
                         return Err(
                             "Expected the two-rat response before opening any moves.".into()
                         );
@@ -2064,12 +2156,12 @@ impl Check {
                 }
                 return self.check_plan(g, input, t, movie);
             }
-            if g.panel == Panel::Maneuvers(0) {
+            if g.shown_panel() == Panel::Maneuvers(0) {
                 click_action(g, input, Action::Open(Panel::Maneuvers(2)), t)?;
                 self.redraw = true;
                 return Ok(None);
             }
-            if let Panel::Maneuvers(i) = g.panel {
+            if let Panel::Maneuvers(i) = g.shown_panel() {
                 let p = if i == 1 {
                     Plan::Pair(Defense::Parry(0), Attack::Strike)
                 } else {
@@ -2084,7 +2176,7 @@ impl Check {
                 self.redraw = true;
                 return Ok(None);
             }
-            if g.panel == Panel::World && !g.hero().acted {
+            if g.shown_panel() == Panel::World && !g.hero().acted {
                 if g.rules.extra.is_some() {
                     // Headless verification skips drawing between captures.
                     // A fresh scene after Quick Load has no hit regions until
@@ -2142,15 +2234,24 @@ impl Check {
                 }
             }
         }
-        if g.phase == Phase::Defeat && self.retries == 0 && g.panel == Panel::World {
+        if g.phase == Phase::Defeat
+            && g.shown_panel() == Panel::World
+            && (self.retries == 0 || g.new_screen())
+        {
+            let again = if self.retries == 0 {
+                Action::Prepare
+            } else {
+                Action::Restart
+            };
             self.retries += 1;
-            click_action(g, input, Action::Prepare, t)?;
+            click_action(g, input, again, t)?;
+            self.redraw = true;
             return Ok(None);
         }
         if self.prepared && f < 3 && g.phase == Phase::Explore {
             let b = &g.campaign.bag;
             let upgrade = self.build.upgrade(b);
-            match g.panel {
+            match g.shown_panel() {
                 Panel::World if upgrade.is_some() => {
                     press(input, Dik::I, t);
                     self.redraw = true;
@@ -2170,7 +2271,7 @@ impl Check {
         // The crypt chest is a side route. Loot the weapon separately to test
         // partial saves, then take the remaining stacks and equip it.
         if f == 3 && g.phase == Phase::Explore && !g.campaign.done() {
-            match g.panel {
+            match g.shown_panel() {
                 Panel::Map if !g.campaign.level().opened.contains(&35) => {
                     let i = g
                         .sites
@@ -2232,7 +2333,7 @@ impl Check {
             && !self.first_arrow
             && g.phase == Phase::Player
             && !g.hero().acted
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && g.usable(Action::Select(Attack::Strike))
             && g.target.is_some_and(|i| g.range(i) < g.reach(0))
         {
@@ -2259,8 +2360,8 @@ impl Check {
         if self.routed
             && g.phase == Phase::Explore
             && !g.campaign.done()
-            && (g.panel == Panel::Map
-                || g.panel == Panel::World
+            && (g.shown_panel() == Panel::Map
+                || g.shown_panel() == Panel::World
                     && self.shots.contains(&format!("map-{f}"))
                     && !(g.campaign.infected && g.campaign.bag.count(Item::Remedy) > 0)
                     && !(g.hero().f.wounds >= 1 && g.best_heal().is_some()))
@@ -2269,9 +2370,9 @@ impl Check {
             if g.objective_target().is_none() {
                 return Err(format!("No objective. {}", g.campaign.objective()));
             }
-            if g.panel == Panel::Map || self.route_steps[k] == 1 {
+            if g.shown_panel() == Panel::Map || self.route_steps[k] == 1 {
                 let ready = format!("route-{f}");
-                if g.panel == Panel::World && self.shots.insert(ready.clone()) {
+                if g.shown_panel() == Panel::World && self.shots.insert(ready.clone()) {
                     park(g, input, (6, 65), t);
                     return Ok(Some(ready));
                 }
@@ -2282,7 +2383,7 @@ impl Check {
             self.route_steps[k] += 1;
             return Ok(None);
         }
-        let key = match g.panel {
+        let key = match g.shown_panel() {
             Panel::Loot(_) => Some(Dik::SPACE),
             Panel::Victory => None,
             Panel::Inventory | Panel::Map | Panel::Journal | Panel::Log => Some(Dik::ESCAPE),
@@ -2405,7 +2506,11 @@ impl Check {
                 if self.reaction_click == 0 {
                     self.reaction_click = 1;
                     // Resumed profiles can already have the combat log open.
-                    self.opened_reaction_log = !g.settings.log;
+                    self.opened_reaction_log = if g.new_screen() {
+                        script::place(g, "Button(Other(4001))").is_err()
+                    } else {
+                        !g.settings.log
+                    };
                     if self.opened_reaction_log {
                         click_action(g, input, Action::ToggleLog, t)?;
                     }
@@ -2417,6 +2522,21 @@ impl Check {
                     return Ok(Some("react-log".into()));
                 }
                 let parry = Action::Defend(Defense::Parry(0));
+                if g.new_screen() {
+                    script::place(g, "Button(Other(4001))")?;
+                    if g.marked_foe() != Some(g.current()) {
+                        return Err("The reaction is aimed at the wrong attacker".into());
+                    }
+                    let tile = bar::Tile::Skill(Plan::Guard(Defense::Parry(0)));
+                    let bar = on_bar(g, tile)?;
+                    script::place(g, &bar)?;
+                    // This is the live response in the strip above the bar.
+                    click_action(g, input, parry, t)?;
+                    self.steps += 1;
+                    self.reaction_click = 2;
+                    self.redraw = true;
+                    return Ok(None);
+                }
                 let ([x, y, w, h], _) = g
                     .hud
                     .regions()
@@ -2476,6 +2596,9 @@ impl Check {
 }
 
 fn control_key(g: &Gate, input: &mut Input, dik: Dik, t: u32) {
+    if dik == Dik::SPACE && !g.end_key_ready() {
+        return;
+    }
     let bind = match dik {
         Dik::L => Some(Bind::History),
         Dik::Z => Some(Bind::Antidote),
@@ -2498,6 +2621,48 @@ fn control_key(g: &Gate, input: &mut Input, dik: Dik, t: u32) {
     }
 }
 fn keypress(g: &Gate, input: &mut Input, b: Bind, t: u32) {
+    if b == Bind::End && !g.end_key_ready() {
+        return;
+    }
+    // Number keys choose places on the player's current bar. Resolve the
+    // manoeuvre requested by older route scripts on every turn, even after
+    // a change of leader or a load.
+    let b = if g.keys.places_live() && b.slot().is_some() {
+        match b {
+            Bind::Slot9 => Bind::Scout,
+            Bind::Slot10 => Bind::Next,
+            Bind::Slot11 => Bind::Heal,
+            Bind::Slot12 => Bind::Interact,
+            _ => {
+                let plan = match b {
+                    Bind::Slot1 => Plan::Single(Attack::Strike),
+                    Bind::Slot2 => Plan::Single(Attack::Head),
+                    Bind::Slot3 => Plan::Single(Attack::Great),
+                    Bind::Slot4 => Plan::Single(Attack::Shot),
+                    Bind::Slot5 => Plan::Single(Attack::Water),
+                    Bind::Slot6 => Plan::Single(Attack::Stake),
+                    Bind::Slot7 => Plan::Guard(Defense::Parry(0)),
+                    _ => Plan::Guard(Defense::Dodge(0)),
+                };
+                let tile = bar::Tile::Skill(plan);
+                if let Some(place) = g.bar_picture().iter().position(|&a| a == tile) {
+                    if place < keys::PLACES && g.keys.primary(Bind::numbered(place)) != 0 {
+                        Bind::numbered(place)
+                    } else {
+                        let action = Action::Bar(ui::hotbar::Edit::Press(place));
+                        if click_action(g, input, action, t).is_ok() {
+                            return;
+                        }
+                        b
+                    }
+                } else {
+                    b
+                }
+            }
+        }
+    } else {
+        b
+    };
     let c = g.keys.primary(b);
     let modifiers = [(256, Dik::LSHIFT), (512, Dik::LCONTROL), (1024, Dik::LMENU)];
     for (flag, dik) in modifiers {
@@ -2527,6 +2692,7 @@ fn to_be_saved(g: &mut Gate) -> Result<Vec<u8>, String> {
 /// Where the screen offers an action, the topmost place if there are several.
 /// The checks ask only here and in `blank`, never the lists of a window.
 fn zone(g: &Gate, action: Action) -> Option<[i32; 4]> {
+    let action = displayed(g, action);
     let all = script::zones(g).into_iter().rev();
     all.filter(|(_, a)| *a == action).map(|(r, _)| r).next()
 }
@@ -2542,25 +2708,63 @@ fn along(g: &Gate, action: Action, percent: i32) -> Result<(i32, i32), String> {
     Ok((g.layout().virtual_point((x, 0)).0.round() as i32, y))
 }
 
+fn displayed(g: &Gate, action: Action) -> Action {
+    if let Action::Give(who, gear) = action
+        && gear.slot().is_some()
+    {
+        let mark = g
+            .hud
+            .copy
+            .unwrap_or_else(|| g.campaign.bag.displayed(gear).map_or(0, |p| p.mark));
+        return Action::GiveCopy(who, gear, mark);
+    }
+    if g.new_screen() && g.ui.windows.open(ui::window::Win::Map) {
+        use ui::windows::parts::{Deed, map};
+        let mapped = match action {
+            Action::Route => Some(map::Deed::Route),
+            Action::Site(i) => Some(map::Deed::Site(i)),
+            Action::Target(i) => Some(map::Deed::Unit(i)),
+            _ => None,
+        };
+        mapped.map_or(action, |d| Action::Ui(ui::Order::Deed(Deed::Map(d))))
+    } else {
+        action
+    }
+}
+
 fn position(g: &Gate, action: Action) -> Result<(i32, i32), String> {
+    if let Action::Target(i) = action
+        && g.new_screen()
+        && g.shown_panel() == Panel::World
+        && let Ok(p) = script::unit(g, i)
+    {
+        let (x, y) = g.layout().virtual_point(p);
+        return Ok((x.round() as i32, y.round() as i32));
+    }
+    let action = displayed(g, action);
     let Some([x, y, w, h]) = zone(g, action) else {
-        return Err(format!("Missing {action:?} in {:?}", g.panel));
+        return Err(format!(
+            "Missing {action:?} in {:?} at {} ({})",
+            g.shown_panel(),
+            g.campaign.title(),
+            g.note
+        ));
     };
     let (a, b) = (x + w / 2, y + h / 2);
     let (width, height) = g.layout().size;
-    if a < 0
-        || b < 0
-        || a >= width as i32
-        || b >= height as i32
-        || g.hud.hit((a, b)) != Some(action)
-    {
+    let Some((a, b)) = script::zones(g)
+        .into_iter()
+        .rev()
+        .filter(|(_, a)| *a == action)
+        .find_map(|(r, _)| script::reach(g, r, action, (width as i32, height as i32)))
+    else {
         return Err(format!(
             "Control obscured at ({a}, {b}): {action:?} in {:?}, hit {:?}, card {:?}",
             g.panel,
-            g.hud.hit((a, b)),
+            script::hit(g, (a, b)),
             g.hud.hover.as_ref().map(|h| h.frame.rect)
         ));
-    }
+    };
     let (a, b) = g.layout().virtual_point((a, b));
     Ok((a.round() as i32, b.round() as i32))
 }
@@ -2568,9 +2772,8 @@ fn position(g: &Gate, action: Action) -> Result<(i32, i32), String> {
 fn on_small_map(g: &Gate) -> Result<(i32, i32), String> {
     let map = Action::Open(Panel::Map);
     let middle = |([x, y, w, h], _): ([i32; 4], Action)| (x + w / 2, y + h / 2);
-    let (x, y) = g
-        .hud
-        .regions()
+    let (x, y) = script::zones(g)
+        .into_iter()
         .filter(|r| r.1 == map)
         .map(middle)
         .find(|&p| g.hover_minimap(p))
@@ -2583,7 +2786,7 @@ fn free_place(g: &Gate, want: (i32, i32)) -> (i32, i32) {
     let (w, h) = g.layout().size;
     let free = |&(x, y): &(i32, i32)| {
         let p = (x * w as i32 / 640, y * h as i32 / 480);
-        !g.hud.over_card(p) && matches!(g.hud.hit(p), None | Some(Action::Block))
+        !g.hud.over_card(p) && matches!(script::hit(g, p), None | Some(Action::Block))
     };
     let grid = (8..640)
         .step_by(16)
@@ -2603,6 +2806,9 @@ fn park(g: &Gate, input: &mut Input, want: (i32, i32), t: u32) {
 // Follow the same filter and page buttons that a player sees.
 fn click_gear(g: &Gate, input: &mut Input, i: Item, t: u32) -> Result<(), String> {
     let cmd = Action::Item(i);
+    if g.new_screen() {
+        return click_action(g, input, cmd, t);
+    }
     let next = if zone(g, cmd).is_some() {
         cmd
     } else if g.hud.filter != 1 {
@@ -2615,9 +2821,266 @@ fn click_gear(g: &Gate, input: &mut Input, i: Item, t: u32) -> Result<(), String
     click_action(g, input, next, t)
 }
 
+fn on_bar(g: &Gate, tile: bar::Tile) -> Result<String, String> {
+    g.bar_picture()
+        .iter()
+        .position(|&a| a == tile)
+        .map(|n| format!("Bar({n})"))
+        .ok_or_else(|| format!("{tile:?} is missing from the action bar"))
+}
+
+fn visible_item(g: &Gate, item: Item, found: bool) -> Result<String, String> {
+    use ui::spot::Grid;
+    visible_grid_item(g, item, |grid| {
+        matches!(
+            (found, grid),
+            (true, Grid::Found(_)) | (false, Grid::Bag(_))
+        )
+    })
+}
+
+fn visible_grid_item(
+    g: &Gate,
+    item: Item,
+    allowed: impl Fn(ui::spot::Grid) -> bool,
+) -> Result<String, String> {
+    for l in &g.items.lists {
+        let grid = l.deal.grid;
+        if !allowed(grid) {
+            continue;
+        }
+        for (i, c) in l.cells.iter().enumerate() {
+            if c.item == item {
+                let id = format!("Cell({grid:?},{i})");
+                if script::place(g, &id).is_ok() {
+                    return Ok(id);
+                }
+            }
+        }
+    }
+    Err(format!("Missing {item:?} in {:?}", g.shown_panel()))
+}
+
+/// Run one real list interaction at a time, including scrolling a long list.
+/// Returns true only for the press of Load.
+fn choose_save(g: &Gate, input: &mut Input, index: usize, t: u32) -> Result<bool, String> {
+    let rows = &g.desk.slots.saves;
+    let at = |i| rows.iter().position(|s| s.slot == i);
+    let Some(want) = at(index) else {
+        return Ok(false);
+    };
+    let chosen = g.ui.screen.windows.saves.chosen;
+    if chosen == Some(index) {
+        click_spot(g, input, "Button(Other(7510))", t)?;
+        return Ok(true);
+    }
+    let name = format!("Row(Saves,{index})");
+    if script::place(g, &name).is_ok() {
+        click_spot(g, input, &name, t)?;
+    } else if t.is_multiple_of(3) {
+        let current = chosen.and_then(at).unwrap_or_default();
+        press(input, if current < want { Dik::DOWN } else { Dik::UP }, t);
+    }
+    Ok(false)
+}
+
+/// Choose through the same cell a player would use. The first paint after
+/// opening, and the last paint after taking one, can have an empty grid.
+fn keep_trophy(g: &mut Gate, input: &mut Input, t: u32) -> Result<bool, String> {
+    let Panel::Loot(i) = g.shown_panel() else {
+        return Ok(false);
+    };
+    let Some(s) = g.sites.get(i).filter(|s| s.kind == SiteKind::Dropped) else {
+        return Ok(false);
+    };
+    let Some(p) = g.campaign.trophy_at(s.at) else {
+        return Ok(false);
+    };
+    let item = p.pieces.0[0].item;
+    if g.new_screen() && visible_item(g, item, true).is_err() {
+        return Ok(true);
+    }
+    if g.new_screen()
+        && g.campaign
+            .room_for(transfer::Holder::Person(g.campaign.party.lead), item)
+            == 0
+    {
+        g.settings.taste.to_storage = true;
+    }
+    click_action(g, input, Action::Take(Some(item)), t)?;
+    Ok(true)
+}
+
+fn waiting_for_paint(g: &Gate) -> bool {
+    g.new_screen()
+        && (g.ui.screen.windows.saves.loading.is_some()
+            || g.ui.windows.open(ui::window::Win::Map) && !ui::windows::parts::map::populated(g))
+}
+
+/// A destination can be behind a marker or below the visible rows. Scroll
+/// the same list the player sees, and try again after the next paint.
+fn map_site(g: &Gate, input: &mut Input, i: usize, t: u32) -> Result<bool, String> {
+    use ui::spot::{Id, List};
+    let act = Action::Site(i);
+    if !g.new_screen() || g.shown_panel() != Panel::Map {
+        click_action(g, input, act, t)?;
+        return Ok(true);
+    }
+    let places = ui::windows::parts::map::destinations(g, act);
+    let goal = g.objective_target().is_some_and(|(a, ..)| a == act);
+    if goal
+        || places
+            .iter()
+            .any(|(id, _)| script::place(g, &format!("{id:?}")).is_ok())
+    {
+        click_action(g, input, act, t)?;
+        return Ok(true);
+    }
+    let way = places
+        .is_empty()
+        .then(|| ui::windows::parts::map::explore_towards(g, g.sites[i].at))
+        .flatten();
+    if let Some(id) = way
+        && click_spot(g, input, &format!("{id:?}"), t).is_ok()
+    {
+        click_spot(g, input, &format!("{id:?}"), t)?;
+        return Ok(false);
+    }
+    let target = places
+        .iter()
+        .map(|&(id, _)| id)
+        .chain(way)
+        .find_map(|id| match id {
+            Id::Row(List::Places, n) => Some(n),
+            _ => None,
+        });
+    let visible: Vec<_> =
+        g.ui.spots
+            .iter()
+            .filter_map(|s| match s.id {
+                Id::Row(List::Places, n) if s.rect[3] > 16. => Some(n),
+                _ => None,
+            })
+            .collect();
+    if let Some(target) = target
+        && let Some(&row) = visible.get(visible.len() / 2)
+    {
+        let p = script::place(g, &format!("Row(Places,{row})"))?;
+        let (x, y) = g.layout().virtual_point(p);
+        input.inject(
+            Injection::MouseMove {
+                x: x.round() as i32,
+                y: y.round() as i32,
+            },
+            t,
+        );
+        let below = ui::windows::parts::map::row_below(g, row, target);
+        input.inject(
+            Injection::Wheel {
+                notches: if below { -1 } else { 1 },
+            },
+            t,
+        );
+        return Ok(false);
+    }
+    let site = &g.sites[i];
+    Err(format!(
+        "Map has no reachable marker for {} #{} ({i}), seen {}, used {}, row {target:?} among {visible:?}, distance {:.0}, nearest {:?}, at {:?}",
+        site.name,
+        site.key,
+        g.has_seen(site.cell),
+        site.used,
+        distance(g.hero().at, site.at),
+        g.nearby(),
+        g.hero().at
+    ))
+}
+
 fn click_action(g: &Gate, input: &mut Input, action: Action, t: u32) -> Result<(), String> {
+    if g.new_screen() {
+        if let Action::ReadSlot(i) = action {
+            return choose_save(g, input, i, t).map(|_| ());
+        }
+        let spot = match action {
+            Action::AdvanceStory => Some(("Button(Other(5320))".into(), false)),
+            Action::Recover(n) => Some((format!("Button(Other({}))", 5310 + n as u16), false)),
+            Action::Train(i) => Some((format!("Button(Other({}))", 5200 + i), false)),
+            Action::Trade(i, selling) => {
+                use ui::spot::Grid;
+                let shop = g.story.shop.ok_or("Not shopping")?;
+                let item = g.rows(shop).get(i).ok_or("Trade row missing")?.0;
+                let cell = visible_grid_item(g, item, |grid| {
+                    matches!(
+                        (selling, grid),
+                        (false, Grid::Trader) | (true, Grid::Bag(_))
+                    )
+                })?;
+                Some((cell, false))
+            }
+            Action::Depart if g.shown_panel() == Panel::Departure => {
+                Some(("Answer(0)".to_owned(), false))
+            }
+            Action::Open(Panel::Saves) if g.shown_panel() == Panel::Menu => {
+                Some(("Button(Other(7801))".to_owned(), false))
+            }
+            Action::Focus(person) if g.shown_panel() == Panel::World => {
+                Some((format!("Face({person:?})"), false))
+            }
+            Action::Route if g.ui.windows.open(ui::window::Win::End) => {
+                Some(("Button(Other(7801))".to_string(), false))
+            }
+            Action::ToggleLog => Some(("Button(Other(4006))".to_string(), false)),
+            Action::Take(None) => Some(("Button(TakeAll)".to_string(), false)),
+            Action::Take(Some(i)) => Some((visible_item(g, i, true)?, false)),
+            Action::Item(i) if g.shown_panel() == Panel::Inventory => {
+                Some((visible_item(g, i, false)?, true))
+            }
+            Action::Select(k) => Some((on_bar(g, bar::Tile::Skill(Plan::Single(k)))?, false)),
+            Action::Blood(p) if g.shown_panel() == Panel::World => {
+                Some((on_bar(g, bar::Tile::Blood(p))?, false))
+            }
+            Action::Slot(s) => Some((format!("Worn({:?},{s:?})", g.campaign.party.lead), true)),
+            _ => None,
+        };
+        if let Some((id, twice)) = spot {
+            click_spot(g, input, &id, t)?;
+            if twice {
+                click_spot(g, input, &id, t)?;
+            }
+            return Ok(());
+        }
+    }
+    if g.new_screen()
+        && g.shown_panel() == Panel::Map
+        && matches!(action, Action::Route | Action::Site(_) | Action::Target(_))
+    {
+        let mut places = ui::windows::parts::map::destinations(g, action);
+        if g.objective_target().is_some_and(|(a, ..)| a == action) {
+            places.extend(ui::windows::parts::map::destinations(g, Action::Route));
+        }
+        for (id, twice) in places {
+            let name = format!("{id:?}");
+            if click_spot(g, input, &name, t).is_ok() {
+                if twice {
+                    click_spot(g, input, &name, t)?;
+                }
+                return Ok(());
+            }
+        }
+    }
+    if g.new_screen()
+        && let Action::Answer(i) = action
+    {
+        return click_spot(g, input, &format!("Row(Answers,{i})"), t);
+    }
     let (x, y) = position(g, action)?;
     click(input, x, y, t);
+    Ok(())
+}
+fn click_spot(g: &Gate, input: &mut Input, name: &str, t: u32) -> Result<(), String> {
+    let p = script::place(g, name)?;
+    let (x, y) = g.layout().virtual_point(p);
+    click(input, x.round() as i32, y.round() as i32, t);
     Ok(())
 }
 /// Clicks the free spot of the open map that leads closest to `at`.
@@ -2626,7 +3089,7 @@ fn click_map(g: &Gate, input: &mut Input, at: Pos, t: u32) -> Result<(), String>
     let spots = (0..w as i32)
         .step_by(8)
         .flat_map(|x| (0..h as i32).step_by(8).map(move |y| (x, y)));
-    let free = spots.filter(|&p| g.hud.hit(p) == Some(Action::Block));
+    let free = spots.filter(|&p| script::hit(g, p) == Some(Action::Block));
     let (_, (x, y)) = free
         .filter_map(|p| {
             let to = g.map_destination(g.layout().middle(p))?;
@@ -2642,7 +3105,7 @@ fn click_map(g: &Gate, input: &mut Input, at: Pos, t: u32) -> Result<(), String>
 /// all others.
 fn map_foe(g: &Gate) -> Result<usize, String> {
     let seen = |i: usize| g.hud.views.visible.get(i) == Some(&true);
-    let shown = g.hud.regions().filter_map(|(_, a)| match a {
+    let shown = script::zones(g).into_iter().filter_map(|(_, a)| match a {
         Action::Target(i) if i >= g.team() => Some(i),
         _ => None,
     });
@@ -3245,7 +3708,12 @@ impl Check {
         self.probe += 1;
         Ok((!name.is_empty()).then(|| name.into()))
     }
-    fn return_trip(&mut self, g: &Gate, input: &mut Input, t: u32) -> Result<(), String> {
+    fn return_trip(&mut self, g: &mut Gate, input: &mut Input, t: u32) -> Result<(), String> {
+        // Every floor builds a fresh Gate. Clear the remaining caches
+        // with "Send to storage" across the whole verification route.
+        if g.new_screen() {
+            g.settings.taste.to_storage = true;
+        }
         if self.post == 0 {
             press(input, Dik::ESCAPE, t);
             self.post = 1;
@@ -3266,8 +3734,17 @@ impl Check {
             }
             return Ok(());
         }
-        if matches!(g.panel, Panel::Loot(_)) {
-            press(input, Dik::SPACE, t);
+        if matches!(g.shown_panel(), Panel::Loot(_)) {
+            if g.new_screen() {
+                // Loot closes on the next inventory refresh. Never click
+                // through a window whose last item has just been taken.
+                if script::place(g, "Button(TakeAll)").is_ok() {
+                    click_action(g, input, Action::Take(None), t)?;
+                }
+                self.redraw = true;
+            } else {
+                press(input, Dik::SPACE, t);
+            }
             return Ok(());
         }
         let (floor, index) = match self.post {
@@ -3281,20 +3758,36 @@ impl Check {
         };
         if g.campaign.floor != floor {
             return Err(format!(
-                "Expected level {floor} on return trip. {:?}",
-                g.note
+                "Expected level {floor} on return trip. {:?}, at {:?}, movable {}, speed divisor {}, load {}/{}",
+                g.note,
+                g.hero().at,
+                g.movable(),
+                g.hero().f.mods.speed_divisor,
+                g.campaign.bag.weight_tenths(),
+                g.campaign.capacity()
             ));
         }
         if let Some((from, idx)) = self.looting.take()
-            && (floor != from || !g.campaign.level().opened.contains(&idx))
+            && (floor != from
+                || !(g.campaign.level().opened.contains(&idx)
+                    || g.map
+                        .pickups
+                        .get(&idx)
+                        .is_some_and(|p| g.campaign.searched.contains_key(&p.id))
+                        && g.sites.iter().any(|s| s.key == idx && s.used)))
         {
             return Err(format!(
-                "Unreachable loot {from} / {idx}, {:?} at {:?}",
+                "Unreachable loot {from} / {idx}, {:?} at {:?}, site {:?}, window {:?}",
                 g.note,
-                g.hero().at
+                g.hero().at,
+                g.sites
+                    .iter()
+                    .find(|s| s.key == idx)
+                    .map(|s| (s.name, s.used, &s.loot)),
+                g.ui.windows.front(),
             ));
         }
-        if g.panel == Panel::World {
+        if g.shown_panel() == Panel::World {
             press(input, Dik::M, t);
             self.redraw = true;
             return Ok(());
@@ -3303,11 +3796,28 @@ impl Check {
             .sites
             .iter()
             .enumerate()
-            .filter(|(_, s)| s.kind == SiteKind::Loot && !s.used)
+            .filter(|(_, s)| {
+                s.kind == SiteKind::Loot && !s.used && (!g.new_screen() || g.has_seen(s.cell))
+            })
             .min_by_key(|(_, s)| distance(g.hero().at, s.at) as i32)
         {
-            click_action(g, input, Action::Site(site), t)?;
-            self.looting = Some((floor, s.key));
+            if map_site(g, input, site, t)? {
+                self.looting = Some((floor, s.key));
+            } else {
+                if self.frames.is_multiple_of(64) {
+                    println!(
+                        "Seeking {} #{} on {} at {:?}, map {:?}, route {:?}, panel {:?}.",
+                        s.name,
+                        s.key,
+                        floor,
+                        s.at,
+                        ui::windows::parts::map::destinations(g, Action::Site(site)),
+                        ui::windows::parts::map::explore_towards(g, s.at),
+                        g.shown_panel()
+                    );
+                }
+                self.redraw = true;
+            }
             return Ok(());
         }
         let site = g
@@ -3315,8 +3825,11 @@ impl Check {
             .iter()
             .position(|s| s.key == index)
             .ok_or("Passage missing on return trip")?;
-        click_action(g, input, Action::Site(site), t)?;
-        self.post += 1;
+        if map_site(g, input, site, t)? {
+            self.post += 1;
+        } else {
+            self.redraw = true;
+        }
         Ok(())
     }
 }

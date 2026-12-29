@@ -45,7 +45,7 @@ pub(in crate::gate) struct Piece {
     pub edition: u8,
 }
 /// The edition of everything found from now on.
-pub(in crate::gate) const EDITION: u8 = 1;
+pub(in crate::gate) const EDITION: u8 = 2;
 fn first(edition: &u8) -> bool {
     *edition == 0
 }
@@ -57,7 +57,7 @@ impl Item {
             Some(Slot::Head) => 1,
             Some(Slot::Feet | Slot::Hands | Slot::Off) => 2,
             Some(Slot::Main | Slot::Ranged) => match self {
-                Halberd | Hammer | Claymore | Axe | Scythe | EvilAxe => 3,
+                Halberd | Hammer | Claymore | Axe | Scythe | EvilAxe | BerserkerHammer => 3,
                 Dagger | Pistol | HeavyPistol | Magnum | Revolver | Compact | SisterBlades => 1,
                 _ => 2,
             },
@@ -393,7 +393,10 @@ mod tests {
         c.stash[Boots as usize] += 1;
         c.stored.0.push(Piece::example(Boots, 23, Thorn));
         let next = c.to_london().unwrap();
-        assert!(next.stored.is_empty() && next.bag.pieces.is_empty());
+        assert!(next.stored.is_empty());
+        assert_eq!(next.bag.order, [Knot]);
+        assert_eq!(next.bag.pieces.0.len(), 1);
+        assert_eq!(next.bag.displayed(Knot), c.bag.displayed(Knot));
         let sealed = next.journey.story.legacy.unwrap();
         assert_eq!(sealed.pack.pieces, c.bag.pieces);
         assert_eq!(sealed.stored, c.stored);

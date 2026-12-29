@@ -351,10 +351,7 @@ impl Probe {
                 }
                 let axe = (1..100_000)
                     .map(|j| Piece::roll(Axe, District::Vienna, j))
-                    .find(|p| {
-                        p.inscription()
-                            .is_some_and(|r| r.gift == wonders::Gift::Sun)
-                    })
+                    .find(|p| p.inscriptions().any(|r| r.gift == wonders::Gift::Sun))
                     .ok_or("Missing Daybreak axe")?;
                 g.campaign.bag.add(Axe, 1);
                 g.campaign.bag.pieces.0.push(axe);

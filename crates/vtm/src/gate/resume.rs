@@ -411,6 +411,7 @@ impl Quick {
                 && a.condition.nerve.valid(f.conscious())
                 && a.condition.echoes<=31 && a.condition.next_stride<=4 && a.condition.imprint.valid(self.round)
                 && a.condition.relics.valid(self.round, i < team)
+                && a.condition.marks.valid(self.round, i < team)
                 && (!a.condition.invoked||matches!(a.kind,Kind::Resident(Resident::Sorcerer|Resident::Virstania|Resident::Etrius|Resident::Regent|Resident::Ardan))) && (a.condition.earth==0||a.condition.invoked)
             && a.condition.initiative.len() < 512
             && a.condition.drained<=2 && a.condition.bite_foe.is_none_or(foe)
@@ -1500,6 +1501,7 @@ pub(super) mod tests {
         g.turn = 1;
         g.target = Some(1);
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: 1,
             to: 0,

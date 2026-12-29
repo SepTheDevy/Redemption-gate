@@ -688,6 +688,59 @@ mod tests {
         assert!(g.buffs(2).is_empty());
     }
 
+    /// The trigger "Hit while a Discipline is active" and the badges agree.
+    #[test]
+    fn a_discipline_runs_as_long_as_its_own_badge_shows() {
+        type Sets = fn(&mut Gate, usize);
+        let runs: [(&str, Sets); 9] = [
+            ("Heightened", |g, i| match i {
+                0 => g.campaign.journey.vitae.as_mut().unwrap().eyes = true,
+                _ => {
+                    let v = &mut g.campaign.party.others[i - 1].vitality;
+                    v.as_mut().unwrap().eyes = true;
+                }
+            }),
+            ("Majesty", |g, i| {
+                g.units[i].condition.powers.magic.majesty = 2;
+            }),
+            ("Mask", |g, i| g.units[i].thought_mut().mask = 2),
+            ("Astral", |g, i| {
+                let t = g.units[i].thought_mut();
+                (t.sight, t.astral) = (1, true);
+            }),
+            ("Wolf", |g, i| g.units[i].wild_mut().wolf = true),
+            ("Acid", |g, i| g.units[i].rites_mut().acid = true),
+            ("Seal", |g, i| g.units[i].rites_mut().ward = 2),
+            ("Familiar", |g, i| g.units[i].rites_mut().familiar = true),
+            ("Possess", |g, i| g.units[i].rites_mut().possessed = true),
+        ];
+        let others: [(&str, Sets); 5] = [
+            ("Nothing", |_, _| ()),
+            ("Willpower", |g, i| g.rules_mut(i).willpower = true),
+            ("Hobbled", |g, i| g.units[i].condition.hobbled = true),
+            ("Decay", |g, i| g.units[i].rites_mut().decay = true),
+            ("Rage", |g, i| g.units[i].wild_mut().rage = 2),
+        ];
+        let runs = runs.into_iter().map(|x| (x, true));
+        let others = others.into_iter().map(|x| (x, false));
+        for ((name, set), own) in runs.chain(others) {
+            for i in 0..2 {
+                let foe = Kind::Resident(Resident::BoneSword);
+                let (mut g, _) = relics::tests::fight(&[foe]);
+                let active = |g: &Gate| {
+                    let b = g.buffs(i).into_iter();
+                    b.filter(|b| b.state == State::Active).count()
+                };
+                let before = active(&g);
+                assert!(!g.discipline_runs(i), "{name} {i}");
+                set(&mut g, i);
+                assert_eq!(g.discipline_runs(i), own, "{name} {i}");
+                assert!(!g.discipline_runs(1 - i), "{name} {i}");
+                assert_eq!(active(&g) > before, name != "Nothing", "{name} {i}");
+            }
+        }
+    }
+
     /// The rifle's optic adds two dice. The badge, the glance and the gun
     /// tray all promise what the shot gets.
     #[test]

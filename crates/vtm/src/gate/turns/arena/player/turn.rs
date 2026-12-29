@@ -365,16 +365,58 @@ impl Mind<'_> {
         if let Some(i) = mark {
             // One step away behind a corner is still a walk.
             let near = self.in_reach(i, g.primary()) || self.marked(self.stand(i));
-            return (!near && self.path(i).is_some_and(|d| d > 1.)).then_some(Input::Close(i));
+            let advance = !near
+                && !g.stays_put(HERO)
+                && self.path(i).is_some_and(|d| d > 1.)
+                && g.way(self.h, HERO, g.units[i].at, Goal::Enemy(i))
+                    .and_then(|w| w.route.last().copied())
+                    .is_some_and(|to| distance(g.hero().at, to) >= 0.25);
+            return advance.then_some(Input::Close(i));
         }
         let alive = |i: usize| g.units[i].alive() && g.units[i].engaged;
-        let at = self
+        let last = self
             .me
             .seen
             .iter()
-            .filter(|s| alive(s.0) && distance(s.1, g.hero().at) > METRE)
+            .filter(|s| alive(s.0))
             .min_by(|a, b| distance(a.1, g.hero().at).total_cmp(&distance(b.1, g.hero().at)))?;
-        Some(Input::Walk(at.1))
+        let at = g.hero().at;
+        if distance(last.1, at) > METRE {
+            return Some(Input::Walk(last.1));
+        }
+        // The last place seen can be just short of a corner. Check the
+        // adjacent floor instead of defending on that spot indefinitely.
+        // Use the terrain and the remembered position only.
+        if g.stays_put(HERO) || self.me.walks != 0 || g.round <= self.me.sighted + 3 {
+            return None;
+        }
+        let tree = self.paths.get_or_init(|| g.map.tree(at));
+        let mut around: Vec<_> = g
+            .map
+            .faces
+            .iter()
+            .enumerate()
+            .filter(|(i, f)| {
+                tree.cost[*i] < 8 * METRE as u32
+                    && distance(at, f.centre) > METRE * 0.6
+                    && distance(last.1, f.centre) < METRE * 5.
+            })
+            .map(|(_, f)| f.centre)
+            .collect();
+        around.sort_by_key(|&p| (g.map.sight(self.h, at, p), distance(p, last.1) as u32));
+        if around.is_empty() {
+            return None;
+        }
+        let offset = (g.round - self.me.sighted) as usize % around.len().min(6);
+        around.rotate_left(offset);
+        around
+            .into_iter()
+            .find(|&p| {
+                g.way(self.h, HERO, p, Goal::Ground).is_some_and(|w| {
+                    w.held.is_none() && w.route.last().is_some_and(|&q| distance(at, q) > 1.)
+                })
+            })
+            .map(Input::Walk)
     }
 
     /// Where this hero would stop to strike a foe.

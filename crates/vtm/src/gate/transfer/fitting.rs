@@ -29,9 +29,12 @@ impl Tried {
     /// Only better or only worse. Mixed changes are for the player to judge.
     pub fn better(&self) -> Option<bool> {
         let (mut up, mut down) = (false, false);
-        for (_, now, then) in self.changes() {
-            up |= then > now;
-            down |= then < now;
+        for (name, now, then) in self.changes() {
+            match figures::equipment::improves(name, now, then) {
+                Some(true) => up = true,
+                Some(false) => down = true,
+                None => {}
+            }
         }
         (up != down).then_some(up)
     }

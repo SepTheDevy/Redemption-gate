@@ -238,6 +238,10 @@ fn the_company_has_one_purse() {
     assert_eq!(lead(&t.g), second);
     assert_eq!(t.g.campaign.bag.wealth(), had + 25);
     assert_eq!(carried(&t.g, first, Item::Silver), 0);
+    if t.g.snapshot().valid() {
+        assert_eq!(t.g.checkpoint.bag.wealth(), had + 25);
+        assert_eq!(t.g.checkpoint.party.lead, second);
+    }
 }
 
 /// What lies there is shown in a fight as well, with the reason for leaving

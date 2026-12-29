@@ -49,7 +49,6 @@ pub struct State {
 }
 impl State {
     /// How many dots are marked for whom the sheet shows.
-    #[cfg(test)]
     pub(in crate::gate) fn marked(&self) -> usize {
         self.plan(self.who).slots().len()
     }

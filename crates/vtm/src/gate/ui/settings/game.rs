@@ -6,6 +6,7 @@ use super::{
     },
     Choice, Item, Kind, Source, free,
 };
+use crate::gate::party::Formation;
 
 const SPEEDS: &[Choice] = &[("Normal", ""), ("Quick", ""), ("Fastest", "")];
 const LEVELS: &[Choice] = &[
@@ -27,6 +28,19 @@ const HEALTH: &[Choice] = &[
 const TENS: &[Choice] = &[
     ("Specialties", "Only a specialty rolls a ten again."),
     ("Exploding", "Every ten is rolled again."),
+];
+const TILT: &[Choice] = &[
+    ("Default", "The usual follow camera."),
+    ("25°", "Look ahead along the street."),
+    ("45°", "See faces and nearby ground."),
+    ("65°", "Look down on the party."),
+    ("80°", "Look almost straight down."),
+];
+const FORMATIONS: &[Choice] = &[
+    ("Trail", "Follow each other in single file."),
+    ("Wedge", "The leader goes first, flanked by two companions."),
+    ("Pairs", "Two abreast, with the others close behind."),
+    ("Line", "Spread out beside the leader on open ground."),
 ];
 
 pub(super) const ITEMS: &[Item] = &[
@@ -110,6 +124,39 @@ pub(super) const ITEMS: &[Item] = &[
         kind: Kind::Switch,
         source: Source::Settings(|s| s.taste.hints.into()),
         write: |g, v| g.tune(|s| s.taste.hints = v == 1),
+        blocked: free,
+    },
+    Item {
+        id: "walk_keys",
+        group: "World",
+        name: "WASD moves the leader",
+        hint: "Use your direction keys to walk. Arrow keys still pan the camera.",
+        kind: Kind::Switch,
+        source: Source::Settings(|s| s.taste.walking.into()),
+        write: |g, v| g.tune(|s| s.taste.walking = v == 1),
+        blocked: |g, v| {
+            (v == 1 && !g.keys.walk_bound())
+                .then_some("Choose New or Classic keys, or assign non-arrow directions.")
+        },
+    },
+    Item {
+        id: "formation",
+        group: "World",
+        name: "Party formation",
+        hint: "Linked companions use single file where the formation will not fit.",
+        kind: Kind::Choice(FORMATIONS),
+        source: Source::Settings(|s| s.taste.formation as i32),
+        write: |g, v| g.tune(|s| s.taste.formation = Formation::ALL[v as usize]),
+        blocked: free,
+    },
+    Item {
+        id: "tilt",
+        group: "World",
+        name: "Camera tilt",
+        hint: "Starting angle. Drag the middle button up or down to adjust it as you play.",
+        kind: Kind::Choice(TILT),
+        source: Source::Settings(|s| i32::from(s.taste.tilt)),
+        write: |g, v| g.tune(|s| s.taste.tilt = v as u8),
         blocked: free,
     },
     Item {

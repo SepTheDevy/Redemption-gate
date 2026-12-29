@@ -79,10 +79,14 @@ pub struct Relic {
     pub harmless: bool,
     /// The blow finds its way past the armour.
     pub bypass: bool,
+    /// The place a called shot aims at adds no difficulty.
+    pub precise: bool,
     pub no_parry: bool,
     pub no_dodge: bool,
     /// Neither a split plan nor two earlier defenses take dice from a parry.
     pub steady: bool,
+    pub no_block: bool,
+    pub exposed: bool,
 }
 impl Relic {
     pub const NONE: Self = Self {
@@ -90,9 +94,12 @@ impl Relic {
         damage: None,
         harmless: false,
         bypass: false,
+        precise: false,
         no_parry: false,
         no_dodge: false,
         steady: false,
+        no_block: false,
+        exposed: false,
     };
 }
 
@@ -2439,6 +2446,12 @@ mod tests {
         assert_eq!(pools(f), [0, 0, block]);
         assert!(!f.can_defend(Defense::Dodge(0), Attack::Strike, RAT));
         assert!(f.can_defend(Defense::Block(0), Attack::Strike, RAT));
+        f.mods.relic = Relic {
+            no_block: true,
+            ..Relic::NONE
+        };
+        assert_eq!(pools(f), [parry, dodge, 0]);
+        assert!(!f.can_defend(Defense::Block(0), Attack::Strike, RAT));
     }
 
     #[test]
@@ -2459,6 +2472,76 @@ mod tests {
         assert_eq!(Attack::Sweep.damage_pool(a, 5), 0);
         assert!(Attack::Sweep.damage_pool(KNIGHT, 0) > 0);
         assert!(!Attack::Tackle.drives(a) && Attack::Tackle.damage_pool(a, 0) > 0);
+    }
+    #[test]
+    fn a_sure_eye_takes_the_place_out_of_a_called_shot_and_nothing_else() {
+        use super::super::firearms::{Fire, Gun, Mode};
+        let knife = Fighter {
+            weapon: Weapon::Dagger,
+            ..KNIGHT
+        };
+        let victim = Fighter {
+            armor: 3,
+            helmet: true,
+            ..RAT
+        };
+        let mut sure = knife;
+        sure.mods.relic.precise = true;
+        let gun = |mode| {
+            Delivery::Bullet(Fire {
+                gun: Gun::Smg,
+                mode,
+                off: false,
+            })
+        };
+        for delivery in [
+            Delivery::Melee,
+            Delivery::Bow,
+            Delivery::Throw,
+            gun(Mode::Single),
+            gun(Mode::Burst),
+        ] {
+            let (body, ..) =
+                Attack::called(delivery, Location::Body, false).difficulty_parts(knife, victim);
+            for zone in Location::ALL {
+                for bypass in [false, true] {
+                    let a = Attack::called(delivery, zone, bypass);
+                    let gap = 2 * u8::from(bypass && a.protected(victim));
+                    let (plain, guard, cover) = a.difficulty_parts(knife, victim);
+                    assert_eq!(plain, body + zone.difficulty() + gap, "{a:?}");
+                    // The gap in the armour, the recoil, guard and cover stay.
+                    assert_eq!(
+                        a.difficulty_parts(sure, victim),
+                        (body + gap, guard, cover),
+                        "{a:?}"
+                    );
+                    // Ten is the most a roll can ask for, with or without it.
+                    let eased = a.difficulty(sure, victim);
+                    let saves = zone.difficulty() > 0 && eased < 10;
+                    assert_eq!(eased < a.difficulty(knife, victim), saves, "{a:?}");
+                    // An eye is worth as much as ever.
+                    assert_eq!(a.base_damage(sure), a.base_damage(knife));
+                    assert_eq!(sure.attack_pool(a), knife.attack_pool(a));
+                    assert!(a.hit_chance(sure, victim) >= a.hit_chance(knife, victim));
+                }
+            }
+        }
+        // The roll and the number the player reads are one and the same.
+        let eye = Attack::called(Delivery::Melee, Location::Eye, false);
+        let mut faces = [6, 6, 6, 6, 6, 6, 1, 1, 1, 1, 1, 1, 1].into_iter().cycle();
+        let hit = strike(
+            &mut sure.clone(),
+            &mut victim.clone(),
+            Defense::None,
+            eye,
+            || faces.next().unwrap(),
+        );
+        assert_eq!(hit.difficulty, eye.difficulty(sure, victim));
+        assert_eq!(hit.difficulty + 3, eye.difficulty(knife, victim));
+        // A stake for the heart is a blow of its own.
+        for a in [Attack::Stake, Attack::Impale, Attack::Kick, Attack::Hold] {
+            assert_eq!(a.difficulty(sure, victim), a.difficulty(knife, victim));
+        }
     }
     #[test]
     fn a_relics_damage_dice_come_on_top_of_every_other_source() {

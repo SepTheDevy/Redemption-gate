@@ -137,6 +137,38 @@ pub(super) fn harm(k: Attack, f: Fighter, v: Fighter) -> Option<Figure> {
 }
 
 impl Gate {
+    /// A preview has no world handle. Use the rays the aim just measured or
+    /// the pair of sight lines sampled at the decision point. A companion
+    /// may have a clear lane while the leader stands behind a crate.
+    pub(in crate::gate) fn forecast_pair(
+        &self,
+        who: usize,
+        k: Attack,
+        to: usize,
+        mut f: Fighter,
+    ) -> (Fighter, Fighter) {
+        let mut v = self.defending(who, to, Defense::None);
+        if k.ranged() {
+            let measured = (who == HERO)
+                .then(|| self.weighed(to))
+                .flatten()
+                .filter(|aim| aim.toward == Some(k))
+                .and_then(|aim| aim.cover);
+            let lane = match (who < self.team(), to < self.team()) {
+                (true, false) => self.lane(to, who).map(|l| (l.foe, l.own)),
+                (false, true) => self.lane(who, to).map(|l| (l.own, l.foe)),
+                _ => None,
+            };
+            if let Some((a, b)) = measured.or(lane) {
+                f.mods.cover = f.mods.cover.max(a.min(3));
+                v.mods.cover = v.mods.cover.max(b.min(3));
+            }
+        }
+        self.charm_protection(to, k.ranged(), &mut v);
+        self.charm_protection(who, false, &mut f);
+        (f, v)
+    }
+
     /// The name of what is in the hand for this attack.
     fn blade(&self, i: usize, k: Attack) -> Text {
         if i >= self.team() || k.unarmed(self.units[i].f.weapon) {
@@ -153,7 +185,7 @@ impl Gate {
     pub(in crate::gate) fn blow(&self, i: usize, k: Attack, to: Option<usize>) -> Blow {
         let to = to.filter(|&t| t != i && t < self.units.len());
         let (f, v) = match to {
-            Some(t) => (self.offense(i, k, t), self.profile(t)),
+            Some(t) => self.forecast_pair(i, k, t, self.offense(i, k, t)),
             None => (Self::untargeted(self.profile(i), k), RAT),
         };
         let mut b = blow(k, f, v, to.is_some(), self.blade(i, k));
@@ -319,7 +351,8 @@ impl Gate {
                 ..plain(guard::roll(d, f, incoming))
             },
             Rolled::Attack(f, k, to) => {
-                let b = blow(k, f, self.profile(to), true, self.blade(HERO, k));
+                let (f, v) = self.forecast_pair(HERO, k, to, f);
+                let b = blow(k, f, v, true, self.blade(HERO, k));
                 Beat {
                     foe: Some(to),
                     harm: b.harm,
@@ -346,7 +379,7 @@ impl Gate {
                     Some(t) => self.attack_profile(k, t),
                     None => Self::untargeted(self.planned(k, None, series::Moment::default()), k),
                 };
-                let v = to.map_or(RAT, |t| self.profile(t));
+                let (f, v) = to.map_or((f, RAT), |t| self.forecast_pair(HERO, k, t, f));
                 let b = blow(k, f, v, to.is_some(), self.blade(HERO, k));
                 vec![Beat {
                     name: b.name,

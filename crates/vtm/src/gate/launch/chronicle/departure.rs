@@ -16,7 +16,7 @@ impl JourneyAudit {
                 .map(|&k| g.keys.hint(k))
                 .collect::<Vec<_>>()
         };
-        if self.settings.is_none() && g.panel == Panel::Departure {
+        if self.settings.is_none() && g.shown_panel() == Panel::Departure {
             // Change the isolated test profile so a reset to defaults fails this check.
             if self.alternate {
                 g.settings.audio.values = [87, 72, 61, 83, 79];
@@ -85,6 +85,13 @@ impl JourneyAudit {
         }
         if i == 40 {
             let expected = before.source_xp() + if self.alternate { 5 } else { 15 };
+            // Walking and healing on the way can teach a new hint. A hint
+            // previously learned may never be forgotten at the boundary.
+            if let Some(settings) = &mut self.settings
+                && settings.taste.learned.iter().all(|id| g.hint_learned(id))
+            {
+                settings.taste.learned.clone_from(&g.settings.taste.learned);
+            }
             if g.campaign.source_xp() != expected
                 || !s.departure.crossed
                 || !s.departure.farewell
@@ -92,11 +99,15 @@ impl JourneyAudit {
                 || self.hint.as_ref() != Some(&chords(g))
                 || self.looks.as_ref() != Some(&g.lab.profiles)
             {
+                let want = serde_json::to_value(&self.settings).map_err(|e| e.to_string())?;
+                let now = serde_json::to_value(&g.settings).map_err(|e| e.to_string())?;
                 return Err(format!(
-                    "Departure drift {:?} {} vs {expected}, settings {}",
+                    "Departure drift {:?} {} vs {expected}, settings {}, hints {}, profiles {}",
                     s.departure,
-                    g.campaign.xp(),
-                    self.settings.as_ref() == Some(&g.settings)
+                    g.campaign.source_xp(),
+                    differs(&want, Some(&now)),
+                    self.hint.as_ref() == Some(&chords(g)),
+                    self.looks.as_ref() == Some(&g.lab.profiles)
                 ));
             }
             let mut last = Campaign::read(&g.saves.as_ref().unwrap().join(resume::DEPARTURE))?;
@@ -106,6 +117,13 @@ impl JourneyAudit {
             last.journey.story.departure.crossed = true;
             let mut expected = last.enter(P(40), 0);
             let mut actual = g.snapshot();
+            Self::discovered(g, &mut expected, &actual);
+            if self.detour == 7
+                && g.new_screen()
+                && (self.snapshots.contains("journal") || g.shown_panel() == Panel::Journal)
+            {
+                story::goals::read(&mut expected, "Goals/The Ringstrasse");
+            }
             for c in [&mut expected, &mut actual] {
                 c.at = None;
                 c.journey.vitae.as_mut().unwrap().clock = 0;
@@ -118,13 +136,14 @@ impl JourneyAudit {
                 let v = serde_json::to_value(&expected).unwrap();
                 let b = serde_json::to_value(&actual).unwrap();
                 return Err(format!(
-                    "Transfer changed {:?}",
+                    "Transfer changed {:?}, {}",
                     v.as_object()
                         .unwrap()
                         .iter()
                         .filter(|(k, a)| b.get(*k) != Some(*a))
                         .map(|(k, _)| k)
-                        .collect::<Vec<_>>()
+                        .collect::<Vec<_>>(),
+                    differs(&v, Some(&b))
                 ));
             }
             if self.detour == 3 {
@@ -137,11 +156,21 @@ impl JourneyAudit {
                 return Ok(None);
             }
             if self.detour == 5 {
-                if g.panel != Panel::Saves {
+                if g.shown_panel() != Panel::Saves {
                     return Err("Cannot review checkpoints".into());
                 }
                 if let Some(f) = self.frame("slots") {
                     return Ok(Some(f));
+                }
+                if g.new_screen() {
+                    g.settle_slots();
+                    if g.ui.ask.is_some() {
+                        click_spot(g, input, "Answer(0)", t)?;
+                        self.detour = 6;
+                    } else {
+                        choose_save(g, input, 7, t)?;
+                    }
+                    return Ok(None);
                 }
                 g.act(h, Action::ReadSlot(7));
                 g.act(h, Action::ReadSlot(7));
@@ -152,20 +181,25 @@ impl JourneyAudit {
                 return Ok(None);
             }
             if self.detour != 7 {
-                return Err("Skipped cancellation or merchant".into());
+                return Err(format!(
+                    "Skipped cancellation or merchant at step {}, {:?} / {}",
+                    self.detour,
+                    g.shown_panel(),
+                    g.note
+                ));
             }
             if g.campaign.region() != "Vienna" {
                 return Err("Wrong chapter heading".into());
             }
             if !self.snapshots.contains("journal") {
-                if g.panel != Panel::Journal {
+                if g.shown_panel() != Panel::Journal {
                     g.act(h, Action::Open(Panel::Journal));
                     return Ok(None);
                 }
                 return Ok(self.frame("journal"));
             }
-            if g.panel == Panel::Journal {
-                g.act(h, Action::Close);
+            if g.shown_panel() == Panel::Journal {
+                press(input, Dik::ESCAPE, t);
                 return Ok(None);
             }
             if let Some(f) = self.frame("vienna") {
@@ -180,7 +214,7 @@ impl JourneyAudit {
             self.finished = true;
             return Ok(None);
         }
-        if g.panel == Panel::Departure {
+        if g.shown_panel() == Panel::Departure {
             match self.detour {
                 0 => {
                     if let Some(f) = self.frame("departure") {

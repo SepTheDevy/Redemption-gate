@@ -1,6 +1,7 @@
 //! What the player likes about the new windows. It stands in interface.json
 //! beside the settings of before, every value with a default. How the main
 //! screen is arranged stands in [`Wishes`](super::super::screen::Wishes).
+use crate::gate::party::Formation;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -15,6 +16,10 @@ pub struct Taste {
     pub pause: bool,
     /// Loot goes to the storage.
     pub to_storage: bool,
+    /// Keep the camera controls of earlier profiles until the player opts in.
+    pub walking: bool,
+    pub formation: Formation,
+    pub tilt: u8,
     pub hints: bool,
     /// Hints that did their work, by name.
     pub learned: Vec<String>,
@@ -27,6 +32,9 @@ impl Default for Taste {
             patterns: false,
             pause: false,
             to_storage: false,
+            walking: false,
+            formation: Formation::default(),
+            tilt: 0,
             hints: true,
             learned: vec![],
         }
@@ -37,5 +45,8 @@ impl Taste {
         // A name of a newer build stays, so that its hint does not come back.
         self.learned.sort();
         self.learned.dedup();
+        if self.tilt > 4 {
+            self.tilt = 0;
+        }
     }
 }

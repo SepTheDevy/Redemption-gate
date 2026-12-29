@@ -479,11 +479,19 @@ pub(super) fn of_material(name: &[u8], material: &Material) -> Surface {
 /// The surface of a group of polygons in a level, given that of its material. Levels have no material for window
 /// panes, display cases and a crystal ball. They take that of a wall and say in the flags of the group that one sees
 /// through it. In the same way they make the water of a trough out of mud and that of a pool out of stone that
-/// mirrors. Polished floors and table tops reach this place as solid stone (see `location::solid`), and a material
-/// with an opacity of its own, like a cobweb, says itself what it is.
+/// mirrors. Polished floors and table tops arrive solid with their reflection flag still set
+/// (see `location::solid`). A material with an opacity of its own, like a cobweb, says itself what it is.
 pub(super) fn of_group(surface: Surface, material: &Material, flags: u32) -> Surface {
     let props = &material.props;
     let own = material.multi || props.alpha || props.addblend || props.masked || props.fullylit;
+    if !own && flags & (GROUP_TRANSPARENT | GROUP_REFLECTIVE) == GROUP_REFLECTIVE {
+        let kind = match surface.kind {
+            Plain | Stone | Concrete => Marble,
+            Wood => PolishedWood,
+            _ => surface.kind,
+        };
+        return Surface { kind, ..surface };
+    }
     if own || flags & GROUP_TRANSPARENT == 0 || flags & GROUP_WALKABLE != 0 {
         return surface;
     }
@@ -757,14 +765,31 @@ mod tests {
         // The water in a trough, and that in the tub of a smithy, which mirrors.
         assert_eq!(of("prague\\floor4_1_p", plain(), 0x4000), Water);
         assert_eq!(of("vienna\\column03_3_v", plain(), 0xc000), Water);
-        // Polished floors.
-        assert_eq!(of("prague\\stfloor1_p", plain(), 0xd000), Stone);
-        assert_eq!(of("vienna\\orfloor1_2_v", plain(), 0xd000), Marble);
+        // Only the polished use of this stone in a level gains a sheen.
+        let polished = super::super::location::solid(0xd000).0;
+        assert_eq!(of("prague\\stfloor1_p", plain(), GROUP_WALKABLE), Stone);
+        assert_eq!(of("prague\\stfloor1_p", plain(), polished), Marble);
+        assert_eq!(of("vienna\\orfloor1_2_v", plain(), polished), Marble);
+        let table = super::super::location::solid(0xc000).0;
+        let wood = Surface {
+            kind: Wood,
+            ..Surface::default()
+        };
+        assert_eq!(
+            of_group(wood, &Material::default(), table).kind,
+            PolishedWood
+        );
+        let steel = Surface {
+            kind: Steel,
+            ..wood
+        };
+        assert_eq!(of_group(steel, &Material::default(), table), steel);
         let web = Props {
             alpha: true,
             ..Default::default()
         };
         assert_eq!(of("vienna\\cobwebs", web, 0x2000), Cloth);
+        assert_eq!(of("prague\\stfloor1_p", web, polished), Stone);
     }
 
     #[test]

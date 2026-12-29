@@ -190,6 +190,8 @@ impl Interior {
 pub struct Frame {
     pub room: Arc<Interior>,
     pub actors: Vec<[f32; 3]>,
+    /// Contacts of the visible figures with the ground, taken from this pose.
+    pub contacts: Vec<crate::movers::Footprint>,
     pub moving_flame: Option<Lamp>,
     /// Observer relative to the lens, plus the range of full vision.
     pub sight: [f32; 4],

@@ -6,7 +6,8 @@ impl JourneyAudit {
         match self.detour {
             0 => keypress(g, input, Bind::Inventory, t),
             1 => self.details(g, input, t, Item::Halberd)?,
-            2 => click_action(g, input, Action::Give(Wilhem, Item::Halberd), t)?,
+            2 if !self.giving(g, input, t, Wilhem, Item::Halberd)? => return Ok(None),
+            2 => (),
             3 => keypress(g, input, Bind::Inventory, t),
             4 => click_action(g, input, Action::Focus(Wilhem), t)?,
             5 => keypress(g, input, Bind::Inventory, t),
@@ -34,6 +35,22 @@ impl JourneyAudit {
         if self.phase == 60 && (g.story.film.is_some() || !g.story.credits.is_empty() || g.startup)
         {
             return self.finale_screen(g, input, t);
+        }
+        if g.story.window_ms > 0 {
+            if self.skip {
+                press(input, Dik::ESCAPE, t);
+                return Ok(None);
+            }
+            let name = match g.story.window_ms {
+                3400..=7900 => "dream",
+                9000..=10_900 => "nightmare",
+                12_500..=14_900 => "running",
+                15_500..=15_990 => "reveal",
+                17_500..=19_900 => "embrace",
+                23_500.. => "search",
+                _ => return Ok(None),
+            };
+            return Ok(self.frame(&format!("window-{name}")));
         }
         if g.story.cathedral_ms > 0 {
             if !self.skip && g.campaign.journey.room == P(106) && g.story.cathedral_ms > 1 {
@@ -191,10 +208,10 @@ impl JourneyAudit {
             }
             self.snapshots.insert("low-blood".into());
         }
-        if self.phase == 46 && self.ready_castle(g, h)? {
+        if self.phase == 46 && self.ready_castle(g, h, input, t)? {
             return Ok(None);
         }
-        if g.panel == Panel::World && (self.phase != 33 || self.detour >= 9) {
+        if g.shown_panel() == Panel::World && (self.phase != 33 || self.detour >= 9) {
             // Select a wounded companion and use their own draughts and
             // allowed blood expenditure. No injected resources or dice.
             let need = |f: Fighter| f.wounds.saturating_sub(f.aggravated) >= 2;
@@ -344,7 +361,7 @@ impl JourneyAudit {
             return self.temple_test(g, h, i);
         }
         if self.phase == 49 {
-            return self.society_test(g, h, i);
+            return self.society_test(g, h, input, t, i);
         }
         if self.phase == 46 {
             return self.castle_test(g, h, i);
@@ -417,7 +434,7 @@ impl JourneyAudit {
             }
             return Ok(false);
         }
-        if let Panel::Loot(i) = g.panel {
+        if let Panel::Loot(i) = g.shown_panel() {
             let s = &g.sites[i];
             if s.key == 355 && self.snapshots.insert("split-chest".into()) {
                 click_action(g, input, Action::Take(Some(Item::Silver)), t)?;
@@ -461,7 +478,7 @@ impl JourneyAudit {
             }
             return Ok(false);
         };
-        match g.panel {
+        match g.shown_panel() {
             Panel::World => keypress(g, input, Bind::Map, t),
             Panel::Map => {
                 let i = g.map.control_links.get(&i).copied().unwrap_or(i);
@@ -474,15 +491,23 @@ impl JourneyAudit {
                     g.campaign.level().defeated.len(),
                     g.campaign.searched.len()
                 );
-                if !self.snapshots.insert(step) {
+                if self.snapshots.contains(&step) {
                     return Err(format!(
                         "Cannot reach {} #{}: {}",
                         site.name, site.key, g.note
                     ));
                 }
-                click_action(g, input, Action::Site(i), t)?;
+                if map_site(g, input, i, t)? {
+                    self.snapshots.insert(step);
+                }
             }
-            _ => return Err(format!("Unexpected {:?} near {}.", g.panel, site.name)),
+            _ => {
+                return Err(format!(
+                    "Unexpected {:?} near {}.",
+                    g.shown_panel(),
+                    site.name
+                ));
+            }
         }
         Ok(true)
     }
@@ -501,7 +526,7 @@ impl JourneyAudit {
         }
         if i == 29
             && self.loot_test
-            && let Panel::Loot(k) = g.panel
+            && let Panel::Loot(k) = g.shown_panel()
             && let Some(view) = self.frame(&format!(
                 "chest-{}-contents-{}",
                 g.sites[k].key,

@@ -49,6 +49,9 @@ impl Campaign {
             stored: std::mem::take(&mut next.stored),
             first: false,
         }));
+        next.growth(Item::Knot).given = false;
+        next.inherit_trophies();
+        next.bring_heirlooms();
         let v = next.journey.vitae.as_mut()?;
         // SOC3_Main subtracts 50 from the original 100-point scale.
         v.pool = v.pool.saturating_sub(v.limits().0 / 2);

@@ -263,12 +263,21 @@ impl Gate {
     }
     /// One event of the mouse, in the order they came.
     pub(in crate::gate) fn mouse(&mut self, h: &Handle, e: MouseEvent) {
+        if matches!(
+            e.kind,
+            MouseEventKind::Button(MouseButton::Right | MouseButton::Left, true)
+        ) {
+            self.hud.world.selection = None;
+        }
         if self.new_screen() && e.kind == MouseEventKind::Button(MouseButton::Right, false) {
             self.sync();
             self.ready_menu(h, self.hud.pixel(e.at));
         }
         for out in self.heard(e) {
             self.touch(h, out);
+        }
+        if e.kind == MouseEventKind::Button(MouseButton::Left, false) {
+            self.finish_selection(h, self.hud.pixel(e.at));
         }
         self.tidy(h);
     }
@@ -296,6 +305,7 @@ impl Gate {
     }
     /// Another window of the computer has the mouse now.
     pub(in crate::gate) fn unfocus(&mut self, h: &Handle) {
+        self.hud.world.selection = None;
         let (at, now) = (self.ui.gesture.at, self.ui.wire.now);
         self.feed(Motion::Lost, at, now);
         self.tidy(h);
@@ -303,6 +313,13 @@ impl Gate {
     /// After the events of a frame: where the mouse is now. The platform does
     /// not report every step of the way.
     pub(in crate::gate) fn mouse_rests(&mut self, h: &Handle, input: &Input) {
+        if self.hud.world.selection.is_some()
+            && (!input.button_down(MouseButton::Left)
+                || self.order_block().is_some()
+                || self.panel != Panel::World)
+        {
+            self.hud.world.selection = None;
+        }
         let held = |s: &Self| s.ui.gesture.hold().is_some_and(|h| h.stage != Stage::Spent);
         if !input.button_down(MouseButton::Left) && self.hud.late.is_empty() && held(self) {
             // The release went to somebody else.

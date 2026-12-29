@@ -86,6 +86,8 @@ pub struct Aim {
     pub toward: Option<Attack>,
     pub answer: Answer,
     pub chance: Option<f32>,
+    /// Cover of shooter and victim sampled at the point of the shot.
+    pub cover: Option<(u8, u8)>,
     pub harm: Option<Harm>,
     pub kill: Option<f32>,
     pub walk: Option<Rc<path::Trail>>,
@@ -107,6 +109,7 @@ impl Aim {
             toward: None,
             answer: Answer::Yes,
             chance: None,
+            cover: None,
             harm: None,
             kill: None,
             walk: None,

@@ -17,8 +17,6 @@ pub(super) use communion::Communion;
 pub(super) use hedge::Hedge;
 pub(in crate::gate) use rosary::Manner;
 pub(super) use rosary::Rosary;
-// The trigger list will show it.
-#[allow(unused_imports)]
 pub(in crate::gate) use rosary::STYLE as ROSARY;
 pub(super) use tide::Tide;
 pub(super) use vigil::Vigil;
@@ -31,11 +29,8 @@ pub(in crate::gate) struct Style {
     pub cue: &'static str,
     /// What it does with three stones and what five add, one short line each.
     /// The Rosary has only the first.
-    // The rows in the workbench show them.
-    #[allow(dead_code)]
     pub results: &'static [&'static str],
     /// The same as whole sentences.
-    #[allow(dead_code)]
     pub rules: &'static [&'static str],
 }
 
@@ -64,7 +59,9 @@ impl Item {
     }
     /// It can promise a strike for the end of the round, see `Gate::earn`.
     pub(in crate::gate) fn promises(self) -> bool {
-        self.relic() || self.cut().is_some_and(|c| c.family == Family::Ruby)
+        self.relic()
+            || self == Item::Bracelet
+            || self.cut().is_some_and(|c| c.family == Family::Ruby)
     }
 }
 
@@ -119,8 +116,6 @@ impl Gate {
     }
     /// The stone that stands for the style of a colour while three are worn. It
     /// goes wherever a rule has to say which piece of gear it came from.
-    // The rules below call it.
-    #[allow(dead_code)]
     pub(super) fn stone(&self, i: usize, family: Family) -> Option<Item> {
         self.colours(i)
             .three(family)
@@ -128,7 +123,6 @@ impl Gate {
             .flatten()
     }
     /// Five stones of the colour are worn, so both halves of the style work.
-    #[allow(dead_code)]
     pub(super) fn whole(&self, i: usize, family: Family) -> bool {
         self.colours(i).five(family)
     }

@@ -378,6 +378,12 @@ fn a_named_relic_goes_everywhere_and_stays_the_only_one() {
     }
     g.phase = Phase::Explore;
     for (n, &item) in Item::RELICS.iter().enumerate() {
+        // Wilhem already carries his heirloom on joining. Use the same
+        // numbered copy as the other test pieces throughout this exercise.
+        if item == Item::Conrad {
+            let mut gone = inventory::Stock::default();
+            assert!(g.campaign.party.others[0].bag.move_one(item, &mut gone));
+        }
         own(&mut g, copy(item, 1 + n as u64, item.capacity()));
     }
     g.open_bench(None);

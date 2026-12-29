@@ -36,6 +36,10 @@ impl Used {
     pub(in crate::gate) fn attacked(self) -> bool {
         self.attacked
     }
+    /// The first foe an earlier step attacks.
+    pub(in crate::gate) fn first(self) -> Option<usize> {
+        self.foes[0].map(|(i, ..)| i)
+    }
     pub(in crate::gate) fn struck(self, to: usize) -> bool {
         self.foes.iter().flatten().any(|&(i, ..)| i == to)
     }
@@ -178,8 +182,8 @@ impl Gate {
                 p.item.slot() == Some(Slot::Main) && p.active(bag, self.units[i].wild().in_form())
             })
             .find_map(|p| {
-                p.inscription()
-                    .filter(|r| r.gift == Sun)
+                p.inscriptions()
+                    .find(|r| r.gift == Sun)
                     .map(|r| (p.item, r))
             })
     }
@@ -308,7 +312,7 @@ impl Gate {
         ));
     }
 
-    fn use_gift(&mut self, i: usize, g: Gift) {
+    pub(in crate::gate) fn use_gift(&mut self, i: usize, g: Gift) {
         let name = self.units[i].condition.imprint.name(g);
         if self.units[i].condition.imprint.take(g) {
             self.trace(format!("{} / {name} used", self.units[i].name()));

@@ -20,6 +20,9 @@ impl Gate {
     /// Everything the player does in the world comes through here: a click, a
     /// right click and the wheel, on the ground and on what stands there.
     pub(super) fn outside(&mut self, h: &Handle, t: Touch) {
+        if self.start_selection(h, t) {
+            return;
+        }
         if let Kind::Wheel(steps) = t.kind
             && self.panel == Panel::World
             && !self.over_screen(t.at)

@@ -521,6 +521,22 @@ mod tactical_tests {
     }
 
     #[test]
+    fn low_ledges_only_open_where_they_hide_the_subject() {
+        let sight = TacticalSight {
+            focus: [0., 300., -300., 250.],
+            actor: [0., 300., -300., 770.],
+        };
+        // A sill and its candle sit beside the hero. An obstruction on the
+        // direct ray and the ceiling above it still open at the same zoom.
+        for normal in [[0., 0., 1.], [0., 0., -1.]] {
+            assert!(!sight.cut([75., 278., -278.], normal));
+            assert!(sight.cut([0., 278., -278.], normal));
+            assert!(sight.cut([75., 160., -160.], normal));
+        }
+        assert!(sight.cut([75., 278., -278.], [0., 1., 0.]));
+    }
+
+    #[test]
     fn high_lens_sees_only_rooms_connected_to_the_character_through_open_portals() {
         let link = |y: f32, target, enabled| WalkPortal {
             corners: [[-4., y, -4.], [4., y, -4.], [4., y, 4.], [-4., y, 4.]],

@@ -306,6 +306,7 @@ mod tests {
         s.attack.successes = 1;
         s.defense.successes = u8::from(defense);
         Effect {
+            reeled: false,
             who: usize::from(defense),
             to: usize::from(!defense),
             kind,

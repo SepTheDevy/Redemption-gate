@@ -360,7 +360,19 @@ impl Run {
                 }
             }
             Op::Expect(c) => c.check(d.g, &self.seen)?,
-            Op::Shot(name) => self.shot = Some(name),
+            Op::Shot(name) => {
+                if let (Some(h), Some(anchor)) = (d.h, d.g.hud.anchor) {
+                    h.run(|r, _| {
+                        log::info!(
+                            "Camera {name}: anchor {anchor:?}, pivot {:?}, eye {:?}, sector {:?}",
+                            r.camera.tactical_focus(),
+                            r.camera.eye(),
+                            r.camera.sector()
+                        );
+                    });
+                }
+                self.shot = Some(name);
+            }
             Op::Skip(left) => {
                 if d.g.cinematic() {
                     if left == 0 {

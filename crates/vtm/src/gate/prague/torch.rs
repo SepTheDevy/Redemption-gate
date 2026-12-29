@@ -207,7 +207,7 @@ impl Gate {
             return None;
         }
         let n = self.order.iter().enumerate().position(|(n, &i)| {
-            if n == 0 && self.rules.surprise.is_some() || self.went_first(i) {
+            if n == 0 && self.rules.surprise.is_some() || self.went_first(i) || self.called_up(i) {
                 return false;
             }
             let u = &self.units[i];

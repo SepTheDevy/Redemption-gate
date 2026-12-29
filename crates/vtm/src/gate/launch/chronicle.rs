@@ -139,6 +139,15 @@ impl JourneyAudit {
     }
 
     fn lines(&mut self, g: &Gate, input: &mut Input, t: u32) -> Result<Option<String>, String> {
+        if let Some(label) = g.story.shot_sample() {
+            if self.skip && g.story.talk.is_none() {
+                press(input, Dik::ESCAPE, t);
+                return Ok(None);
+            }
+            if let Some(frame) = self.frame(label) {
+                return Ok(Some(frame));
+            }
+        }
         if g.story.castle_ms > 0 {
             if self.skip {
                 press(input, Dik::ESCAPE, t);
@@ -161,6 +170,18 @@ impl JourneyAudit {
                 return Ok(Some(art));
             }
             if talk.delay {
+                if talk.cue == Cue::Awaken {
+                    let shot = match (talk.pauses, talk.timer) {
+                        (2, 0..=1550) => Some("first-vitae"),
+                        (3, 0..=2550) => Some("drinking"),
+                        (5, 0..=2450) => Some("cross"),
+                        (6, 0..=1850) => Some("cross-toss"),
+                        _ => None,
+                    };
+                    if let Some(label) = shot {
+                        return Ok(self.frame(label));
+                    }
+                }
                 if talk.cue == Cue::OrsiToss && talk.pauses == 1 && talk.timer < 2100 {
                     return Ok(self.frame("window"));
                 }
@@ -244,11 +265,15 @@ impl JourneyAudit {
                 if (self.phase >= 43
                     || matches!(
                         talk.cue,
-                        Cue::ErikFreed
+                        Cue::Siege
+                            | Cue::Locket
+                            | Cue::ErikFreed
                             | Cue::Ardan
                             | Cue::Vaclav
                             | Cue::ReturnArm
+                            | Cue::Missing
                             | Cue::AnezkaLetter
+                            | Cue::Missing2
                             | Cue::SerenaHaven
                             | Cue::Brandl
                             | Cue::Triplets
@@ -324,7 +349,21 @@ impl JourneyAudit {
         t: u32,
         h: &Handle,
     ) -> Result<Option<String>, String> {
+        // A previous chapter may have left Powers or a filtered list in
+        // front. Number keys always operate on the visible page.
+        if g.new_screen()
+            && g.phase == Phase::Player
+            && g.shown_panel() == Panel::World
+            && !g.bar_arranged()
+            && g.ready()
+        {
+            click_spot(g, input, "Button(Other(710))", t)?;
+            return Ok(None);
+        }
         if g.phase == Phase::Defeat {
+            if g.waiting_for_results() {
+                return Ok(None);
+            }
             // An encounter restarts from an exploration checkpoint. A death
             // in a later room (or after a confirmed win) belongs to a new
             // encounter. Keep the chapter total for the balance report.
@@ -351,7 +390,11 @@ impl JourneyAudit {
                 ));
             }
             self.retries += 1;
-            keypress(g, input, Bind::Retry, t);
+            if g.new_screen() {
+                click_action(g, input, Action::Restart, t)?;
+            } else {
+                keypress(g, input, Bind::Retry, t);
+            }
             return Ok(None);
         }
         if !g.ready() {
@@ -368,7 +411,7 @@ impl JourneyAudit {
         if self.phase >= 49
             && g.phase == Phase::Player
             && !g.hero().acted
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && let Some(f) = self.frame("contact")
         {
             return Ok(Some(f));
@@ -388,7 +431,7 @@ impl JourneyAudit {
         }
         if matches!(self.phase, 59 | 60) && g.phase == Phase::Player && !g.hero().acted {
             if self.snapshots.contains("aim-vozhd") && !self.snapshots.contains("aim-cancelled") {
-                let Panel::Targeting(to, attack, _) = g.panel else {
+                let Panel::Targeting(to, attack, _) = g.shown_panel() else {
                     return Err("Preview closed on its own.".into());
                 };
                 if !matches!(attack.aimed(), Some((_, Location::Head, _)))
@@ -398,12 +441,12 @@ impl JourneyAudit {
                 }
                 let before = g.snapshot();
                 g.act(h, Action::Close);
-                if g.panel != Panel::World || g.hero().acted || before != g.snapshot() {
+                if g.shown_panel() != Panel::World || g.hero().acted || before != g.snapshot() {
                     return Err("Preview spent an action or a resource.".into());
                 }
                 self.snapshots.insert("aim-cancelled".into());
             } else if !self.snapshots.contains("aim-vozhd")
-                && g.panel == Panel::World
+                && g.shown_panel() == Panel::World
                 && let Some(i) = (g.team()..g.units.len()).find(|&i| {
                     g.units[i].alive()
                         && g.units[i].kind
@@ -425,7 +468,7 @@ impl JourneyAudit {
         // take a legal stationary action or pass, never walk in place.
         if g.phase == Phase::Player
             && !g.hero().acted
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && g.hero().hostile().bound()
         {
             if g.can_plan(Plan::Will) {
@@ -457,7 +500,7 @@ impl JourneyAudit {
         }
         if self.phase >= 33
             && matches!(g.phase, Phase::Player | Phase::React)
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && g.hero().f.wounds >= 3
             && g.usable(Action::Heal)
         {
@@ -474,7 +517,7 @@ impl JourneyAudit {
         {
             return Ok(Some(f));
         }
-        if g.panel == Panel::World
+        if g.shown_panel() == Panel::World
             && g.phase == Phase::Player
             && !g.hero().acted
             && g.rules.grip.is_some_and(|p| p.clinch)
@@ -490,7 +533,7 @@ impl JourneyAudit {
             }
             return Ok(None);
         }
-        if g.panel == Panel::World
+        if g.shown_panel() == Panel::World
             && g.phase == Phase::Player
             && ["Out of reach", "No movement left", "No route"]
                 .iter()
@@ -499,7 +542,7 @@ impl JourneyAudit {
             keypress(g, input, Bind::End, t);
             return Ok(None);
         }
-        if g.panel == Panel::World
+        if g.shown_panel() == Panel::World
             && g.phase == Phase::Player
             && !g.hero().acted
             && g.rules.extra.is_some()
@@ -507,7 +550,7 @@ impl JourneyAudit {
             keypress(g, input, Bind::Proceed, t);
             return Ok(None);
         }
-        if g.panel == Panel::World
+        if g.shown_panel() == Panel::World
             && matches!(g.phase, Phase::Player | Phase::React)
             && g.can_plan(Plan::Pair(Defense::Parry(0), Attack::Strike))
             && g.hero().f.wounds < 4
@@ -522,7 +565,7 @@ impl JourneyAudit {
         {
             return Ok(Some(f));
         }
-        let key = match g.panel {
+        let key = match g.shown_panel() {
             Panel::Targeting(..) => {
                 keypress(g, input, Bind::Proceed, t);
                 return Ok(None);
@@ -557,7 +600,7 @@ impl JourneyAudit {
                 Phase::React => Dik::SPACE,
                 _ => return Ok(None),
             },
-            _ => return Err(format!("Unexpected combat screen {:?}", g.panel)),
+            _ => return Err(format!("Unexpected combat screen {:?}", g.shown_panel())),
         };
         control_key(g, input, key, t);
         Ok(None)
@@ -590,7 +633,11 @@ impl JourneyAudit {
     /// No blow counts against a boss behind rings until the party has stepped
     /// on every one. Walk onto the nearest, and try only once from each place.
     fn break_ring(&mut self, g: &mut Gate, h: &Handle) -> bool {
-        if g.panel != Panel::World || g.phase != Phase::Player || !g.movable() || g.remaining < 1. {
+        if g.shown_panel() != Panel::World
+            || g.phase != Phase::Player
+            || !g.movable()
+            || g.remaining < 1.
+        {
             return false;
         }
         let at = g.hero().at;
@@ -641,7 +688,7 @@ impl JourneyAudit {
             if self.check_turns
                 && matches!(g.phase, Phase::Player | Phase::React)
                 && g.ready()
-                && g.panel == Panel::World
+                && g.shown_panel() == Panel::World
             {
                 let key = if j.room == Room::Patrol { 1 } else { 2 };
                 if let Some((saved, loading)) = self.frozen.take() {
@@ -722,7 +769,7 @@ impl JourneyAudit {
             return Ok(None);
         }
         if self.alternate && j.room == Room::Patrol && self.detour < 3 {
-            if g.panel == Panel::World {
+            if g.shown_panel() == Panel::World {
                 press(input, Dik::M, t);
                 self.detour = 1;
                 return Ok(None);
@@ -763,6 +810,20 @@ impl JourneyAudit {
         h: &Handle,
     ) -> Result<Option<String>, String> {
         self.steps += 1;
+        if super::keep_trophy(g, input, tick)? {
+            return Ok(None);
+        }
+        if g.new_screen() && self.steps < 65000 {
+            // A shop opens on the first paint after its greeting. After
+            // Escape the same watcher finishes closing the transaction.
+            if g.story.shop.is_some() && !g.ui.windows.open(ui::window::Win::Trade) {
+                return Ok(None);
+            }
+            if g.shown_panel() == Panel::Training && g.ui.screen.windows.sheet.marked() > 0 {
+                click_spot(g, input, "Button(Other(5301))", tick)?;
+                return Ok(None);
+            }
+        }
         if self.effects_test
             && let Some(Some(shot)) =
                 h.run(|r, _| r.scene.casting.review(r.scene.game_ms, &mut self.snapshots))
@@ -775,7 +836,7 @@ impl JourneyAudit {
         {
             return Ok(result);
         }
-        if let Panel::Feeding(source) = g.panel {
+        if let Panel::Feeding(source) = g.shown_panel() {
             let amount = g.drink_limit(source);
             if amount == 0 {
                 return Err("Empty feeding offer".into());
@@ -972,17 +1033,25 @@ impl JourneyAudit {
             || self.phase < 33 && (self.steps > 7500 || self.routes > 42)
         {
             return Err(format!(
-                "Phase {} stalled at {} / {:?} / {} / {} / {:?} / routes {} / hero {:?} / step {} / strikes {}",
+                "Phase {} stalled at {} / {:?} / {} / {} / {:?} / routes {} / hero {:?} / step {} / strikes {} / ready {} / walking {} / cinematic {} / wounds {} / timer {} / active {:?} / ask {} / talk {:?}",
                 self.phase,
                 g.campaign.title(),
                 g.phase,
                 g.note,
                 g.campaign.objective(),
-                g.panel,
+                g.shown_panel(),
                 self.routes,
                 g.hero().at,
                 self.steps,
-                self.battles
+                self.battles,
+                g.ready(),
+                g.walk.is_some(),
+                g.cinematic(),
+                g.hero().f.wounds,
+                g.timer,
+                g.ui.windows.front(),
+                g.ui.ask.is_some(),
+                g.story.talk.as_ref().map(|t| (&t.cue, t.line, t.timer))
             ));
         }
         if self.phase == 48 && (tick >= 3 || self.frozen.is_some()) {

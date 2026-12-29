@@ -79,6 +79,20 @@ impl Stride {
 }
 
 impl Walk {
+    /// Redirect a keyboard walk at the visible pose. Preserve the distance
+    /// already spent and the next alarm even when turning between probes.
+    pub(super) fn redirect(&mut self, at: Pos, route: Vec<Pos>) {
+        let s = &mut self.stride;
+        let part = s.credit as f32;
+        s.moved += part;
+        self.left -= part;
+        s.until_alarm -= part;
+        s.credit = 0.;
+        s.start = at;
+        s.anchor = at;
+        self.route = route.into();
+    }
+
     /// Consume waypoints, not chords across bends. Return the visible position
     /// and any partial distance that hasn't reached a rules sample yet.
     fn walk_sample(&mut self) -> (Pos, Option<f32>) {
@@ -268,12 +282,24 @@ fn passage(floor: u8, key: usize) -> Option<(&'static str, SiteKind)> {
 }
 impl Gate {
     pub(crate) fn prepare(&mut self, r: &mut Running, install: &Install) {
+        self.lab.prepare(r, install);
+        self.prepare_world(r, install);
+    }
+
+    /// Simulated fights need terrain, doors, sight lines and the same place
+    /// rules as a drawn room. They never use light probes or scene textures.
+    #[cfg(test)]
+    pub(super) fn prepare_unseen(&mut self, r: &mut Running, install: &Install) {
+        self.lab.place = lighting::Place::at(&r.world);
+        self.prepare_world(r, install);
+    }
+
+    fn prepare_world(&mut self, r: &mut Running, install: &Install) {
         let Some(p) = r.controlled() else { return };
         self.releases.clear();
         self.rising.clear();
         self.sound.voices = Default::default();
         let c = &self.campaign;
-        self.lab.prepare(r, install);
         self.foreground = r
             .world
             .things
@@ -488,6 +514,7 @@ impl Gate {
         self.prague_sites(r);
         self.bind_loot(r);
         self.prepare_doors(r);
+        self.campaign.take_trophies_along(at);
         self.restore_ground();
         self.crates = field::CrateCover::load(r, install);
         self.ally = prague::Anezka::find(r, &self.campaign, &self.map);
@@ -829,7 +856,7 @@ impl Gate {
         let shared = enhanced && !self.lab.place.convent();
         // Keep a raised blade out of the other speaker's face during close-ups.
         // Leave the actual gear and attack selection untouched.
-        let conversation = self.story.talk.is_some();
+        let conversation = self.story.talk.is_some() || self.story.in_shot();
         let modern_head = |p| {
             (p == Person::Christof && self.campaign.journey.story.london.mugger)
                 .then(|| b"christofModH.nod".to_vec())
@@ -1379,7 +1406,7 @@ impl Gate {
                 self.campaign.objective()
             }
             .into();
-        } else if self.phase == Phase::Player {
+        } else if self.phase == Phase::Player && !self.walked_on() {
             self.note = if self
                 .target
                 .is_some_and(|to| self.can_hit(h, 0, to, Attack::Strike))

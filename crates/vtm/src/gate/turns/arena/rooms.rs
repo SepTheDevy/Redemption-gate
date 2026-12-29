@@ -36,6 +36,8 @@ pub(super) struct Stage {
     pub level: Level,
     /// Gear for the members of the party, see `VTM_AI_FINDS`.
     pub finds: Option<Vec<Vec<Item>>>,
+    /// The party wears nothing but [`company::old_gear`].
+    pub old_gear: bool,
 }
 
 impl Stage {
@@ -53,6 +55,7 @@ impl Stage {
             torch: false,
             level: Level::Standard,
             finds: None,
+            old_gear: false,
         };
         stage.starts = stage.approach(c);
         for c in &stage.starts {
@@ -74,6 +77,9 @@ impl Stage {
         for i in 0..self.starts.len() {
             let mut c = self.starts[(first + i) % self.starts.len()].clone();
             c.level = self.level;
+            if self.old_gear {
+                company::old_gear(&mut c);
+            }
             if self.worn {
                 company::wear(&mut c);
                 assert!(c.valid(), "{} with worn", self.encounter.id);
@@ -284,10 +290,10 @@ impl Stage {
             s.running = None;
         }
         let (install, mut clips) = self.files.take().unwrap();
-        let mut g = Gate::new(seed, c, None);
+        let mut g = Gate::enter_campaign(seed, c, None);
         g.resume = turn;
         let mut r = game::rehearsal_unseen(&install, self.scene.clone());
-        g.prepare(&mut r, &install);
+        g.prepare_unseen(&mut r, &install);
         let mut rand = SharedRand::new(66);
         game::level_start_motions(&install, &mut r, &mut clips, &mut rand, false);
         let h = Handle(crate::live::Live::new(Default::default()));

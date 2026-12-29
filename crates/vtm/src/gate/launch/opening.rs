@@ -218,7 +218,9 @@ impl Check {
             if s.wake_frames > 1500 {
                 return Err(format!(
                     "Stalled in the convent. {:?} {:?} {}",
-                    g.phase, g.panel, g.note
+                    g.phase,
+                    g.shown_panel(),
+                    g.note
                 ));
             }
             if s.bare
@@ -251,7 +253,7 @@ impl Check {
                         // The normal quest guide takes the sword. Use the actual
                         // map and walk past it towards an attacker instead. The
                         // map shows him only once he is in sight.
-                        if g.panel == Panel::Map {
+                        if g.shown_panel() == Panel::Map {
                             let i = (1..g.units.len())
                                 .find(|&i| g.units[i].alive())
                                 .ok_or("Missing foe")?;
@@ -312,34 +314,50 @@ impl Check {
                         press(input, Dik::SPACE, t);
                     }
                     3 if g.lab.preview && !g.lab.compare => press(input, Dik::ESCAPE, t),
-                    4 if !g.lab.preview && g.look() == natural && g.panel == Panel::World => {
+                    4 if !g.lab.preview
+                        && g.look() == natural
+                        && g.shown_panel() == Panel::World =>
+                    {
                         press(input, Dik::ESCAPE, t)
                     }
-                    5 if g.panel == Panel::Menu => {
+                    5 if g.shown_panel() == Panel::Menu => {
                         edit(input, lighting::Edit::Open)?;
                     }
                     6 if g.lab.preview => edit(input, lighting::Edit::Original)?,
                     7 if g.lab.preview && !g.look().enabled => edit(input, lighting::Edit::Close)?,
-                    8 if !g.lab.preview && g.panel == Panel::Menu && g.look() == natural => {
+                    8 if !g.lab.preview
+                        && g.shown_panel() == Panel::Menu
+                        && g.look() == natural =>
+                    {
                         click(input, Action::Close)?
                     }
-                    9 if !g.lab.preview && g.panel == Panel::World => press(input, Dik::ESCAPE, t),
-                    10 if g.panel == Panel::Menu => {
+                    9 if !g.lab.preview && g.shown_panel() == Panel::World => {
+                        press(input, Dik::ESCAPE, t)
+                    }
+                    10 if g.shown_panel() == Panel::Menu => {
                         click(input, Action::Open(Panel::ReturnToTitle))?
                     }
-                    11 if g.panel == Panel::ReturnToTitle => press(input, Dik::ESCAPE, t),
-                    12 if g.panel == Panel::Menu => click(input, Action::Open(Panel::Quit))?,
-                    13 if g.panel == Panel::Quit => press(input, Dik::ESCAPE, t),
-                    14 if g.panel == Panel::Menu => click(input, Action::Open(Panel::Options))?,
-                    15 if g.panel == Panel::Options => click(input, Action::Open(Panel::Audio))?,
-                    16 if g.panel == Panel::Audio => press(input, Dik::ESCAPE, t),
-                    17 if g.panel == Panel::Options => click(input, Action::Open(Panel::Keys))?,
-                    18 if g.panel == Panel::Keys => press(input, Dik::ESCAPE, t),
-                    19 if g.panel == Panel::Options => {
+                    11 if g.shown_panel() == Panel::ReturnToTitle => press(input, Dik::ESCAPE, t),
+                    12 if g.shown_panel() == Panel::Menu => {
+                        click(input, Action::Open(Panel::Quit))?
+                    }
+                    13 if g.shown_panel() == Panel::Quit => press(input, Dik::ESCAPE, t),
+                    14 if g.shown_panel() == Panel::Menu => {
+                        click(input, Action::Open(Panel::Options))?
+                    }
+                    15 if g.shown_panel() == Panel::Options => {
+                        click(input, Action::Open(Panel::Audio))?
+                    }
+                    16 if g.shown_panel() == Panel::Audio => press(input, Dik::ESCAPE, t),
+                    17 if g.shown_panel() == Panel::Options => {
+                        click(input, Action::Open(Panel::Keys))?
+                    }
+                    18 if g.shown_panel() == Panel::Keys => press(input, Dik::ESCAPE, t),
+                    19 if g.shown_panel() == Panel::Options => {
                         press(input, Dik::ESCAPE, t);
                         press(input, Dik::ESCAPE, t);
                     }
-                    20 if !g.lab.preview && g.panel == Panel::World => {
+                    20 if !g.lab.preview && g.shown_panel() == Panel::World => {
                         println!(
                             "Combat unchanged across Main Menu and Quit cancellation, sound, controls and Esc to resume."
                         );
@@ -351,7 +369,8 @@ impl Check {
                     _ => {
                         return Err(format!(
                             "Pause or lighting control failed at step {step}, panel {:?}, preview {}",
-                            g.panel, g.lab.preview
+                            g.shown_panel(),
+                            g.lab.preview
                         ));
                     }
                 }
@@ -359,7 +378,7 @@ impl Check {
             }
             if !s.restored
                 && matches!(g.phase, Phase::Player | Phase::React)
-                && g.panel == Panel::World
+                && g.shown_panel() == Panel::World
                 && (!s.bare || self.shots.contains("torch-hit"))
             {
                 if let Some(saved) = &s.save {
@@ -380,7 +399,7 @@ impl Check {
                 }
                 return Ok(None);
             }
-            if let Panel::Examine(i) = g.panel {
+            if let Panel::Examine(i) = g.shown_panel() {
                 if g.units[i].role != Role::Convent {
                     return Err("Examined the wrong convent actor".into());
                 }
@@ -391,7 +410,7 @@ impl Check {
                 return Ok(None);
             }
             if s.restored
-                && g.panel == Panel::World
+                && g.shown_panel() == Panel::World
                 && g.target.is_some()
                 && g.phase == Phase::Player
                 && !self.shots.contains("sheet-Convent")
@@ -403,7 +422,7 @@ impl Check {
             if once(&mut self.shots, &label) {
                 return take(&label);
             }
-            if let Panel::Targeting(..) = g.panel {
+            if let Panel::Targeting(..) = g.shown_panel() {
                 key(input, Bind::Proceed);
                 return Ok(None);
             }
@@ -502,7 +521,7 @@ impl Check {
                     .iter()
                     .position(|s| s.kind == SiteKind::Prague(Visit::Door(EastGate)))
                     .ok_or("No return to Prague")?;
-                if g.panel == Panel::Map {
+                if g.shown_panel() == Panel::Map {
                     s.returning = true;
                     click(input, Action::Site(i))?;
                 } else {
@@ -521,7 +540,7 @@ impl Check {
             self.scene();
             return Ok(None);
         }
-        if g.panel == Panel::Journal {
+        if g.shown_panel() == Panel::Journal {
             if once(&mut self.shots, "city-journal") {
                 return take("city-journal");
             }
@@ -593,7 +612,7 @@ impl Check {
             (EastGate, Guards),
             (EastGate, Door(Mines)),
         ];
-        if g.panel != Panel::Map {
+        if g.shown_panel() != Panel::Map {
             if s.tour || room == OldTown {
                 key(input, Bind::Map);
             } else {

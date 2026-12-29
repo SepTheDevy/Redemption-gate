@@ -36,6 +36,7 @@ impl Gate {
     /// Guarding doesn't confer immunity and costs the entire regular action.
     pub(super) fn plan_pack(&mut self) {
         use Intent::*;
+        self.forget_answers();
         let mut pack: Vec<_> = self
             .order
             .iter()
@@ -160,6 +161,7 @@ impl Gate {
             self.units[i].condition.whim = self.wits.index(1000) as u16;
             self.chose(i, Ask::Stance, choice::options(Pick::Stance, options));
         }
+        self.heed_rivals(&pack);
         self.reserve(&pack);
         self.announce();
         self.tell_weakness();
@@ -297,6 +299,10 @@ impl Gate {
         }
         if self.boss_turn(h, who) {
             return true;
+        }
+        // Challenged. No trick and no rest comes before the blow.
+        if self.answering(who) {
+            return false;
         }
         if self.try_vanish(who) {
             self.turned(who, Act::Vanish, Why::Hurt);

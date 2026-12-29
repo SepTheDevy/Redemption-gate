@@ -75,11 +75,50 @@ fn in_mood(plain:vec3f)->vec3f {
     let cell=clamp(plain,vec3f(0.),vec3f(1.))*(32./33.)+.5/33.;
     return textureSampleLevel(mood,mood_smooth,cell,0.).rgb;
 }
+// A dry, polished plane picks up the lit room and the people standing on it. Use
+// the same depth trace as water, but read the finished linear light, before glow,
+// contrast and grain. The existing directional bounce remains on a miss.
+fn polished_floor(i:Fragment,light:vec3f)->vec3f {
+    let px=vec2i(i.pos.xy);
+    let tag=textureLoad(surface_colour,px,0).a;
+    let kind=surface_kind(tag);
+    if kind!=SURFACE_MARBLE && kind!=SURFACE_TILE && kind!=SURFACE_POLISHED_WOOD {return light;}
+    if surface_figure(tag) || surface_covers(tag) || surface_glows(tag) {return light;}
+    let n=textureLoad(surface_normal,px,0).xyz;
+    if n.z<.96 {return light;}
+    let z=depth(i.uv);
+    if room.surface.z>0. && shown(i.uv,z).w>0. {return light;}
+    let start=ray(i.uv)*z;
+    let dir=normalize(start);
+    let hit=reflected_hit(start+n*1.4,reflect(dir,n),false);
+    if hit.w<=0. {return light;}
+    let uv=hit.xy/room.image.zw;
+    var amount=hit.w;
+    if room.sight.w>0. {
+        // A reflection must not reveal anything beyond the party's line of sight.
+        let there=ray(uv)*depth(uv);
+        amount*=smoothstep(.72,1.,known(there.xy-room.sight.xy,room.sight.w,false));
+    }
+    // The soft image broadens with the distance to the reflected object. A
+    // foot beside the floor stays sharp even on waxed boards.
+    let grain=surface_traits(kind).x;
+    let spread=clamp(.05*hit.z*grain/(z*room.right.w),.35,2.4)/room.image.zw;
+    let opposite=vec2f(spread.x,-spread.y);
+    let reflected=.25*(
+        textureSampleLevel(radiance,mood_smooth,uv+spread,0.).rgb+
+        textureSampleLevel(radiance,mood_smooth,uv-spread,0.).rgb+
+        textureSampleLevel(radiance,mood_smooth,uv+opposite,0.).rgb+
+        textureSampleLevel(radiance,mood_smooth,uv-opposite,0.).rgb);
+    let grazing=1.-clamp(-dot(dir,n),0.,1.);
+    let weight=amount*(.17+.36*grazing*grazing)*(.22/grain);
+    return mix(light,reflected,weight);
+}
 @fragment fn grade_mood(i:Fragment)->@location(0) vec4f {
     let grain=fine_grain(i.pos.xy,room.surface.w);
     let nothing=surround(i.uv,open_sky(i.uv));
     if nothing && room.calm.x<=0. {return vec4f(matte(i.uv)+(moving_noise(i.pos.xy)-.5)*.005,1.);}
     var light=textureLoad(radiance,vec2i(i.pos.xy),0).rgb;
+    if !nothing {light=polished_floor(i,light);}
     if finish.glow.w>0. {
         let at=i.pos.xy*.5/vec2f(textureDimensions(spilled));
         light+=textureSampleLevel(spilled,glow_smooth,at,0.).rgb*finish.tint.rgb;

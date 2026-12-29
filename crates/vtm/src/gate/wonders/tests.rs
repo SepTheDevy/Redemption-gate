@@ -1,6 +1,41 @@
 use super::*;
 use inventory::District;
+use std::cell::RefCell;
 use std::collections::HashSet;
+
+/// A copy that keeps to the rules from before edition 1.
+fn old(item: Item, region: District, roll: u64) -> Piece {
+    Piece {
+        edition: 0,
+        ..Piece::roll(item, region, roll)
+    }
+}
+
+thread_local! {
+    static LENT: RefCell<Vec<(Person, Rule)>> = const { RefCell::new(Vec::new()) };
+}
+/// Gear of edition 0 never draws the newer triggers and gifts. A test lends
+/// them to a hero for as long as it keeps this.
+pub(super) struct Loan(Person, Rule);
+impl Drop for Loan {
+    fn drop(&mut self) {
+        LENT.with_borrow_mut(|l| {
+            if let Some(n) = l.iter().position(|&x| x == (self.0, self.1)) {
+                l.remove(n);
+            }
+        });
+    }
+}
+pub(super) fn lend(who: Person, cue: Cue, gift: Gift) -> Loan {
+    let rule = Rule { cue, gift };
+    LENT.with_borrow_mut(|l| l.push((who, rule)));
+    Loan(who, rule)
+}
+pub(super) fn lent(who: Option<Person>) -> impl Iterator<Item = (Item, Rule, bool)> {
+    let mut rules = LENT.with_borrow(Clone::clone);
+    rules.retain(|x| Some(x.0) == who);
+    rules.into_iter().map(|(_, r)| (Item::Mail, r, false))
+}
 
 #[test]
 fn actual_draws_have_distinct_usable_cues_and_rewards() {
@@ -39,7 +74,7 @@ fn actual_draws_have_distinct_usable_cues_and_rewards() {
         .filter(|i| i.cut().is_some())
         .collect::<Vec<_>>();
     for j in 0..320_000 {
-        let p = Piece::roll(hosts[j % hosts.len()], regions[j % 6], j as u64 + 1);
+        let p = old(hosts[j % hosts.len()], regions[j % 6], j as u64 + 1);
         totals[j % 6] += 1;
         if let Some(r) = p.inscription() {
             if r.gift.rare() {
@@ -167,7 +202,9 @@ fn items_gifts_and_triggers_keep_their_numbers() {
         Flint Rush Locksmith Wolf Sacrament Debt Remnant Basilisk Stag Pit Hollow \
         Kingslayer Afterglow Oathbreaker WarDrum BlackIce Tempest SentinelGem Whirlpool \
         Northlight ThornShot Prism Aurora Eclipse Bishop Penitent NightCourt";
-    let relics = "HeartShield Manipulation Femur Wraps LongCount GiantsBlood EvilAxe SisterBlades";
+    let relics = "HeartShield Manipulation Femur Wraps LongCount GiantsBlood EvilAxe SisterBlades \
+        Knot Conrad Finger Pelt Jacket Hood Nail IvoryBow ThiefHand BerserkerHammer SixthBullet \
+        Soles BloodPearl Charisma Gauntlets";
     pin(
         Item::ALL,
         |i| i as usize,
@@ -178,7 +215,7 @@ fn items_gifts_and_triggers_keep_their_numbers() {
     assert_eq!(Item::STONES.first(), Some(&Item::Thorn));
 }
 
-fn fight(group: bool) -> (Gate, Handle) {
+pub(super) fn fight(group: bool) -> (Gate, Handle) {
     let h = Handle(crate::live::Live::new(Default::default()));
     let mut c = Campaign::default();
     let mut v = vitae::Vitae::christof(true);
@@ -228,7 +265,7 @@ fn fight(group: bool) -> (Gate, Handle) {
 
 fn equipped(g: &mut Gate, item: Item, cue: Cue, gift: Gift) -> Piece {
     let p = (1..1_000_000)
-        .map(|k| Piece::roll(item, District::Vienna, k))
+        .map(|k| old(item, District::Vienna, k))
         .find(|p| p.inscription() == Some(Rule { cue, gift }))
         .unwrap();
     let b = &mut g.campaign.bag;
@@ -240,8 +277,9 @@ fn equipped(g: &mut Gate, item: Item, cue: Cue, gift: Gift) -> Piece {
     p
 }
 
-fn hit(kind: Attack) -> Effect {
+pub(super) fn hit(kind: Attack) -> Effect {
     Effect {
+        reeled: false,
         who: 0,
         to: 1,
         kind,
@@ -277,7 +315,7 @@ fn pulse(actor: usize, gift: Gift) -> Pulse {
     }
 }
 
-fn apply(g: &mut Gate, e: &Effect) {
+pub(super) fn apply(g: &mut Gate, e: &Effect) {
     let mut pulses = vec![];
     g.collect_wonders(e, &mut pulses);
     g.fire_wonders(pulses);
@@ -475,12 +513,16 @@ fn same_host_sheathed_dead_or_tied_cannot_grant_a_swing() {
 
 #[test]
 fn every_outcome_has_a_live_recipient_and_a_shared_budget() {
-    for &gift in &Gift::ALL[..draw::OLD_GIFTS] {
+    for &gift in Gift::ALL.iter().filter(|g| !g.bond()) {
         if gift == Gift::Sun {
             continue;
         }
         let (mut g, _) = fight(true);
         assert_eq!(g.team(), 2);
+        g.units[2].condition.stumble = gift == Gift::Spread;
+        if gift == Gift::Relay {
+            g.order = vec![0, 2, 1, 3];
+        }
         g.units[0].condition.arm = 1;
         g.units[0].condition.unbalanced = 2;
         g.units[0].f.wounds = 2;
@@ -517,10 +559,10 @@ fn every_outcome_has_a_live_recipient_and_a_shared_budget() {
 #[test]
 fn every_cue_can_fire_and_defensive_checks_require_the_right_guard() {
     use Cue::*;
-    for &cue in &Cue::ALL[..draw::OLD_CUES] {
-        let (mut g, _) = fight(false);
+    for &cue in Cue::ALL {
+        let (mut g, _) = fight(matches!(cue, Pinned | Joined));
         let mut e = hit(Attack::Strike);
-        let t = if cue == Mortal { 2 } else { 1 };
+        let t = g.team() + usize::from(cue == Mortal);
         if cue.side() == Side::Defend {
             e.who = t;
             e.to = 0;
@@ -598,10 +640,42 @@ fn every_cue_can_fire_and_defensive_checks_require_the_right_guard() {
             Scar => s.damage_type = Damage::Aggravated,
             Brink => g.units[0].f.wounds = 3,
             Brave => g.units[0].acted = true,
-            Reel | Pinned | Joined | Power | Twice | Ruse | Wait => unreachable!("{cue:?}"),
+            Reel => e.reeled = true,
+            Pinned => {
+                g.turns[0].rules.grip = Some(tactics::Grip {
+                    foe: t,
+                    clinch: true,
+                    holder: 1,
+                })
+            }
+            Joined => {
+                let _asks = lend(Person::Christof, cue, Gift::Brace);
+                e.who = 1;
+                g.note_blow(&e);
+                e.who = 0;
+            }
+            Power => g.units[0].condition.powers.potence = true,
+            Twice => {
+                let _asks = lend(Person::Christof, cue, Gift::Brace);
+                s.connected = false;
+                s.lost = 0;
+                s.defense.successes = 3;
+                s.defended_by = Some(Defense::Dodge(0));
+                assert!(!cue.matches(&g, &e, 0, t), "the first one");
+                g.note_blow(&e);
+            }
+            // Nobody strikes a blow here.
+            Ruse | Wait => {
+                let _worn = lend(Person::Christof, cue, Gift::Brace);
+                apply(&mut g, &e);
+                assert!(g.hero().condition.imprint.empty());
+                g.deed(0, cue, Some(t));
+                assert!(g.hero().condition.imprint.has(Gift::Brace));
+                continue;
+            }
         }
         assert!(cue.matches(&g, &e, 0, t), "{cue:?}");
-        if matches!(cue, Block | Dodge | Parry) {
+        if matches!(cue, Block | Dodge | Parry | Twice) {
             e.s.defended_by = None;
             assert!(!cue.matches(&g, &e, 0, t));
         }
@@ -611,7 +685,7 @@ fn every_cue_can_fire_and_defensive_checks_require_the_right_guard() {
 fn opposed(g: &mut Gate, who: usize, k: Attack, d: Defense, die: u8) -> Strike {
     clash(g, (who, 1 - who), k, d, || die)
 }
-fn clash(
+pub(super) fn clash(
     g: &mut Gate,
     (who, t): (usize, usize),
     k: Attack,
@@ -1099,16 +1173,18 @@ fn the_story_sword_can_teach_a_second_attack_or_enchanted_hit() {
     let mut c = Campaign::default();
     c.journey.room = prague::Room::Night;
     let id = c.loot_site("heirloom", 60);
+    assert_eq!(id, "p1_cnvt@heirloom/60");
     let mut found = HashSet::new();
-    for seed in 1..=6000 {
+    for seed in 1..=40_000 {
         let p = inventory::rewards::preview(seed, &id, Item::Sword).unwrap();
-        assert!(p.curse.is_none());
-        if let Some(r) = p.inscription()
-            && matches!(r.gift, Gift::Sun | Gift::Again | Gift::Brand)
-            && matches!(r.cue, Cue::Touch | Cue::Clean)
-            && found.insert(r.gift)
-        {
-            println!("Test heirloom {id} {seed} {:?} {:?}", r.cue, r.gift);
+        assert!(p.curse.is_none() && p.bargain().is_none());
+        for r in p.inscriptions() {
+            if matches!(r.gift, Gift::Sun | Gift::Again | Gift::Brand)
+                && matches!(r.cue, Cue::Touch | Cue::Clean)
+                && found.insert(r.gift)
+            {
+                println!("Test heirloom {id} {seed} {:?} {:?}", r.cue, r.gift);
+            }
         }
     }
     assert!(
@@ -1588,26 +1664,31 @@ fn one_false_death_answers_a_flame_and_the_blows_of_the_same_moment() {
     }
 }
 
+/// Puts on mail with this trigger, or lends it if no mail draws it.
+fn mail_with(g: &mut Gate, cue: Cue) -> Option<Loan> {
+    if cue as usize >= draw::OLD_CUES {
+        return Some(lend(Person::Christof, cue, Gift::Brace));
+    }
+    let gift = (1..1_000_000)
+        .filter_map(|k| old(Item::Mail, District::Vienna, k).inscription())
+        .find(|r| r.cue == cue)
+        .unwrap()
+        .gift;
+    equipped(g, Item::Mail, cue, gift);
+    None
+}
+
 /// Every trigger that worn mail answers with when this blow lands.
 fn woken(e: &Effect) -> Vec<Cue> {
     let woken = |&cue: &Cue| {
         let (mut g, _) = fight(false);
-        let gift = (1..1_000_000)
-            .filter_map(|k| Piece::roll(Item::Mail, District::Vienna, k).inscription())
-            .find(|r| r.cue == cue)
-            .unwrap()
-            .gift;
-        equipped(&mut g, Item::Mail, cue, gift);
+        let _worn = mail_with(&mut g, cue);
         let mut pulses = vec![];
         g.collect_wonders(e, &mut pulses);
         assert!(pulses.len() < 2, "{cue:?} answers the same blow twice");
         !pulses.is_empty()
     };
-    Cue::ALL[..draw::OLD_CUES]
-        .iter()
-        .copied()
-        .filter(woken)
-        .collect()
+    Cue::ALL.iter().copied().filter(woken).collect()
 }
 
 #[test]
@@ -2367,9 +2448,10 @@ fn a_guard_planned_after_a_throw_forgets_the_thrown_weapon() {
         let b = &mut g.campaign.bag;
         b.clear_slot(Slot::Main);
         b.pieces.0.clear();
-        b.pieces
-            .0
-            .push(Piece::example(Item::Dagger, mark, Item::Rain));
+        b.pieces.0.push(Piece {
+            edition: 0,
+            ..Piece::example(Item::Dagger, mark, Item::Rain)
+        });
         assert!(b.wear_piece(mark));
         g.refresh(&h);
         // The dagger and its dodge stone are in storage when the dodge is rolled.
@@ -2513,23 +2595,14 @@ fn a_hurled_flame_wakes_what_any_other_wound_would() {
     let flame = |from: usize, to: usize, n: u8| -> Vec<Cue> {
         let answers = |&cue: &Cue| {
             let (mut g, h) = fight(false);
-            let gift = (1..1_000_000)
-                .filter_map(|k| Piece::roll(Item::Mail, District::Vienna, k).inscription())
-                .find(|r| r.cue == cue)
-                .unwrap()
-                .gift;
-            equipped(&mut g, Item::Mail, cue, gift);
+            let _worn = mail_with(&mut g, cue);
             let mut pulses = vec![];
             g.queue_burn(from, to, n);
             g.resolve_burns(&h, &mut vec![], &mut pulses);
             assert!(pulses.len() < 2, "{cue:?} answers the same flame twice");
             !pulses.is_empty()
         };
-        Cue::ALL[..draw::OLD_CUES]
-            .iter()
-            .copied()
-            .filter(answers)
-            .collect()
+        Cue::ALL.iter().copied().filter(answers).collect()
     };
     let mut e = hit(Attack::Jet);
     (e.who, e.to) = (1, 0);
@@ -3088,7 +3161,7 @@ fn a_blow_in_the_moment_of_leaving_wakes_gear() {
     ];
     for cue in [Cue::Touch, Cue::Cut, Cue::Finish] {
         let (sword, gift) = (1..1_000_000)
-            .map(|k| Piece::roll(Item::Sword, District::Vienna, k))
+            .map(|k| old(Item::Sword, District::Vienna, k))
             .find_map(|p| {
                 let r = p.inscription()?;
                 (r.cue == cue && marks.contains(&r.gift)).then_some((p, r.gift))
@@ -3119,7 +3192,10 @@ fn gear_already_owned_keeps_its_rules() {
         sum =
             mix(sum ^ mix((item as u64) << 40 | seat << 24 | (r.cue as u64) << 8 | r.gift as u64));
     };
-    for &item in Item::ALL.iter().filter(|i| i.slot().is_some()) {
+    for &item in Item::ALL[..Item::Knot as usize]
+        .iter()
+        .filter(|i| i.slot().is_some())
+    {
         let stones = || {
             Item::ALL
                 .iter()
@@ -3146,7 +3222,7 @@ fn gear_already_owned_keeps_its_rules() {
     }
     assert_eq!(sum, 0xc831_3cca_239e_b948);
 }
-const REGIONS: [District; 6] = [
+pub(super) const REGIONS: [District; 6] = [
     District::Mines,
     District::Prague,
     District::Vienna,

@@ -58,7 +58,7 @@ impl JourneyAudit {
             Haven if self.alternate && !s.court.met_josef && i == 21 => {
                 return self.interact(g, h, Event(133));
             }
-            Ready if g.panel == Panel::Training => {
+            Ready if g.shown_panel() == Panel::Training => {
                 if let Some(f) = self.frame("advance") {
                     return Ok(Some(f));
                 }
@@ -74,7 +74,7 @@ impl JourneyAudit {
                 }
             }
             Asked if i == 21 && self.detour == 2 => {
-                if c.bag.count(Item::Flask) == 0 {
+                if !(0..g.team()).any(|i| g.kit_bag(i).count(Item::Flask) > 0) {
                     return Err("Ordinary blood test missing".into());
                 }
                 self.detour = 3;
@@ -89,7 +89,7 @@ impl JourneyAudit {
                 return self.restore(g);
             }
             Carrying if i == 6 && self.detour == 5 => {
-                if g.panel != Panel::Inventory {
+                if g.shown_panel() != Panel::Inventory {
                     keypress(g, input, Bind::Inventory, t);
                     return Ok(None);
                 }
@@ -117,7 +117,13 @@ impl JourneyAudit {
                 if self.restored == 4 {
                     return self.restore(g);
                 }
-                let before = Campaign::read(&g.saves.as_ref().unwrap().join("exchange.json"))?;
+                let mut before = Campaign::read(&g.saves.as_ref().unwrap().join("exchange.json"))?;
+                // Josef returns the sealed sample's reward, never party blood.
+                // Account for his one-off gift before comparing the whole bag.
+                if !before.owns_relic(Item::LongCount) {
+                    let site = before.loot_site("relic", 105);
+                    before.receive(&site, Item::LongCount, 1);
+                }
                 if c.source_xp() != before.source_xp() + 10
                     || c.vitae() != before.vitae()
                     || c.bag != before.bag

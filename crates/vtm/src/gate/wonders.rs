@@ -5,6 +5,7 @@ use inventory::{Piece, forge::mix, gems::Family};
 use vtm_game::rpg::dark_ages::{Damage, Location};
 
 mod draw;
+mod marks;
 #[cfg(test)]
 mod tests;
 
@@ -208,6 +209,12 @@ impl Gift {
             Self::Lead => "Your next hit roll gets +2 dice",
             Self::Rescue => "Wards the next 2 damage",
             Self::Hearth => "Wards the next 1 damage",
+            Self::Face if foe => {
+                "Keeps facing one hero until its next turn. Its back is open to the others"
+            }
+            Self::Taunt if foe => {
+                "Goes for the hero who challenged it on its next free turn, if it can reach them"
+            }
             _ => self.effect(),
         }
     }
@@ -240,6 +247,7 @@ impl Rule {
 
 mod play;
 mod resolve;
+pub(super) use marks::Marks;
 pub(super) use play::{Used, conversions};
 
 /// Worn pieces supply opportunities. Charges live on the character, so swapping,
@@ -320,7 +328,8 @@ impl Gate {
     fn equipped_rules(&self, i: usize) -> impl Iterator<Item = (Item, Rule, bool)> + '_ {
         let bag = self.kit_bag(i);
         let form = self.units[i].wild().in_form();
-        bag.pieces
+        let worn = bag
+            .pieces
             .0
             .iter()
             .copied()
@@ -328,7 +337,10 @@ impl Gate {
             .flat_map(|p| {
                 p.rules()
                     .map(move |(stone, rule)| (stone.unwrap_or(p.item), rule, stone.is_some()))
-            })
+            });
+        #[cfg(test)]
+        let worn = worn.chain(tests::lent(self.units[i].person));
+        worn
     }
     pub(super) fn collect_wonders(&self, e: &Effect, out: &mut Vec<Pulse>) {
         let sides = [
@@ -366,6 +378,12 @@ impl Gate {
                         || e.s.counter
                         || e.kind.ranged()
                         || e.kind.unarmed(self.units[actor].attack_weapon()))
+                {
+                    continue;
+                }
+                // Only the wearer's own turn can hand the next one on.
+                if rule.gift == Gift::Relay
+                    && (actor != e.who || e.s.counter || self.rules.interrupt)
                 {
                     continue;
                 }
@@ -415,6 +433,27 @@ impl Gate {
             }
         }
     }
+    /// Something was done without a blow. At most one gift answers it.
+    pub(super) fn deed(&mut self, i: usize, cue: Cue, foe: Option<usize>) {
+        let used = self.units[i].condition.imprint;
+        let foe = foe.filter(|&f| self.units[f].alive());
+        let pulses: Vec<_> = self
+            .equipped_rules(i)
+            .filter(|(_, rule, _)| {
+                rule.cue == cue
+                    && used.allows(rule.gift, self.round)
+                    && (foe.is_some() || !rule.gift.needs_foe())
+            })
+            .map(|(item, rule, socket)| Pulse {
+                actor: i,
+                foe: foe.unwrap_or(i),
+                item,
+                rule,
+                socket,
+            })
+            .collect();
+        self.fire_wonders(pulses);
+    }
 }
 
 impl Cue {
@@ -444,16 +483,11 @@ impl Cue {
         if self.side() == Side::Attack {
             // Fixed damage and non-attacks cannot farm hit triggers. A drink
             // deals no damage. It is a bite and no other kind of hit.
-            if matches!(
-                k,
-                Attack::Water | Attack::Vial | Attack::Hold | Attack::Crush | Attack::Jet
-            ) || matches!(k, Attack::Feed(_)) && self != Fang
-                || roll.dice.is_empty() && !k.strafing()
-            {
+            if !marks::rolled(k, roll) || matches!(k, Attack::Feed(_)) && self != Fang {
                 return false;
             }
         } else if s.counter
-            && (i == e.who) == matches!(self, Dodge | Block | Parry | Draw | Turn | Botch)
+            && (i == e.who) == matches!(self, Dodge | Block | Parry | Draw | Turn | Twice | Botch)
         {
             // The one who parried defended. The one who attacked was hurt.
             return false;
@@ -558,7 +592,11 @@ impl Cue {
             }
             Brave => injured && a.acted,
             Ambushed => injured && !a.acted,
-            Reel | Pinned | Joined | Power | Twice => false,
+            Reel => hit && e.reeled,
+            Pinned => hit && g.friend_holds(i, f),
+            Joined => hit && g.friend_hit(i, f),
+            Power => hit && g.discipline_runs(i),
+            Twice => marks::stopped(s) && a.condition.marks.stopped_in(g.round) == 1,
             // No blow does these. `Gate::deed` asks for them.
             Ruse | Wait => false,
         }

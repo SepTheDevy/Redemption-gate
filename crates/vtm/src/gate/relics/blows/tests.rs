@@ -55,6 +55,7 @@ fn hits<const LOST: u8>() -> Watch {
 }
 fn effect(who: usize, to: usize, kind: Attack, lost: u8) -> tactics::Effect {
     tactics::Effect {
+        reeled: false,
         follow: false,
         who,
         to,

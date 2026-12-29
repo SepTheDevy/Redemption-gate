@@ -46,14 +46,6 @@ fn example(t: Technique, mut f: Fighter) -> (&'static str, u8) {
 }
 
 impl Gate {
-    /// Numbers for an attack before a target is chosen. A blow lands within 2 m,
-    /// so gear for close range always helps it. A shot may be near or far and
-    /// counts neither.
-    pub(super) fn untargeted(mut f: Fighter, attack: Attack) -> Fighter {
-        f.mods.kit.near = !attack.ranged();
-        f
-    }
-
     pub(super) fn comparison(&self, item: Item) -> String {
         self.compare_copy(item, self.campaign.bag.displayed(item))
     }
@@ -895,7 +887,7 @@ impl Gate {
             ("Wits", f.wits),
             ("Melee", f.skill),
             ("Athletics", f.athletics),
-            if modern && !self.campaign.bag.worn(Item::Bow) {
+            if modern && self.campaign.bag.bow().is_none() {
                 ("Firearms", f.mods.firearms)
             } else {
                 ("Archery", f.archery)

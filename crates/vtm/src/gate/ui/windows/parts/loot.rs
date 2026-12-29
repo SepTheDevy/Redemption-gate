@@ -5,7 +5,7 @@
 use super::super::{drops::Room, kilos, paint::TOOLS, paint::WEIGHT};
 use super::*;
 use crate::gate::{
-    METRE, Pos, distance,
+    METRE, Pos, SiteKind, distance,
     keys::Bind,
     transfer::{Cell, Holder, REACH},
     ui::{
@@ -151,6 +151,11 @@ impl Page for Own {
     }
     fn called(&self, g: &mut Gate, old: Panel) {
         if let Panel::Loot(i) = old {
+            g.shelf.trophy = g
+                .sites
+                .get(i)
+                .filter(|s| s.kind == SiteKind::Dropped)
+                .and_then(|s| g.campaign.trophy_at(s.at).map(|p| p.at));
             g.shelf.open(i);
             g.ui.screen.windows.loot.due = true;
         }
@@ -163,6 +168,7 @@ impl Page for Own {
         let pair = party::paired(&g.ui.windows, 7);
         g.ui.windows.want(WIN, pair.rect, pair.wing);
         if !g.ui.windows.open(WIN) {
+            g.shelf.trophy = None;
             if g.ui.screen.windows.loot.from.take().is_some() {
                 g.ui.screen.windows.loot.due = false;
                 g.ui.screen.windows.loot.fight = None;
@@ -305,6 +311,12 @@ fn found(g: &Gate, p: &mut Paint<'_, '_>, [x, y, w, h]: Rect) {
     let barred = g.may_move_now().err();
     let none = barred
         .as_deref()
+        .or_else(|| {
+            g.shelf
+                .trophy
+                .is_some()
+                .then_some(crate::gate::ground::KEEP_ONE)
+        })
         .or_else(|| goods.is_empty().then_some("Nothing to take."));
     let wide = w.min(f32::from(pair.cols) * 50. + 8.);
     let row = y + h - BUTTONS;

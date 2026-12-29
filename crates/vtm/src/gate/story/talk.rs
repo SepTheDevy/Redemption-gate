@@ -69,7 +69,7 @@ impl Pages {
     pub fn key(&self, i: usize) -> Option<&str> {
         self.offers.get(i).map(|o| o.key.as_str())
     }
-    fn open(&self, now: Ms) -> bool {
+    pub(in crate::gate) fn open(&self, now: Ms) -> bool {
         self.asked.is_some_and(|t| now.saturating_sub(t) >= CALM)
     }
 }

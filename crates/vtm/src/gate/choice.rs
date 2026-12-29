@@ -263,6 +263,9 @@ reasons! {
     Torn = "an open wound",
     Tangled = "would strike its own friend",
     Guarded = "a guard stands in its way",
+    Dared = "challenged it",
+    Slipped = "slipped away from it",
+    Answers = "answers a challenge",
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]

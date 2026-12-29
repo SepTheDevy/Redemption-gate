@@ -14,7 +14,8 @@
 //! step of that fight with its last log line.
 //!
 //! The party plays by the short fixed rules in this file, then as each of the
-//! simulated people, then as experts with rolled gear and gems. The state is
+//! simulated people, then as experts with rolled gear and gems, all of it by
+//! the rules from before edition 1. The state is
 //! named field by field, so this also builds against older enemy code. Every
 //! mark adds the complete turn as a save would hold it. The fights by fixed
 //! rules also add the tooltip of every command, short and long.
@@ -348,6 +349,7 @@ fn stage(d: &Drill, seed: u64) -> (Gate, Handle) {
     }
     let v = c.journey.vitae.as_mut().unwrap();
     (v.instructed, v.pool, v.celerity, v.potence) = (true, 9, 2, 2);
+    company::old_gear(&mut c);
     let mut g = Gate::new(seed, c, None);
     g.map = nav::Map::practice_floor();
     for i in 0..g.team() {
@@ -400,6 +402,7 @@ const CHANGED: &str = "not repeatable:";
 /// remembers the last fight cannot pass for a change in the enemies.
 fn room(e: &'static Encounter) -> Vec<String> {
     let mut stage = rooms::Stage::open(e);
+    stage.old_gear = true;
     let mut play = |n: u32, who: Option<Skill>| {
         let (mut g, h) = stage.begin(seed(n));
         let person = who.map(|s| player::Habits::new(seed(n), s));

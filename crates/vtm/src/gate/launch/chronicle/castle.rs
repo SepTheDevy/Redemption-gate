@@ -2,14 +2,20 @@ use super::*;
 use Room::Place as P;
 use prague::Visit::*;
 impl JourneyAudit {
-    pub(super) fn ready_castle(&mut self, g: &mut Gate, h: &Handle) -> Result<bool, String> {
+    pub(super) fn ready_castle(
+        &mut self,
+        g: &mut Gate,
+        h: &Handle,
+        input: &mut Input,
+        t: u32,
+    ) -> Result<bool, String> {
         let c = &g.campaign;
         if self.alternate && !self.gate && c.journey.room == P(64) {
             self.interact(g, h, Door(P(65)))?;
             return Ok(true);
         }
         if c.journey.room == P(65) {
-            if g.panel == Panel::Training {
+            if g.shown_panel() == Panel::Training {
                 if !g.at_coffin() {
                     return Err("Training away from the haven".into());
                 }
@@ -19,7 +25,7 @@ impl JourneyAudit {
                         return Err(format!("Castle tuition / {}", g.note));
                     }
                 } else {
-                    g.act(h, Action::Close);
+                    press(input, Dik::ESCAPE, t);
                 }
             } else if !c.training[0] || !c.training[3] {
                 self.interact(g, h, Coffin)?;
@@ -143,6 +149,7 @@ impl JourneyAudit {
                 let mut now = g.snapshot();
                 expected.journey.story.castle.fallen = true;
                 expected.at = now.at;
+                Self::discovered(g, &mut expected, &now);
                 for (saved, arrived) in expected.party.others.iter_mut().zip(&now.party.others) {
                     saved.at = arrived.at;
                 }
@@ -159,7 +166,14 @@ impl JourneyAudit {
                     || c.source_xp() != old.source_xp() + 355
                     || self.alternate && (!a.guards || !a.tome)
                 {
-                    return Err("Lost the coterie or quest state at the collapse.".into());
+                    let a = serde_json::to_value(&expected).map_err(|e| e.to_string())?;
+                    let b = serde_json::to_value(&now).map_err(|e| e.to_string())?;
+                    return Err(format!(
+                        "Collapse changed {}. XP {}/{}",
+                        differs(&a, Some(&b)),
+                        c.source_xp(),
+                        old.source_xp() + 355
+                    ));
                 }
                 if self.detour < 7 {
                     self.detour = 7;

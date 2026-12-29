@@ -1,6 +1,11 @@
 //! Exercise the real load menu on a copy. Never point a writer at the
 //! original profile, even when the source is a manual mid-combat turn.
 use super::*;
+use crate::gate::ui::window::Win;
+
+fn paused(g: &Gate) -> bool {
+    g.panel == Panel::Menu || g.new_screen() && g.ui.windows.open(Win::Pause)
+}
 
 pub(super) struct LoadCheck {
     path: PathBuf,
@@ -107,7 +112,7 @@ impl LoadCheck {
 
     pub(super) fn step(
         &mut self,
-        g: &Gate,
+        g: &mut Gate,
         input: &mut Input,
         t: u32,
         shot: &mut Option<String>,
@@ -117,6 +122,65 @@ impl LoadCheck {
         }
         match self.step {
             0 => click_action(g, input, Action::Open(Panel::Saves), t)?,
+            1 if g.new_screen() => {
+                if !g.ui.windows.open(Win::Saves) {
+                    return Err("Load game did not open the save list".into());
+                }
+                g.settle_slots();
+                if self.preview {
+                    let slots = &g.desk.slots;
+                    if slots.get(0).is_none_or(|s| s.damaged.is_some())
+                        || slots.saves.len() != 1
+                        || g.hud.browsing_playtest
+                    {
+                        return Err("Preview merged into regular campaign".into());
+                    }
+                    click_spot(g, input, "Button(Other(7518))", t)?;
+                }
+            }
+            2 if g.new_screen() => {
+                g.settle_slots();
+                let slot = g.desk.slots.get(self.index).ok_or_else(|| {
+                    format!("Missing slot {}. {}", self.index, g.desk.slots.notice)
+                })?;
+                if let Some(why) = &slot.damaged {
+                    return Err(format!("Damaged save {}. {why}", slot.title()));
+                }
+                if g.hud.browsing_playtest != self.preview
+                    || script::place(g, "Button(Other(7500))").is_ok()
+                {
+                    return Err("Title should offer a read-only save list".into());
+                }
+                let row = format!("Row(Saves,{})", self.index);
+                if script::place(g, &row).is_err() {
+                    // A tall preview can leave only two rows in sight. Use
+                    // the list's own keyboard navigation to bring this save in.
+                    let list = &g.desk.slots.saves;
+                    let at = |i| list.iter().position(|s| s.slot == i);
+                    let chosen = g.ui.screen.windows.saves.chosen;
+                    let current = chosen.and_then(at).unwrap_or_default();
+                    let wanted = at(self.index).ok_or("Save left the list")?;
+                    if t > 48 {
+                        let shown: Vec<_> = g.ui.spots.iter().take(30).map(|s| s.id).collect();
+                        return Err(format!(
+                            "Missing {row}, chosen {chosen:?}, controls {shown:?}"
+                        ));
+                    }
+                    if current != wanted && t.is_multiple_of(3) {
+                        press(input, if current < wanted { Dik::DOWN } else { Dik::UP }, t);
+                    }
+                    return Ok(false);
+                }
+                click_spot(g, input, &row, t)?;
+                *shot = Some("turn-list".into());
+            }
+            3 if g.new_screen() => {
+                if g.ui.screen.windows.saves.chosen != Some(self.index) {
+                    return Err(format!("Wrong row selected for slot {}", self.index));
+                }
+                click_spot(g, input, "Button(Other(7510))", t)?;
+            }
+            4 if g.new_screen() && g.startup && t < 48 => return Ok(false),
             1 if self.preview => {
                 if !g.hud.slots.first().is_some_and(|s| s.loadable)
                     || g.hud.slots.iter().skip(1).any(|s| s.occupied)
@@ -250,7 +314,7 @@ impl LoadCheck {
             45 if self.bones => return Ok(true),
             5 => press(input, Dik::ESCAPE, t),
             6 => {
-                if g.panel != Panel::Menu {
+                if !paused(g) {
                     return Err("Pause lost after loading".into());
                 }
                 *shot = Some("turn-pause".into());
@@ -379,7 +443,7 @@ impl LoadCheck {
                         "Saved to My Saves and reloaded. Playtest slot and regular autosave unchanged."
                     );
                 }
-                if g.panel != Panel::World || g.startup {
+                if g.panel != Panel::World || g.startup || paused(g) {
                     return Err("Could not resume turn".into());
                 }
                 if self.preview && g.saves.as_ref().unwrap().join("manual-1.json").exists() {
@@ -449,23 +513,45 @@ impl Focus {
             mark("combat");
         }
         let name = match self.step.take() {
-            Some(Probe::Pause(tags)) if g.panel == Panel::Menu => {
+            Some(Probe::Pause(tags)) if paused(g) => {
                 self.step = Some(Probe::Resume(tags.clone(), Box::new(g.snapshot())));
                 format!("pause-{tags}")
             }
-            Some(Probe::Resume(tags, held)) if g.panel == Panel::Menu && g.snapshot() == *held => {
-                click_action(g, input, Action::Close, t)?;
+            Some(Probe::Resume(tags, held)) if paused(g) && g.snapshot() == *held => {
+                let close = if g.new_screen() {
+                    Action::Ui(ui::Order::Close(Win::Pause))
+                } else {
+                    Action::Close
+                };
+                click_action(g, input, close, t)?;
                 self.step = Some(Probe::World(tags.clone()));
                 format!("resume-{tags}")
             }
-            Some(Probe::World(tags)) if g.panel == Panel::World && !blank(g) => {
+            Some(Probe::World(tags)) if g.panel == Panel::World && !paused(g) && !blank(g) => {
                 println!(
                     "Input restored after {tags} in {}. Pause held the party and Resume returned to the HUD.",
                     g.campaign.title()
                 );
                 return Ok(None);
             }
-            Some(_) => {
+            Some(Probe::Resume(_, held)) => {
+                let before = serde_json::to_value(&*held).map_err(|e| e.to_string())?;
+                let after = serde_json::to_value(g.snapshot()).map_err(|e| e.to_string())?;
+                return Err(format!(
+                    "Pause changed state in {} ({:?}): {}",
+                    g.campaign.title(),
+                    g.panel,
+                    differs(&before, Some(&after))
+                ));
+            }
+            Some(Probe::World(_)) => {
+                return Err(format!(
+                    "Resume did not restore the world in {}: {:?}",
+                    g.campaign.title(),
+                    g.panel
+                ));
+            }
+            Some(Probe::Pause(_)) => {
                 return Err(format!(
                     "Lost focus or advanced during pause in {}: {:?}",
                     g.campaign.title(),

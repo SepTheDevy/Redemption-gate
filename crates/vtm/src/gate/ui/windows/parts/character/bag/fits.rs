@@ -298,7 +298,7 @@ fn row(g: &Gate, p: &mut Paint<'_, '_>, f: &Fits, n: usize, c: &Choice, r: Rect)
 fn changes(p: &mut Paint<'_, '_>, c: &Choice, [x, y, w, h]: Rect) {
     let all: Vec<(&str, f32, f32)> = c
         .change()
-        .filter(|(name, _)| *name != "Weight" && *name != "Soak, bashing")
+        .filter(|(name, _)| *name != "Weight")
         .filter_map(|(name, _)| {
             let k = crate::gate::transfer::FIGURES
                 .iter()
@@ -320,7 +320,7 @@ fn changes(p: &mut Paint<'_, '_>, c: &Choice, [x, y, w, h]: Rect) {
             name,
             &figure(now),
             &figure(then),
-            Some(then > now),
+            crate::gate::figures::equipment::improves(name, now, then),
         );
         at += step;
     }
@@ -333,6 +333,8 @@ fn short_name(name: &str) -> &str {
     match name {
         "Attack dice" => "Attack",
         "Movement" => "Move",
+        "Soak, bashing" => "Bashing",
+        "Soak, aggravated" => "Claws",
         n => n,
     }
 }

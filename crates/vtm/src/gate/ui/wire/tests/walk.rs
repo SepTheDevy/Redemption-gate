@@ -1,13 +1,130 @@
 //! The company between two fights, with the real hand: who leads, who waits,
 //! and that the camera stays where the player looks.
 use super::*;
-use crate::gate::{Person, ui::carry::Verdict};
+use crate::gate::{Campaign, Person, ui::carry::Verdict};
 
 fn company() -> Table {
-    let mut t = Table::new("world");
+    // Wilhem has joined in the story as well, so this party can be saved.
+    let mut t = Table::with("world", Fill::Plain, |g| {
+        g.campaign = Campaign::with_wilhem();
+    });
     assert_eq!((t.g.team(), t.g.order_block()), (2, None));
     t.g.note.clear();
     t
+}
+
+/// Start on clear ground, then drag up and left around the second member.
+fn box_second(t: &mut Table) {
+    t.g.formation_held = true;
+    t.g.units[0].at = [0., -70., 0.];
+    t.g.units[1].at = [0., 180., 0.];
+    t.frame();
+    let mut at = t.g.units[1].at;
+    at[2] += t.g.units[1].kind.height() * 0.5;
+    let (a, b) = t.g.hud.views.spot(at).unwrap();
+    let scale = t.g.layout().scale;
+    let (x, y) = (a * scale, b * scale);
+    let start = (4..12)
+        .map(|n| [x + 12. * n as f32, y + 60.])
+        .find(|&at| t.at(at) == Id::World)
+        .unwrap();
+    t.to(start);
+    t.input.inject(
+        Injection::Key {
+            dik: Dik::LCONTROL,
+            down: true,
+        },
+        t.now,
+    );
+    t.button(LEFT, true);
+    t.frame();
+    assert!(t.g.hud.world.selection.is_some());
+    assert!(t.g.walk.is_none());
+    let end = [x - 55., y - 55.];
+    t.to(end);
+    t.frame();
+    t.input.inject(
+        Injection::Key {
+            dik: Dik::LCONTROL,
+            down: false,
+        },
+        t.now,
+    );
+}
+
+#[test]
+fn group_by_box_switches_to_a_scout_and_regroups() {
+    let mut t = company();
+    let (lead, scout) = (t.g.campaign.party.lead, second(&t));
+    box_second(&mut t);
+    assert_eq!(t.g.campaign.party.lead, lead);
+    t.release();
+    assert!(t.g.hud.world.selection.is_none());
+    assert_eq!(t.g.campaign.party.lead, scout);
+    assert!(t.g.campaign.party.waiting);
+    assert!(t.g.snapshot().valid());
+    assert_eq!(t.g.checkpoint.party.lead, scout);
+    assert!(t.g.checkpoint.party.waiting);
+    assert!(t.g.walk.is_none());
+    t.click(Id::Button(Button::Group));
+    assert!(!t.g.campaign.party.waiting && !waits(&t));
+}
+
+#[test]
+fn drawing_a_box_can_be_cancelled_by_escape_right_click_or_focus_loss() {
+    for stop in 0..3 {
+        let mut t = company();
+        let lead = t.g.campaign.party.lead;
+        box_second(&mut t);
+        match stop {
+            0 => t.key(Dik::ESCAPE),
+            1 => t.push(RIGHT),
+            _ => {
+                t.input.device(DeviceInput::FocusLost, t.now);
+                t.frame();
+            }
+        }
+        t.release();
+        assert!(t.g.hud.world.selection.is_none());
+        assert_eq!(t.g.campaign.party.lead, lead);
+        assert!(!t.g.campaign.party.waiting && !waits(&t));
+        assert!(t.g.walk.is_none());
+    }
+}
+
+#[test]
+fn group_by_box_keys_reach_the_game_without_changing_the_camera_link() {
+    let mut t = company();
+    let camera = t.g.hud.detached;
+    t.chord(Dik::LCONTROL, Dik::G);
+    assert_eq!(
+        t.g.settings.taste.formation,
+        crate::gate::party::Formation::Wedge
+    );
+    assert_eq!(t.g.hud.detached, camera);
+    t.chord(Dik::LCONTROL, Dik::W);
+    assert!(t.g.settings.taste.walking);
+    assert!(t.g.walk.is_none());
+    t.input.inject(
+        Injection::Key {
+            dik: Dik::W,
+            down: true,
+        },
+        t.now,
+    );
+    t.frame();
+    assert!(t.g.hud.world.steering.is_some());
+    t.input.inject(
+        Injection::Key {
+            dik: Dik::W,
+            down: false,
+        },
+        t.now,
+    );
+    t.frame();
+    assert!(t.g.walk.is_none());
+    t.chord(Dik::LCONTROL, Dik::W);
+    assert!(!t.g.settings.taste.walking);
 }
 fn second(t: &Table) -> Person {
     t.g.campaign.party.others[0].person

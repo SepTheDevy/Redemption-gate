@@ -27,7 +27,7 @@ impl Practice {
         if t < 3
             || self.verified()
             || !g.ready()
-            || g.panel != Panel::World
+            || g.shown_panel() != Panel::World
             || g.phase != Phase::Player
             || g.campaign.party.lead != Person::Christof
             || g.hero().acted
@@ -170,7 +170,7 @@ impl JourneyAudit {
         let (button, label) = match *stage {
             0 => (Focus(Samuel), Some("school-party")),
             1 if sam && rank == 1 => {
-                if g.panel != Panel::Training {
+                if g.shown_panel() != Panel::Training {
                     return self.interact(g, h, prague::Visit::Coffin);
                 }
                 (StudyPage(true), Some("school-start"))
@@ -181,7 +181,9 @@ impl JourneyAudit {
             3 if sam && rank == 2 && c.spent_xp() == 50 && g.at_coffin() => {
                 (Close, Some("school-after"))
             }
-            4 if sam && g.panel == Panel::World && g.usable(art) => (art, Some("school-learned")),
+            4 if sam && g.shown_panel() == Panel::World && g.usable(art) => {
+                (art, Some("school-learned"))
+            }
             5 if g.in_shadow() => (art, Some("school-hidden")),
             6 if sam && !g.in_shadow() => (Focus(Christof), None),
             7 if c.party.lead == Christof && !g.in_shadow() && !g.usable(art) => {
@@ -194,7 +196,9 @@ impl JourneyAudit {
             _ => {
                 return Err(format!(
                     "Haven stage {stage}, {:?}, rank {rank}, {:?}, {}",
-                    c.party.lead, g.panel, g.note
+                    c.party.lead,
+                    g.shown_panel(),
+                    g.note
                 ));
             }
         };

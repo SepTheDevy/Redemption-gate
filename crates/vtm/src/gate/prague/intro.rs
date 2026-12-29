@@ -1,4 +1,4 @@
-//! Offline copy of the user's Bink intro. Each frame can be read independently.
+//! Offline copies of the user's films. Each frame can be read independently.
 //! Keep only the YUV buffer; the graphics card scales the picture. Audio uses the normal game mixer.
 use super::super::canvas::Canvas;
 use flate2::read::ZlibDecoder;
@@ -13,7 +13,41 @@ const PIXELS: usize = W * H;
 const PLANES: usize = PIXELS * 3 / 2;
 const FPS: u64 = 15;
 
+use crate::gate::chronicle::Ending;
+
+/// Keep the soundtrack and the name of the film together. A party can
+/// arrive in the same room from several different scenes.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::gate) enum Film {
+    Prague,
+    Sunset,
+    Embrace,
+    Sunrise,
+    Awakening,
+    NewYork,
+    Ending(Ending),
+}
+impl Film {
+    pub fn tracks(self) -> (&'static str, &'static [u8]) {
+        match self {
+            Self::Prague => ("Prague", b"PragueOverture.mp3"),
+            Self::Sunset => ("Sunset", b"Sunset.mp3"),
+            Self::Embrace => ("Embrace", b"Embrace.mp3"),
+            Self::Sunrise => ("Sunrise", b"Sunrise.mp3"),
+            Self::Awakening => ("Awakening", b"Awakening.mp3"),
+            Self::NewYork => ("NYC", b"NYC.mp3"),
+            Self::Ending(end) => (end.file(), end.sound()),
+        }
+    }
+
+    pub fn open(self, root: &Path) -> io::Result<Intro> {
+        let name = self.tracks().0;
+        Intro::open(self, &root.join(format!("Video/{name}.rgv")))
+    }
+}
+
 pub(in crate::gate) struct Intro {
+    pub film: Film,
     stream: File,
     offsets: Vec<(u64, usize)>,
     planes: Vec<u8>,
@@ -21,11 +55,16 @@ pub(in crate::gate) struct Intro {
 }
 
 impl Intro {
-    pub fn open(path: &Path) -> io::Result<Self> {
+    fn open(film: Film, path: &Path) -> io::Result<Self> {
         let mut stream = File::open(path)?;
         let mut header = [0u8; 16];
         stream.read_exact(&mut header)?;
-        let bad = || io::Error::new(io::ErrorKind::InvalidData, "Invalid Prague intro cache");
+        let bad = || {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("Invalid {} film cache", film.tracks().0),
+            )
+        };
         if &header[..4] != b"RGV1"
             || header[4..8] != (W as u32).to_le_bytes()
             || header[8..12] != (H as u32).to_le_bytes()
@@ -52,6 +91,7 @@ impl Intro {
             return Err(bad());
         }
         Ok(Self {
+            film,
             stream,
             offsets,
             planes: vec![0; PLANES],
@@ -104,7 +144,7 @@ mod tests {
     #[ignore = "requires local Prague media in VTM_DATA"]
     fn intro_keeps_the_first_middle_and_final_frame_seekable() {
         let root = std::path::PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
-        let mut intro = Intro::open(&root.join("Video/Prague.rgv")).unwrap();
+        let mut intro = Film::Prague.open(&root).unwrap();
         assert_eq!(intro.duration(), 156200);
         // Asset length alone doesn't catch tags the legacy MP3 reader cannot skip.
         let audio = std::fs::read(root.join("Sounds/Dialog/PragueOverture.mp3")).unwrap();
@@ -117,6 +157,50 @@ mod tests {
             if frame == 1221 {
                 assert!(pixels.chunks_exact(4).any(|p| p[1] > 40));
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "requires prepared video and sound in VTM_DATA"]
+    fn every_campaign_film_has_a_matching_soundtrack_and_readable_frames() {
+        let root = std::path::PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
+        for film in [
+            Film::Prague,
+            Film::Sunset,
+            Film::Embrace,
+            Film::Sunrise,
+            Film::Awakening,
+            Film::NewYork,
+            Film::Ending(Ending::Redemption),
+            Film::Ending(Ending::Servitude),
+            Film::Ending(Ending::Diablerie),
+        ] {
+            let mut video = film.open(&root).unwrap();
+            let (name, sound) = video.film.tracks();
+            let sound = std::str::from_utf8(sound).unwrap();
+            let mp3 = std::fs::read(root.join("Sounds/Dialog").join(sound)).unwrap();
+            let info =
+                vtm_audio::info::stream_info(&mp3, vtm_audio::info::FileKind::Mp3, 0).unwrap();
+            let count = video.offsets.len();
+            let difference = info.total_ms.abs_diff(u64::from(video.duration()));
+            println!(
+                "{name}: {count} frames, {} ms video, {} ms sound, delta {difference} ms",
+                video.duration(),
+                info.total_ms
+            );
+            assert!(difference < 150, "{name} audio mismatch");
+            assert!(!vtm_audio::mp3::walk(&mp3).unwrap().frames.is_empty());
+            let mut visible = 0;
+            for frame in [0, count / 4, count / 2, count * 3 / 4, count - 1] {
+                let pixels = video.unpack(frame).unwrap();
+                assert_eq!(pixels.len(), W * H * 4);
+                visible += usize::from(
+                    pixels
+                        .chunks_exact(4)
+                        .any(|p| p[0].max(p[1]).max(p[2]) > 40),
+                );
+            }
+            assert!(visible >= 2, "{name} has no visible scene");
         }
     }
 }

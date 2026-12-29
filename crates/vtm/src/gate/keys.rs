@@ -127,6 +127,10 @@ bind! {
     CycleBar:("Display","Next hotbar tab","CTRL+TAB","","CTRL+TAB"),
     Bigger:("Display","Enlarge icons and tabs","CTRL+UP","","CTRL+UP"),
     Smaller:("Display","Shrink icons and tabs","CTRL+DOWN","","CTRL+DOWN"),
+    TiltUp:("Camera","Tilt up","SHIFT+PRIOR","","SHIFT+PRIOR"),
+    TiltDown:("Camera","Tilt down","SHIFT+NEXT","","SHIFT+NEXT"),
+    WalkKeys:("World","WASD walks or pans","CTRL+W","","CTRL+W"),
+    Formation:("Party","Next formation","CTRL+G","","CTRL+G"),
 }
 fn code(name: &str) -> u16 {
     name.split('+')
@@ -401,9 +405,14 @@ impl Keys {
             })
     }
     pub fn down(&self, i: &Input, b: Bind) -> bool {
+        self.held_binding(i, b, |_| true)
+    }
+
+    fn held_binding(&self, i: &Input, b: Bind, allow: impl Fn(Dik) -> bool) -> bool {
         self.bindings[b as usize].iter().any(|&v| {
             let key = Dik(v as u8);
             v != 0
+                && allow(key)
                 && !self.quiet
                 && !self.taken.contains(&key)
                 && i.key_down(key)
@@ -411,6 +420,46 @@ impl Keys {
                     || (v < 256 && matches!(b, Bind::Labels | Bind::Cones | Bind::Prepare)))
         })
     }
+    /// Directions follow the player's bindings, including modifiers and
+    /// conflict resolution. Arrows always pan, even with direct walking on.
+    pub fn directions(&self, input: &Input, walking: bool, for_hero: bool) -> [f32; 2] {
+        let held = |b| {
+            f32::from(self.held_binding(input, b, |key| {
+                let arrow = matches!(key, Dik::UP | Dik::DOWN | Dik::LEFT | Dik::RIGHT);
+                (walking && !arrow) == for_hero
+            }))
+        };
+        [
+            held(Bind::Forward) - held(Bind::Backward),
+            held(Bind::Right) - held(Bind::Left),
+        ]
+    }
+    /// Wait for a fresh press after a movement was interrupted.
+    pub fn release_directions(&mut self, input: &Input) {
+        for b in [Bind::Forward, Bind::Backward, Bind::Left, Bind::Right] {
+            for &v in &self.bindings[b as usize] {
+                let key = Dik(v as u8);
+                if v != 0
+                    && !matches!(key, Dik::UP | Dik::DOWN | Dik::LEFT | Dik::RIGHT)
+                    && input.key_down(key)
+                    && !self.taken.contains(&key)
+                {
+                    self.taken.push(key);
+                }
+            }
+        }
+    }
+
+    pub fn walk_bound(&self) -> bool {
+        [Bind::Forward, Bind::Backward, Bind::Left, Bind::Right]
+            .into_iter()
+            .all(|b| {
+                self.bindings[b as usize].iter().any(|&v| {
+                    v != 0 && !matches!(Dik(v as u8), Dik::UP | Dik::DOWN | Dik::LEFT | Dik::RIGHT)
+                })
+            })
+    }
+
     pub fn shifted(&self) -> bool {
         self.modifiers & SHIFT != 0
     }
@@ -820,6 +869,8 @@ impl Gate {
             Step => Action::ToggleTurns,
             End => Action::End,
             Party => Action::Group,
+            WalkKeys => Action::WalkKeys,
+            Formation => Action::Formation(self.settings.taste.formation.next()),
             Belt1 => Action::Item(self.campaign.belt[0]),
             Belt2 => Action::Item(self.campaign.belt[1]),
             Belt3 => Action::Item(self.campaign.belt[2]),

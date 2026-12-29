@@ -3,7 +3,7 @@ use Room::Place as P;
 use prague::Visit::*;
 impl JourneyAudit {
     pub(super) fn modern_fight(&mut self, g: &mut Gate, h: &Handle) -> Result<bool, String> {
-        if g.panel != Panel::World || !g.ready() {
+        if g.shown_panel() != Panel::World || !g.ready() {
             return Ok(false);
         }
         // Use the same learned powers and blood budget a player has on
@@ -161,6 +161,8 @@ impl JourneyAudit {
         &mut self,
         g: &mut Gate,
         h: &Handle,
+        input: &mut Input,
+        t: u32,
         i: u8,
     ) -> Result<Option<String>, String> {
         let c = &g.campaign;
@@ -174,14 +176,14 @@ impl JourneyAudit {
             return Err(format!("Society progression {i} / {:?}", s.society));
         }
         let f = s.floor(i);
-        if i == 75 && g.panel == Panel::Training {
+        if i == 75 && g.shown_panel() == Panel::Training {
             if !c.trained_gun {
                 g.act(h, Action::Train(4));
                 if !g.campaign.trained_gun {
                     return Err(g.note.clone());
                 }
             } else {
-                g.act(h, Action::Close);
+                press(input, Dik::ESCAPE, t);
             }
             return Ok(None);
         }
@@ -201,7 +203,7 @@ impl JourneyAudit {
                 return Ok(None);
             }
         }
-        if (75..=77).contains(&i) && self.detour >= 2 && g.panel == Panel::World {
+        if (75..=77).contains(&i) && self.detour >= 2 && g.shown_panel() == Panel::World {
             if self.alternate
                 && let Some(item) = [Item::Shotgun, Item::Pistol].into_iter().find(|it| {
                     b.count(*it) > 0
@@ -225,7 +227,7 @@ impl JourneyAudit {
             }
         }
         if self.alternate
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && b.ranged
             && b.gun().is_some_and(|gun| b.load(gun).total() < 5)
             && g.can_plan(Plan::Reload(false))

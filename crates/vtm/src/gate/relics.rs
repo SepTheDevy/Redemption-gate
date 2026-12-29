@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 mod answers;
 mod bargains;
 mod blows;
+pub(super) mod heirs;
 mod holds;
 mod hooks;
 mod places;
@@ -27,8 +28,6 @@ mod tricks;
 mod turns;
 mod ward;
 
-// The windows and the new drops use it.
-#[allow(unused_imports)]
 pub(super) use bargains::Bargain;
 pub(super) use holds::Tow;
 use hooks::Dice;
@@ -68,7 +67,40 @@ impl Item {
             Self::LongCount => steel::LONG_COUNT,
             Self::EvilAxe => steel::EVIL_AXE,
             Self::SisterBlades => steel::SISTER_BLADES,
+            _ => {
+                return self
+                    .story()
+                    .map(|s| s.steps[0])
+                    .or_else(|| self.late_card());
+            }
+        })
+    }
+    fn late_card(self) -> Option<Card> {
+        let (cue, result, price) = match self {
+            Self::Nail => ("Leg wound", "Pin that foe", ""),
+            Self::IvoryBow => ("Held, prone or off balance", "Called shot at most +1", ""),
+            Self::ThiefHand => ("Disarm", "Throw their weapon", ""),
+            Self::BerserkerHammer => (
+                "Great Blow",
+                "Wounds add up to 2 dice",
+                "No healing in combat.",
+            ),
+            Self::SixthBullet => ("Last bullet", "Ignore cover, reload on wounding", ""),
+            Self::Soles => ("Run to an ally", "Free and move them", ""),
+            Self::BloodPearl => ("Drink from a vampire", "Steal its turn", ""),
+            Self::Charisma => ("Pass your turn", "Last ally acts again", ""),
+            Self::Gauntlets => (
+                "Ranged attack",
+                "Block with your arms",
+                "Weapon attacks lose 2 dice.",
+            ),
             _ => return None,
+        };
+        Some(Card {
+            cue,
+            result,
+            price,
+            rule: self.description(true),
         })
     }
     /// A find or a plain weapon with a rule of its own, though it is no relic.
@@ -149,6 +181,8 @@ pub(super) struct State {
     pub bargains: bargains::Memory,
     #[serde(skip_serializing_if = "styles::Memory::empty")]
     pub styles: styles::Memory,
+    #[serde(skip_serializing_if = "heirs::Memory::empty")]
+    pub heirs: heirs::Memory,
 }
 
 impl State {
@@ -179,6 +213,7 @@ impl State {
                 && self.blows.valid(round, hero)
                 && self.bargains.valid(round, hero)
                 && self.styles.valid(round, hero)
+                && self.heirs.valid(round, hero)
     }
 }
 
@@ -198,10 +233,9 @@ impl Gate {
             .then(|| self.kit_bag(i).ruled())
             .into_iter()
             .flatten()
+            .filter(move |&item| self.campaign.may_use(self.units[i].person, item))
     }
     /// The bargains at work on this hero, see `relics_on`.
-    // The rules in bargains use it.
-    #[allow(dead_code)]
     fn bargains_on(&self, i: usize) -> impl Iterator<Item = Bargain> + '_ {
         let ready = i < self.team()
             && self
@@ -223,10 +257,10 @@ impl Gate {
     pub(super) fn burdened(&self, i: usize, item: Item) -> bool {
         self.relic(i, item)
             || i < self.team()
-                && self
-                    .units
-                    .get(i)
-                    .is_some_and(|u| u.condition.relics.price.contains(&item))
+                && self.units.get(i).is_some_and(|u| {
+                    self.campaign.may_use(u.person, item)
+                        && u.condition.relics.price.contains(&item)
+                })
     }
     /// Notes the price of every relic at work on this hero in a fight.
     pub(super) fn owe(&mut self, i: usize) {
@@ -240,6 +274,7 @@ impl Gate {
                 price.push(r);
             }
         }
+        self.note_bargains(i);
     }
     /// Takes from a profile what the relics of this fight forbid. The bans of
     /// what is worn are in the fighter already, except for a beast.
@@ -254,6 +289,7 @@ impl Gate {
         for r in &u.condition.relics.price {
             r.restrain(&mut f.mods.relic);
         }
+        self.unguard(i, &mut f.mods.relic);
     }
 
     /// A foe with a name or a scene of its own. This is the only list. A relic
@@ -350,7 +386,10 @@ impl Gate {
     /// and neither does a style.
     pub(super) fn note_swing(&mut self, i: usize) {
         let bag = self.kit_bag(i);
-        if Item::RELICS.iter().any(|&r| bag.count(r) > 0) || bag.colours().any() {
+        if Item::RELICS.iter().any(|&r| bag.count(r) > 0)
+            || bag.count(Item::Bracelet) > 0
+            || bag.colours().any()
+        {
             self.units[i].condition.relics.swung = self.round;
         }
     }

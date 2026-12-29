@@ -222,6 +222,9 @@ impl Gate {
                 .map(|b| vec![b.into()])
                 .unwrap_or_default(),
         };
+        if self.free_swap(p) {
+            lines.push("Quick Hands: free, your turn goes on.".into());
+        }
         if detail {
             match p {
                 Plan::Will | Plan::Pain => {
@@ -238,6 +241,7 @@ impl Gate {
                 }
                 // The line above already names the price.
                 Plan::Salve if self.campaign.vitae().is_some() => {}
+                _ if self.free_swap(p) => {}
                 _ => {
                     let odds = self.plan_odds(p);
                     if !lines.contains(&odds) && !odds.is_empty() {
@@ -445,9 +449,9 @@ impl Gate {
                     // The short card of a relic keeps its room for the rule.
                     if !more
                         && !i.relic()
-                        && let Some((_, r)) = p.rules().next()
+                        && let Some(line) = p.motto()
                     {
-                        info.insert(1, format!("{}  /  {}", r.kind(), r.text()));
+                        info.insert(1, line);
                     }
                     if more {
                         info.extend(p.lines());
@@ -641,6 +645,9 @@ mod tests {
 
     /// The long tooltip of an item in the pack.
     fn item_tip(g: &Gate, i: Item) -> Vec<String> {
+        tip(g, i, true)
+    }
+    fn tip(g: &Gate, i: Item, more: bool) -> Vec<String> {
         let mut t = Tooltip {
             source: [0; 4],
             title: String::new(),
@@ -650,8 +657,39 @@ mod tests {
             more: None,
             peek: None,
         };
-        g.finish_tip(Action::Item(i), &mut t, true);
+        g.finish_tip(Action::Item(i), &mut t, more);
         t.lines
+    }
+
+    #[test]
+    fn the_short_card_names_both_lines_of_a_pair_and_a_bargain() {
+        let found = |item, wanted: fn(&inventory::Piece) -> bool| {
+            (1..=50_000)
+                .map(|k| inventory::Piece::roll(item, inventory::District::Prague, k))
+                .find(|p| p.curse.is_none() && wanted(p))
+                .unwrap()
+        };
+        let gear = [
+            found(Item::Mail, |p| p.paired()),
+            found(Item::Boots, |p| p.bargain().is_some()),
+        ];
+        for p in gear {
+            let mut g = Gate::new(1, Campaign::default(), None);
+            g.units.push(Unit::new(1, 0, Kind::Christof, [0.; 3], 0));
+            g.campaign.bag = inventory::Bag::empty();
+            g.campaign.bag.add(p.item, 1);
+            g.campaign.bag.pieces.0.push(p);
+            let short = tip(&g, p.item, false);
+            assert_eq!(short, [p.summary(), p.motto().unwrap()]);
+            for r in p.inscriptions() {
+                assert!(short[1].contains(r.gift.name()), "{short:?}");
+                assert!(short[1].contains(r.cue.label()), "{short:?}");
+            }
+            let long = tip(&g, p.item, true);
+            for line in p.lines() {
+                assert!(long.contains(&line), "{line}: {long:?}");
+            }
+        }
     }
 
     // A wounded hero with a fever and room for blood, in the own turn of a

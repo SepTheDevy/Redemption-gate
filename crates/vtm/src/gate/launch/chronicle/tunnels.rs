@@ -92,13 +92,13 @@ impl JourneyAudit {
                     return self.mark_tunnel(g, "arm");
                 }
                 if !self.snapshots.contains("reliquary") {
-                    if g.panel != Panel::Inventory {
+                    if g.shown_panel() != Panel::Inventory {
                         keypress(g, input, Bind::Inventory, tick);
                         return Ok(None);
                     }
                     return Ok(self.frame("reliquary"));
                 }
-                if g.panel == Panel::Inventory {
+                if g.shown_panel() == Panel::Inventory {
                     keypress(g, input, Bind::Inventory, tick);
                     return Ok(None);
                 }

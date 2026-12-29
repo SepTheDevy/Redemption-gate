@@ -10,6 +10,7 @@ use vtm_game::rpg::dark_ages::{Damage, FIRE_SOAK, Part, WEAPON};
 
 pub(in crate::gate) mod arms;
 pub(in crate::gate) mod body;
+pub(in crate::gate) mod equipment;
 pub(in crate::gate) mod growth;
 pub(in crate::gate) mod guard;
 pub(in crate::gate) mod known;

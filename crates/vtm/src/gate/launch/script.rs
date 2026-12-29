@@ -13,7 +13,7 @@ mod target;
 #[cfg(test)]
 mod tests;
 mod watch;
-pub(super) use target::zones;
+pub(super) use target::{hit, place, reach, unit, zones};
 pub(in crate::gate) use watch::painted;
 pub(crate) use watch::whole;
 

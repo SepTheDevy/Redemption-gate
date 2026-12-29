@@ -164,6 +164,8 @@ pub(super) struct Condition {
     pub nerve: nerve::Nerve,
     #[serde(default, skip_serializing_if = "relics::State::empty")]
     pub relics: relics::State,
+    #[serde(default, skip_serializing_if = "wonders::Marks::empty")]
+    pub marks: wonders::Marks,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Grip {
@@ -204,6 +206,9 @@ impl Start {
 pub(super) struct Effect {
     #[serde(default)]
     pub follow: bool,
+    /// The one who was struck had lost balance before this blow.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reeled: bool,
     pub who: usize,
     pub to: usize,
     pub kind: Attack,
@@ -423,6 +428,7 @@ impl Gate {
             f.mods.active_fortitude = self.rules.fortified;
             f.mods.willpower = self.rules.willpower;
         }
+        f.mods.ignore_pain |= self.numb(i);
         f
     }
     /// The fighter with the gear that helps them now. A weapon in the bag
@@ -474,6 +480,16 @@ impl Gate {
         };
         self.defense_at(who, to, def, f, now)
     }
+    /// What hides a foe from a companion who is not in control. The cover kept
+    /// with a foe is the one the hero in control sees.
+    fn hidden_from(&self, foe: usize, who: usize) -> Option<u8> {
+        if foe < self.team() || !(HERO + 1..self.team()).contains(&who) {
+            return None;
+        }
+        let lane = self.lane(foe, who)?;
+        let prone = u8::from(self.units[foe].condition.prone);
+        Some(lane.own.min(3).max(prone))
+    }
     /// The same defense at a later step of a plan.
     pub(super) fn defense_at(
         &self,
@@ -484,7 +500,11 @@ impl Gate {
         now: series::Moment,
     ) -> Fighter {
         let c = &self.units[to].condition;
+        if let Some(cover) = self.hidden_from(to, who) {
+            f.mods.cover = cover;
+        }
         self.charm_guard(who, to, def, now.used, &mut f);
+        f.mods.relic.exposed = self.jacket_penalty(to);
         f.mods
             .add(Cause::Ghosted, self.units[to].hostile().defense());
         let warned = self.units[to].rites().familiar || self.units[to].thought().sight > 0;
@@ -560,9 +580,11 @@ impl Gate {
     }
     /// Whether wounds and the way to this foe leave the hero nothing to roll.
     pub(super) fn spent_by_walking(&self, kind: Attack, to: usize) -> bool {
+        let mut own = self.profile(HERO);
+        self.numbed(HERO, &mut own);
         kind != Attack::Crush
             && to < self.units.len()
-            && self.walk_penalty(HERO, kind, to, self.profile(HERO)) > 0
+            && self.walk_penalty(HERO, kind, to, own) > 0
             && self.attack_profile(kind, to).attack_pool(kind) == 0
     }
     /// Whether only the way to this foe takes the last dice. Whoever walks
@@ -571,7 +593,8 @@ impl Gate {
         if kind.ranged() || !self.spent_by_walking(kind, to) {
             return false;
         }
-        let own = self.profile(HERO);
+        let mut own = self.profile(HERO);
+        self.numbed(HERO, &mut own);
         let mut f = self.attack_profile(kind, to);
         let walk = self.walk_penalty(HERO, kind, to, own);
         f.mods.undo(Cause::Walk, walk);
@@ -588,6 +611,10 @@ impl Gate {
         now: series::Moment,
     ) -> Fighter {
         let target = &self.units[to];
+        if let Some(cover) = self.hidden_from(who, to) {
+            f.mods.cover = cover;
+        }
+        self.numbed(who, &mut f);
         self.charm_attack(who, Some(to), kind, now.used, &mut f);
         // A close attack walks up to its target before it lands.
         let distance_m = distance(self.units[who].at, target.at) / METRE;
@@ -736,7 +763,7 @@ impl Gate {
         if kind != Attack::Crush && f.attack_pool(kind) == 0 {
             return Some("Wounds leave no attack dice.");
         }
-        let bow = |n| b.worn(Item::Bow) && b.count(Item::Arrow) >= n;
+        let bow = |n| b.bow().is_some() && b.count(Item::Arrow) >= n;
         let fits = match (kind.aimed(), kind) {
             (Some((Delivery::Bullet(s), ..)), _) => kind.legal_fire() && b.can_fire(s),
             (Some((Delivery::Bow, ..)), _) => bow(1),
@@ -889,19 +916,19 @@ impl Gate {
                         kind.legal_fire() && b.can_fire(s) && (!s.off || self.rules.shots > 1)
                     }
                     Delivery::Melee => true,
-                    Delivery::Bow => b.worn(Item::Bow) && b.count(Item::Arrow) > 0,
+                    Delivery::Bow => b.bow().is_some() && b.count(Item::Arrow) > 0,
                     Delivery::Throw => matches!(f.weapon, Weapon::Dagger | Weapon::Spear),
                 };
         }
         match kind {
             Attack::Suppress => {
-                b.worn(Item::Bow)
+                b.bow().is_some()
                     && b.count(Item::Arrow) >= 3
                     && f.archery >= archery_for(Plan::Single(kind))
                     && self.range(to) >= METRE * 10.
             }
             Attack::Impale => {
-                b.worn(Item::Bow) && b.count(Item::Arrow) > 0 && target.kind == Kind::Ahzra
+                b.bow().is_some() && b.count(Item::Arrow) > 0 && target.kind == Kind::Ahzra
             }
             Attack::Stake => b.count(Item::Stake) > 0 && target.kind == Kind::Ahzra,
             Attack::Jet | Attack::Vial | Attack::Grenade | Attack::StakeBolt => false,
@@ -1081,6 +1108,10 @@ impl Gate {
                         "No effect.".into()
                     }
                 ));
+                self.note_manner(relics::styles::Manner::Trick);
+                if fooled {
+                    self.deed(HERO, wonders::Cue::Ruse, Some(to));
+                }
                 self.feinted(to, free, fooled);
                 if !free {
                     self.close_turn();
@@ -1374,7 +1405,7 @@ impl Gate {
                     .then_some("Equip a spear or dagger before throwing.")
             }
             Attack::Shot | Attack::Called(Delivery::Bow, ..) => {
-                (!b.worn(Item::Bow) || b.count(Item::Arrow) == 0 || far)
+                (b.bow().is_none() || b.count(Item::Arrow) == 0 || far)
                     .then_some("Equip a bow and carry arrows within shooting range.")
             }
             Attack::Suppress => {

@@ -41,12 +41,31 @@ fn the_relics_stand_behind_every_older_item() {
         GiantsBlood,
         EvilAxe,
         SisterBlades,
+        Knot,
+        Conrad,
+        Finger,
+        Pelt,
+        Jacket,
+        Hood,
+        Nail,
+        IvoryBow,
+        ThiefHand,
+        BerserkerHammer,
+        SixthBullet,
+        Soles,
+        BloodPearl,
+        Charisma,
+        Gauntlets,
     ];
     assert_eq!(Item::ALL[175..], relics);
     let mut names = BTreeSet::new();
     for &i in Item::ALL {
         let relic = relics.contains(&i);
-        assert_eq!((i.relic(), i.card().is_some()), (relic, relic), "{i:?}");
+        assert_eq!(
+            (i.relic(), i.card().is_some()),
+            (relic, relic || i == Bracelet),
+            "{i:?}"
+        );
         assert!(names.insert(i.name()) || !relic, "{}", i.name());
         assert!(!relic || i.slot().is_some() && i.weight() > 0, "{i:?}");
         // They bring no technique of their own and no ordinary trade-off.

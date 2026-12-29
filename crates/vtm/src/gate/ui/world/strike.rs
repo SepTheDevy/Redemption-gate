@@ -265,6 +265,7 @@ impl Gate {
     pub(super) fn weigh_as(&self, h: &Handle, aim: &mut Aim, i: usize, k: Attack, f: Fighter) {
         let hit = self.blow_at(i, k);
         let (f, mut v, guard) = self.meeting_as(h, &hit, f);
+        aim.cover = k.ranged().then_some((f.mods.cover, v.mods.cover));
         // A foe pays for Endurance only when the blow comes.
         let braced = self.struck(i, k, wonders::Used::default());
         v.mods.active_fortitude |= braced.mods.active_fortitude;

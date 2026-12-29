@@ -78,6 +78,17 @@ fn listed(g: &Gate, m: &State) -> Vec<Line_> {
     all
 }
 
+/// Rows are grouped under headings, so their display order need not match
+/// the order in which the map found them.
+pub(in crate::gate) fn row_below(g: &Gate, row: u32, target: u32) -> bool {
+    let rows = listed(g, &g.ui.screen.windows.map);
+    let index = |n: u32| {
+        rows.iter()
+            .position(|l| matches!(l,Line_::Spot(k) if *k == n as usize))
+    };
+    index(row) < index(target)
+}
+
 fn far(v: Option<u32>) -> String {
     v.map_or_else(String::new, |m| format!("{m} m"))
 }

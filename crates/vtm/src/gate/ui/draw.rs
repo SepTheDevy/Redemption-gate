@@ -11,7 +11,7 @@ use super::{
     window::Win,
     windows::{crowd, parts},
     wire::Behind,
-    world::{plates, rise, tags},
+    world::{plates, rise, selection, tags},
 };
 use crate::gate::{Action, Gate, Panel, canvas::Canvas};
 
@@ -135,6 +135,7 @@ fn over_the_world(g: &Gate, p: &mut Paint<'_, '_>, place: &Screen) -> Vec<(Rect,
     p.part([0., 0., w as f32, h as f32], unit, |p| {
         rows = tags::show(g, p, place);
         rise::show(g, p);
+        selection::show(g, p);
     });
     rows
 }

@@ -148,7 +148,8 @@ impl Shadows {
             time: air.time,
             side: side as f32,
         });
-        queue.write_buffer(&self.params, 0, bytemuck::cast_slice(&self.plan.rows()));
+        let rows = self.plan.rows(&air.contacts, eyes[0]);
+        queue.write_buffer(&self.params, 0, bytemuck::cast_slice(&rows));
     }
 
     /// Place of a lamp among those with a shadow, see `Plan::slot`.

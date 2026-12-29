@@ -8,6 +8,18 @@ use vtm_game::rpg::{
 
 const THROWS: u32 = 5000;
 
+#[test]
+fn tactical_estimate_uses_automatic_damage_against_an_immobile_target() {
+    let mut victim = KNIGHT;
+    victim.mods.immobile = true;
+    victim.armor = 0;
+    let kind = Attack::Strike;
+    let estimate = blow(KNIGHT, victim, kind, None);
+    let shown = weigh(KNIGHT, victim, kind, None, Terms::PLAIN).0;
+    assert_eq!(estimate.hit, 1.);
+    assert!((estimate.harm - shown.harm).abs() < 0.001);
+}
+
 /// Dice that fall the same way in every run.
 struct Dice(u64);
 impl Dice {

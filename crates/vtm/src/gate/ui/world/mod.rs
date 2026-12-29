@@ -20,6 +20,7 @@ pub(in crate::gate) mod press;
 pub(in crate::gate) mod proof;
 pub(in crate::gate) mod ring;
 pub(in crate::gate) mod rise;
+pub(super) mod selection;
 pub(in crate::gate) mod strike;
 pub(in crate::gate) mod tags;
 #[cfg(test)]
@@ -69,6 +70,11 @@ pub struct World {
     pub menu: Option<menu::Choices>,
     /// The left button went down on open ground and is still held.
     pub follow: Option<u32>,
+    pub(super) selection: Option<selection::Selection>,
+    /// Camera-relative heading of the keyboard walk in progress.
+    pub steering: Option<[f32; 2]>,
+    /// The last starting angle applied in this room.
+    pub applied_tilt: Option<(u64, u8)>,
     /// What the walls hide from the guards.
     pub watch: std::cell::RefCell<ring::Watch>,
     /// The names of all things, while they are shown.

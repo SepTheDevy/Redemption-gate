@@ -669,6 +669,9 @@ impl Campaign {
     }
     pub(super) fn enter(mut self, room: Room, entry: i32) -> Self {
         self.reset_formation();
+        if self.journey.room != room && room != Place(75) {
+            self.bring_heirlooms();
+        }
         if self.journey.room != room
             && let Some(v) = &mut self.journey.vitae
         {

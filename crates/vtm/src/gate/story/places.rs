@@ -272,7 +272,7 @@ fn sign(room: Room, s: &Site) -> Sign {
 
 impl Gate {
     /// The name under which this level is remembered.
-    fn level_name(&self) -> String {
+    pub(in crate::gate) fn level_name(&self) -> String {
         let name = self.campaign.scene().0.to_ascii_lowercase();
         name.trim_end_matches(".nil").to_owned()
     }

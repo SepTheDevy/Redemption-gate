@@ -78,7 +78,8 @@ impl Gate {
                     at: [0.; 2],
                     mods: Default::default(),
                 };
-                hand::touch(self, state, &touch).into_iter().next()?
+                super::windows::parts::menus::displayed_row(self, id)
+                    .or_else(|| hand::touch(self, state, &touch).into_iter().next())?
             }
         };
         Some(match does {

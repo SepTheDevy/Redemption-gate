@@ -4,30 +4,32 @@
 // status: "active" (being worked on) · "testing" (built, needs play) · "paused" · "parked" · "playable" · "shipped"
 // phases: [name, "done" | "part" | "todo", optional note]
 window.ROADMAP = {
-  updated: "27 December 2026",
+  updated: "29 December 2026",
   // The public download and bug form stay on 1.1.0 until the 1.2.0 draft is published.
   version: "1.1.0",
 
   summary: {
     release: "Version 1.1.0 is the public Windows download.",
-    now: "See the new launcher, bag and combat menu.",
+    now: "Party formations, companion heirlooms and boss rewards joined the 1.2 preview.",
     next: "Check the new windows through the campaign and try the installer on more Windows PCs.",
   },
 
   now: [
-    "Review the Windows 1.2.0 draft. The new launcher, game windows and combat fixes are together in one build.",
-    "Test existing saves, keyboard navigation and the bag, from the first sword in the convent to the last fights in New York.",
+    "Review the Windows 1.2.0 draft. The launcher, game windows, party controls and new gear are together in one build.",
+    "Play the campaign from the first sword in the convent to the last fights in New York with new and existing saves.",
+    "Check the new materials, contact shadows and restored Prague scenes in play.",
     "Keep collecting reports from people playing 1.1.0.",
   ],
   next: [
     "Watch first-time players use the new interface and check its sounds and readability at different sizes.",
     "Try the enemy tactics in full fights and compare the results with the simulations.",
-    "Improve drops, give each companion distinctive gear and balance the shops.",
+    "Balance the new relics, gem styles and heirlooms in full fights, then give shops a limited stock.",
+    "Let players save outfits and finish the lighting menu.",
   ],
   later: [
     "Hand-made light for Vienna, London and New York.",
-    "Give skin, cloth, metal and polished floors their own response to light.",
-    "Every buff on screen, formations, box selection, walking with WASD and a camera you can tilt.",
+    "Every buff on screen.",
+    "The midnight scene in the cathedral and the other story scenes that do not play yet.",
   ],
 
   streams: [
@@ -48,6 +50,7 @@ window.ROADMAP = {
         ["Party, loot, storage and trade", "done", "In the 1.2 preview"],
         ["Powers, character, journal, map and talks", "done", "In the 1.2 preview"],
         ["Menus, settings, saves and help", "done", "In the 1.2 preview"],
+        ["Formations, group selection and camera", "done", "In the 1.2 preview"],
         ["Final playthrough", "todo"],
       ],
       done: [
@@ -56,6 +59,7 @@ window.ROADMAP = {
         "Compare the chance of each aimed strike. Combined moves account for the walk into reach. A defense tells you if it costs your next turn.",
         "Open the map to find unexplored exits. Dialogue shows the cost of a check before you commit.",
         "Navigate windows with the arrow keys and Enter, find controls with F12 and see the party and location on each save.",
+        "Pick a party formation with Ctrl+G and drag a box around companions with Ctrl to send a group ahead. Ctrl+W lets WASD walk the leader. Shift+Page Up and Page Down tilt the camera.",
       ],
       left: [
         "Play the whole route with the new windows and older saves. Check narrow, wide and low screens.",
@@ -64,7 +68,6 @@ window.ROADMAP = {
         "Let players save outfits.",
       ],
       known: [
-        "Holding W can pan the camera beyond the edge of the map.",
         "World lighting in the pause menu still opens the old panel.",
         "Gear comparisons cover ten values. Shared damage figures leave out cover from walls.",
       ],
@@ -72,28 +75,33 @@ window.ROADMAP = {
     {
       id: "items",
       title: "Items and armoury",
-      status: "paused",
-      label: "Paused",
+      status: "testing",
+      label: "1.2 in review",
       goal: "First make every item do what it says. Then make every drop worth a look.",
       why: "Strong new things carry a real drawback, what you already own stays yours, and no run finds quite the same gear.",
       phases: [
         ["Fix everything", "done"],
         ["The first eight relics", "done"],
         ["Old gear wakes up", "done"],
-        ["Every drop is worth a look", "part"],
-        ["Gem colours become fighting styles", "part"],
-        ["Something for every companion", "part"],
-        ["Armoury, shops and final balance", "todo", "on paper only"],
+        ["Every drop is worth a look", "done", "In the 1.2 preview"],
+        ["Gem colours become fighting styles", "done", "In the 1.2 preview"],
+        ["Something for every companion", "done", "In the 1.2 preview"],
+        ["Boss rewards", "done", "In the 1.2 preview"],
+        ["Shops, outfits and final balance", "todo"],
       ],
       done: [
         "63 item bugs fixed.",
         "Eight relics, each changing how one move works: Heart Shield, Ring of Manipulation, Toomler's Femur, Pit Fighter's Wraps, The Long Count, Giant's Blood, the Evil Axe and the Sister Blades.",
         "Old finds have rules of their own, and later chests do not repeat them.",
+        "Nine more relics to find between Prague and New York, among them the Ivory Bow and the Gauntlets of Fortitude.",
+        "Seven heirlooms, one for Christof and each companion. Each grows stronger once its owner fulfils its deed.",
+        "Six gem styles. Wear three stones of one colour, or one of each, to change how you fight.",
+        "Five bargains that grant power at a price, such as the Moneylender and Judas Hand.",
+        "Ten bosses leave three rewards. You keep one.",
       ],
       left: [
-        "Bosses offer a choice of one of three rewards.",
+        "Test the new gear through a full campaign.",
         "Shops with limited stock.",
-        "Heirlooms for companions, gem styles, and the stronger bargains with drawbacks.",
         "A final balance run and player guides.",
       ],
       known: ["Balance has only been measured lightly. A small run of fights was won 91, 94 and 96 times in 100 by a new, average and expert player."],
@@ -124,7 +132,7 @@ window.ROADMAP = {
         "A setting for Story, Standard or Ruthless.",
       ],
       left: [
-        "Make the Old Town street fight fairer on Ruthless: a simulated new player wins only 15 times in 100 there.",
+        "Compare more fights on Ruthless with real play. In the latest simulations of the Old Town street fight, new, average and expert players won 48, 69 and 50 times in 100.",
         "Run the long checks that were stopped.",
         "Real play: windows, sound and real players have not been checked.",
       ],
@@ -147,7 +155,7 @@ window.ROADMAP = {
         ["The picture", "done"],
         ["The air", "done"],
         ["The lights", "done", "with lit rooms behind windows and spell light"],
-        ["Bounce and surfaces", "part", "surfaces not started"],
+        ["Bounce and surfaces", "part", "materials in the 1.2 preview"],
         ["Weather", "done"],
         ["Prague 1141 by hand", "part", "about half"],
         ["Vienna", "part", "base looks only"],
@@ -160,10 +168,12 @@ window.ROADMAP = {
         "Rain, snow, ash, falling leaves, dust and sparks.",
         "Lit rooms behind windows, spell light, bounced light and wet ground.",
         "Most of Prague in 1141, lit by hand.",
+        "Polished floors, metal, skin, cloth and glass each respond to light in their own way with ray tracing on.",
       ],
       left: [
         "Northern Quarter and the smaller places in Prague.",
         "Vienna, London and New York, place by place.",
+        "Check floor reflections and contact shadows in more rooms.",
         "Tuning for other graphics cards.",
       ],
       known: [
@@ -196,12 +206,13 @@ window.ROADMAP = {
         "Three floors of mines, turn combat, the convent opening, menu, sound and launcher.",
         "Every city through to the three endings, with firearms from London on.",
         "Playtest repairs, the Armoury, animations, voices, bodies and gear that shows.",
+        "Anezka’s second window scene plays again in the 1.2 preview.",
       ],
       left: [
         "Replay the whole route from start to end and check that old saves still open.",
-        "Put back the missing story scenes, among them the abduction of Anezka.",
+        "Put back the missing story scenes, among them the midnight scene in the cathedral.",
       ],
-      known: ["A few story scenes do not play yet, among them the abduction of Anezka."],
+      known: ["A few story scenes do not play yet, among them the midnight scene in the cathedral."],
     },
     {
       id: "release",
@@ -249,15 +260,22 @@ window.ROADMAP = {
     "No night that is blue all over.",
     "Never below 75 frames a second on the test laptop, at High with DLSS Quality and 2560×1600.",
     "Prague gets its light first, then the cities in story order.",
-    "Bosses will offer one of three rewards, and shops will run out.",
+    "Ten bosses offer one of three rewards. Shops will run out.",
     "Only cruel enemies go after badly hurt heroes, and you are warned first. On Ruthless they all do.",
     "Enemies that run or surrender still give full experience.",
   ],
 
   updates: [
+    ["29 December 2026", "Party, heirlooms and boss rewards", [
+      "Choose a formation, select a group with Ctrl-drag, walk the leader with WASD and tilt the camera.",
+      "Find nine more relics, earn seven heirlooms, combine gems into six styles or accept one of five bargains.",
+      "Ten bosses let you choose one of three rewards.",
+      "Shot forecasts use the cover of the person who fires. The camera stays inside the map and Escape no longer skips two scenes.",
+      "All of this is in the 1.2.0 draft. The public download is still 1.1.0.",
+    ]],
     ["27 December 2026", "Version 1.2.0 in review", [
       "The public download is still 1.1.0. The Windows 1.2.0 draft brings the new game windows and launcher together.",
-      "Explore five locations, practice a turn or search 94 commands and 66 gestures in the launcher. Each works offline.",
+      "Explore five locations, practice a turn or search 98 commands and 67 gestures in the launcher. Each works offline.",
       "Open Updates to read the changelog. When a newer public release is available, press Update to download, verify and install it.",
       "Players on 1.1 will need to download the new launcher once after release. Existing saves stay in place.",
     ]],

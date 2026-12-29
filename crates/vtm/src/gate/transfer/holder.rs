@@ -172,7 +172,7 @@ impl Campaign {
     }
     /// A pile this close takes what is dropped beside it.
     pub(super) fn pile_near(&self, at: Pos) -> Option<&Pile> {
-        let mut near = self.ground.iter().filter(|p| p.here(self));
+        let mut near = self.ground.iter().filter(|p| !p.one && p.here(self));
         near.find(|p| distance(p.at, at) < 35.)
     }
 
@@ -180,10 +180,13 @@ impl Campaign {
         match h {
             Holder::Person(p) => self.bag_of(p).map_or(0, |b| b.count(i)),
             Holder::Storage => self.stash[i as usize],
-            Holder::Ground(at) => self
-                .pile(at)
-                .and_then(|p| p.stacks.iter().find(|s| s.0 == i))
-                .map_or(0, |s| s.1),
+            Holder::Ground(at) => self.pile(at).map_or(0, |p| {
+                if p.one {
+                    u16::from(p.pieces.0.iter().any(|q| q.item == i))
+                } else {
+                    p.stacks.iter().find(|s| s.0 == i).map_or(0, |s| s.1)
+                }
+            }),
             Holder::Site(_) | Holder::Merchant(_) => 0,
         }
     }
@@ -257,6 +260,22 @@ impl Campaign {
 
     fn pull_exact(&mut self, h: Holder, piece: Piece) -> Result<Vec<Piece>, &'static str> {
         const GONE: &str = "That item is no longer there.";
+        if let Holder::Ground(at) = h
+            && let Some(n) = self
+                .ground
+                .iter()
+                .position(|p| p.one && p.at == at && p.here(self))
+        {
+            let selected = self.ground[n]
+                .pieces
+                .0
+                .iter()
+                .find(|p| p.mark == piece.mark)
+                .copied()
+                .ok_or(GONE)?;
+            self.ground.remove(n);
+            return Ok(vec![selected]);
+        }
         if let Holder::Person(p) = h {
             let b = self.bag_of_mut(p).ok_or("Nobody there.")?;
             if !holds_rounds(b, piece.item, 1) {
@@ -308,13 +327,18 @@ impl Campaign {
             }
             Holder::Ground(at) => {
                 let near = self.pile_near(at).map(|p| p.at);
-                let k = match self.ground.iter().position(|p| Some(p.at) == near) {
+                let k = match self
+                    .ground
+                    .iter()
+                    .position(|p| p.here(self) && !p.one && Some(p.at) == near)
+                {
                     Some(k) => k,
                     None => {
                         self.ground.push(Pile {
                             room: self.journey.room,
                             floor: self.floor,
-                            at,
+                            at: self.free_ground(at),
+                            one: false,
                             stacks: vec![],
                             pieces: Default::default(),
                         });
@@ -382,6 +406,12 @@ impl Campaign {
         from: Holder,
         to: Holder,
     ) -> Result<Moved, String> {
+        if let Holder::Ground(at) = from
+            && self.trophy_at(at).is_some()
+            && (!matches!(list, [Pick::Exact(_)]) || matches!(to, Holder::Ground(_)))
+        {
+            return Err(ground::KEEP_ONE.into());
+        }
         let same = match (from, to) {
             (Holder::Ground(a), Holder::Ground(b)) => {
                 a == b || self.pile_near(b).is_some_and(|p| p.at == a)
@@ -481,7 +511,7 @@ impl Campaign {
                 Err(reason) => out.refused.push(refuse(wanted, reason.into())),
             }
         }
-        next.ground.retain(|p| !p.stacks.is_empty());
+        next.ground.retain(|p| p.one || !p.stacks.is_empty());
         if !next.bags_valid() {
             return Err("Nothing was moved.".into());
         }

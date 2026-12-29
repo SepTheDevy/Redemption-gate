@@ -318,6 +318,7 @@ impl Gate {
             Plan::Feint => "Charisma + Subterfuge".into(),
             Plan::Release | Plan::Torch => "Free".into(),
             Plan::Salve if self.campaign.vitae().is_some() => "1 blood".into(),
+            _ if self.free_swap(p) => "Free".into(),
             _ if self.phase == Phase::Explore => "Exploration".into(),
             _ => "One action".into(),
         }

@@ -202,7 +202,12 @@ fn aperture(pos: vec3<f32>, focus: vec3<f32>, size: f32, plane: vec3<f32>) -> f3
     let span = max(dot(focus,focus),1.0);
     let at = dot(pos,focus)/span;
     let delta = pos-focus*clamp(at,0.0,1.0);
-    let width = size*clamp(0.35+0.65*at,0.35,1.0);
+    // At chest height the wide opening used for a roof can also erase a
+    // counter or a windowsill beside the subject. Only clear a low ledge
+    // inside the silhouette. Keep in step with TacticalSight::cut.
+    let wide = size*clamp(0.35+0.65*at,0.35,1.0);
+    let ledge = smoothstep(.72,.94,abs(plane.z))*(1.-smoothstep(30.,92.,pos.z-focus.z));
+    let width = mix(wide,min(wide,24.),ledge);
     let edge = 1.0-smoothstep(0.845,0.995,length(delta)/width);
     // At a steep, high orbit lift the ceiling as a single piece, leaving
     // the upright walls for context. Keep the low view's local opening.

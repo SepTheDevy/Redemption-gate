@@ -231,14 +231,12 @@ impl Face {
     }
 }
 impl Map {
-    #[cfg(test)]
     pub(super) fn practice_floor() -> Self {
         Self::rooms(&[(-300., 300., 300.)], &[])
     }
 
     /// Flat rooms for tests: from and to along the first axis, and half the
     /// width. Then the openings between two of them: where and half the width.
-    #[cfg(test)]
     pub(super) fn rooms(rooms: &[(f32, f32, f32)], doors: &[(usize, usize, f32, f32)]) -> Self {
         let face = |&(a, b, y): &(f32, f32, f32)| Face {
             corners: vec![[a, -y, 0.], [b, -y, 0.], [b, y, 0.], [a, y, 0.]],
@@ -378,6 +376,38 @@ impl Map {
         self.find_openings();
     }
 
+    /// Keep a detached camera over the floor. A wall ray alone cannot stop a
+    /// pan at an open edge (a quay, a roof, or the end of the rendered level).
+    /// Project the proposed step, not the whole distance from the hero, so the
+    /// target can slide along an edge without snapping across a gap.
+    pub(super) fn pan_floor(&self, from: Pos, requested: Pos) -> Pos {
+        let (_, floor) = self.locate(requested);
+        let step = (requested[0] - from[0]).hypot(requested[1] - from[1]);
+        let slide = (floor[0] - from[0]).hypot(floor[1] - from[1]);
+        if (floor[2] - from[2]).abs() >= 24. || slide > step + 0.1 {
+            return from;
+        }
+        floor
+    }
+
+    /// The tactical fog is measured from the party, even while the camera
+    /// is detached. A walkable floor behind a corner can still be invisible.
+    /// Keep a majority of the same angular samples as the renderer in sight.
+    pub(super) fn pan_visible(origin: Pos, requested: Pos, ring: &[f32; 256]) -> Pos {
+        let dx = requested[0] - origin[0];
+        let dy = requested[1] - origin[1];
+        let span = dx.hypot(dy);
+        if span < 1. {
+            return requested;
+        }
+        let ray = (dy.atan2(dx) * (256. / std::f32::consts::TAU)).round() as i32;
+        let mut sample: [f32; 9] =
+            std::array::from_fn(|i| ring[(ray + i as i32 - 4).rem_euclid(256) as usize]);
+        let (_, depth, _) = sample.select_nth_unstable_by(4, f32::total_cmp);
+        let cap = (*depth - 12.).max(0.);
+        mix(origin, requested, (cap / span).min(1.))
+    }
+
     pub fn locate(&self, p: Pos) -> (usize, Pos) {
         let mut res = (0, p);
         let mut best = f32::MAX;
@@ -415,7 +445,7 @@ impl Map {
     pub fn ways(&self) -> u64 {
         use super::ui::memo::{bits, sum, sum_all};
         let doors = self.doors.iter().map(|d| {
-            let open = d.access == super::doors::Access::Approach;
+            let open = d.admits_route();
             (bits(d.lo), bits(d.hi), open)
         });
         let locked = self.faces.iter().enumerate().filter(|(_, f)| f.locked);
@@ -463,7 +493,7 @@ impl Map {
             let more = back.get(i).into_iter().flatten();
             for &portal in self.faces[i].portals.iter().chain(more) {
                 let j = portal.to;
-                if self.flood(j) || self.sealed(self.faces[i].centre, self.faces[j].centre) {
+                if self.flood(j) || self.route_blocked(self.faces[i].centre, self.faces[j].centre) {
                     continue;
                 }
                 let d = distance(self.faces[i].centre, self.faces[j].centre);
@@ -647,7 +677,7 @@ impl Map {
                 pts[k + 1] = nearest(l.a, l.b, mix(a, b, frac), inset);
             }
         }
-        if !self.doors.is_empty() && pts.windows(2).any(|p| self.sealed(p[0], p[1])) {
+        if !self.doors.is_empty() && pts.windows(2).any(|p| self.route_blocked(p[0], p[1])) {
             return None;
         }
         pts.remove(0);
@@ -657,6 +687,44 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn camera_respects_the_visible_floor_across_the_angle_seam() {
+        let mut ring = [4096.; 256];
+        let hero = [0., 0., 25.];
+        for i in [252, 253, 254, 255, 0, 1, 2, 3, 4] {
+            ring[i] = 132.;
+        }
+        ring[0] = 4096.;
+        let ahead = Map::pan_visible(hero, [700., 0., 25.], &ring);
+        assert!((ahead[0] - 120.).abs() < 0.01);
+        assert_eq!(Map::pan_visible(hero, hero, &ring), hero);
+        let behind = [-700., 0., 25.];
+        assert_eq!(Map::pan_visible(hero, behind, &ring), behind);
+    }
+
+    #[test]
+    fn camera_slides_along_open_edges_and_stays_on_its_floor() {
+        let mut map = Map::default();
+        let square = |x: f32, z: f32| Face {
+            centre: [x + 50., 50., z],
+            corners: vec![
+                [x, 0., z],
+                [x + 100., 0., z],
+                [x + 100., 100., z],
+                [x, 100., z],
+            ],
+            ..Face::default()
+        };
+        map.faces = vec![square(0., 0.), square(0., 120.), square(170., 0.)];
+        let p = map.pan_floor([96., 40., 120.], [110., 50., 120.]);
+        assert_eq!(p, [100., 50., 120.]);
+        assert_eq!(map.pan_floor(p, [145., 50., 120.]), p);
+        assert_eq!(
+            map.pan_floor([100., 50., 0.], [145., 50., 0.]),
+            [100., 50., 0.]
+        );
+        assert_eq!(map.pan_floor(p, [95., 60., 120.]), [95., 60., 120.]);
+    }
     #[test]
     #[ignore = "TEMP"]
     fn temp_edges() {

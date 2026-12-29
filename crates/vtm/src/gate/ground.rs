@@ -3,6 +3,10 @@
 use super::{canvas::*, *};
 use serde::{Deserialize, Serialize};
 
+mod trophies;
+
+pub(super) const KEEP_ONE: &str = "You can keep only one of these.";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Transfer {
     Store,
@@ -16,11 +20,49 @@ pub(super) struct Pile {
     pub(super) floor: u8,
     pub(super) at: Pos,
     pub(super) stacks: Vec<(Item, u16)>,
+    /// Three rolled alternatives. Taking a single mark settles the choice.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) one: bool,
     #[serde(default, skip_serializing_if = "inventory::Stock::is_empty")]
     pub(super) pieces: inventory::Stock,
 }
 
 impl Pile {
+    pub(super) fn name(&self) -> &'static str {
+        if self.one {
+            "Keep one of three"
+        } else {
+            "Dropped items"
+        }
+    }
+
+    pub(super) fn contents(&self) -> Vec<(Item, u16)> {
+        if self.one {
+            self.pieces.0.iter().map(|p| (p.item, 1)).collect()
+        } else {
+            self.stacks.clone()
+        }
+    }
+
+    fn valid_stock(&self) -> bool {
+        if self.one {
+            let pieces = &self.pieces.0;
+            self.stacks.is_empty()
+                && pieces.len() == 3
+                && self.pieces.valid(|_| 1, |_| false)
+                && pieces.iter().enumerate().all(|(i, p)| {
+                    p.curse.is_none()
+                        && !p.item.relic()
+                        && pieces[..i].iter().all(|q| q.item.slot() != p.item.slot())
+                })
+        } else {
+            !self.stacks.is_empty()
+                && self.pieces.valid(
+                    |i| self.stacks.iter().find(|(k, _)| *k == i).map_or(0, |p| p.1),
+                    |_| false,
+                )
+        }
+    }
     pub(super) fn here(&self, c: &Campaign) -> bool {
         self.room == c.journey.room && (self.room != prague::Room::Mines || self.floor == c.floor)
     }
@@ -33,12 +75,15 @@ impl Pile {
             at: self.at,
             cell,
             kind: SiteKind::Dropped,
-            name: "Dropped items",
-            loot: self.stacks.clone(),
+            name: self.name(),
+            loot: self.contents(),
             used: false,
         }
     }
     pub(super) fn add(&mut self, item: Item, n: u16) -> bool {
+        if self.one {
+            return false;
+        }
         if let Some((_, count)) = self.stacks.iter_mut().find(|(i, _)| *i == item) {
             let Some(sum) = count.checked_add(n) else {
                 return false;
@@ -130,11 +175,7 @@ impl Campaign {
         self.ground.iter().enumerate().all(|(k, p)| {
             (1..=3).contains(&p.floor)
                 && p.at.iter().all(|v| v.is_finite())
-                && !p.stacks.is_empty()
-                && p.pieces.valid(
-                    |i| p.stacks.iter().find(|(k, _)| *k == i).map_or(0, |p| p.1),
-                    |_| false,
-                )
+                && p.valid_stock()
                 && p.stacks.len() <= Item::ALL.len()
                 && p.stacks
                     .iter()
@@ -167,7 +208,7 @@ impl Campaign {
         let index = if let Some(i) = self
             .ground
             .iter()
-            .position(|p| p.here(self) && distance(p.at, at) < 35.)
+            .position(|p| !p.one && p.here(self) && distance(p.at, at) < 35.)
         {
             if !self.ground[i].add(item, count) {
                 return Err("That stack is full. Move a few steps away.");
@@ -177,7 +218,8 @@ impl Campaign {
             self.ground.push(Pile {
                 room: self.journey.room,
                 floor: self.floor,
-                at,
+                at: self.free_ground(at),
+                one: false,
                 stacks: vec![(item, count)],
                 pieces: Default::default(),
             });
@@ -194,6 +236,17 @@ impl Campaign {
             .iter()
             .position(|p| p.here(self) && p.at == at)?;
         let pile = &mut self.ground[ix];
+        if pile.one {
+            let item = choice?;
+            let piece = *pile.pieces.0.iter().find(|p| p.item == item)?;
+            if self.bag.count(item) == u16::MAX {
+                return None;
+            }
+            self.bag.add(item, 1);
+            self.bag.pieces.0.push(piece);
+            self.ground.remove(ix);
+            return Some((vec![], item.name().into()));
+        }
         let mut taken = Vec::new();
         pile.stacks.retain_mut(|(i, count)| {
             if choice.is_none_or(|wanted| wanted == *i) {
@@ -299,6 +352,10 @@ impl Gate {
 
     pub(super) fn take_dropped(&mut self, h: &Handle, idx: usize, choice: Option<Item>) {
         let s = &mut self.sites[idx];
+        if choice.is_none() && self.campaign.trophy_at(s.at).is_some() {
+            self.note = KEEP_ONE.into();
+            return;
+        }
         let Some((left, names)) = self.campaign.pick_up(s.at, choice) else {
             return;
         };
@@ -338,7 +395,7 @@ impl Gate {
             };
             let near = self.nearby() == Some(i);
             let name = if s.loot.len() > 1 {
-                format!("Dropped items ({})", s.loot.len())
+                format!("{} ({})", s.name, s.loot.len())
             } else {
                 item.counted(count)
             };
@@ -518,8 +575,15 @@ mod tests {
                 c.journey.story.legacy = sealed(c, b, "companions");
             }),
         ];
+        // Wilhem brings his heirloom. This is about the relics one finds.
         let start = Campaign::with_wilhem();
-        assert!(Item::RELICS.iter().all(|&r| !start.owns_relic(r)));
+        let found = |r: &&Item| r.heir().is_none();
+        assert!(
+            Item::RELICS
+                .iter()
+                .filter(found)
+                .all(|&r| !start.owns_relic(r))
+        );
         for (place, hide) in places {
             // An old counted copy without a record is one too.
             for known in [true, false] {
@@ -557,7 +621,9 @@ mod tests {
             Piece { worn: true, ..p }
         };
         let hero = worn(&mut c.bag, 43);
-        let friend = worn(&mut c.party.others[0].bag, 44);
+        // His heirloom is in the bag already.
+        let mut his = c.party.others[0].bag.pieces.0.clone();
+        his.push(worn(&mut c.party.others[0].bag, 44));
         assert!(c.valid());
         let mut g = Gate::new(197, c.clone(), None);
         for i in 0..g.team() {
@@ -581,7 +647,7 @@ mod tests {
             assert_eq!(c.ground[0].pieces.0, [helm]);
             assert_eq!(c.stored.0, [mail]);
             assert_eq!(c.bag.pieces.0, [hero]);
-            assert_eq!(c.party.others[0].bag.pieces.0, [friend]);
+            assert_eq!(c.party.others[0].bag.pieces.0, his);
             // What was put down before the save can still be picked up after it.
             c.pick_up(AT, None).unwrap();
             assert_eq!(c.bag.pieces.0, [hero, helm]);

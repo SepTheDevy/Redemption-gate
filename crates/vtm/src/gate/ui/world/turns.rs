@@ -29,6 +29,11 @@ pub(in crate::gate) struct Tempo {
 }
 
 impl Gate {
+    /// A replay should wait for the same double-press protection as a player.
+    pub(in crate::gate) fn end_key_ready(&self) -> bool {
+        self.tempo.quiet == 0
+    }
+
     /// True while somebody acts whom the player does not command.
     pub(in crate::gate) fn others_act(&self) -> bool {
         match self.phase {

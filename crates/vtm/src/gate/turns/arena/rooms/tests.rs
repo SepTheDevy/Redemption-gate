@@ -555,6 +555,7 @@ fn a_turn_saved_beside_a_runner_loads_and_ends() {
         let rest = (2..g.units.len()).filter(|&i| i != who && g.units[i].engaged);
         g.order = [HERO, who, 1].into_iter().chain(rest).collect();
         g.rules.effects.push(tactics::Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: other,

@@ -268,6 +268,7 @@ pub(in crate::gate) fn level(g: &Gate, who: Person, t: &mut Tried) {
         (g.soak_figure(i, dark_ages::Damage::Bashing), 6),
         (g.initiative_figure(i), 7),
         (walk, 8),
+        (g.soak_figure(i, dark_ages::Damage::Aggravated), 9),
     ];
     let stands = guards(g, i).into_iter().filter(|s| s.1.is_none());
     for (f, of) in body.into_iter().chain(stands.map(|s| (s.0, s.2))) {

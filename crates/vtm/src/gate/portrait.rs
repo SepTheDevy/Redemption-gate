@@ -460,9 +460,13 @@ impl Gate {
         let vision = if self.auspex() { 2. } else { 1. };
         let seen = |(i, u)| self.party_sees(h, u) && !self.left_outside(i);
         self.hud.views.visible = self.units.iter().enumerate().map(seen).collect();
-        self.learn_floor(h);
-        self.scout_refuge(h);
-        self.scout_flights(h);
+        // Drawing a paused frame must not uncover another batch of map
+        // faces, discover a landmark or change the turn being inspected.
+        if self.world_runs() {
+            self.learn_floor(h);
+            self.scout_refuge(h);
+            self.scout_flights(h);
+        }
         self.hud.views.bones.clear();
         if self.panel == Panel::World
             && !self.cinematic()

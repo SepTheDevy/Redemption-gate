@@ -21,6 +21,10 @@ pub(super) fn panel(win: Win, page: u8) -> Option<Panel> {
     if parts::stands(win, page) {
         return None;
     }
+    subject(win, page)
+}
+
+fn subject(win: Win, page: u8) -> Option<Panel> {
     Some(match win {
         Win::Character => match page {
             BAG => Panel::Inventory,
@@ -44,6 +48,8 @@ pub(super) fn panel(win: Win, page: u8) -> Option<Panel> {
         Win::Saves => Panel::Saves,
         Win::Help => Panel::Keys,
         Win::Pause => Panel::Menu,
+        Win::End => Panel::Victory,
+        Win::Storage => Panel::Camp,
         _ => return None,
     })
 }
@@ -77,6 +83,50 @@ pub(super) fn twin(panel: Panel) -> Option<(Win, u8)> {
 }
 
 impl Gate {
+    /// What a player can see in front, for the input replays. The simulation
+    /// can still be in the world while a window is taking the keys.
+    pub(in crate::gate) fn shown_panel(&self) -> Panel {
+        let windows = &self.ui.windows;
+        if self.new_screen()
+            && let Some(p) = parts::menus::question(self)
+        {
+            return p;
+        }
+        if self.new_screen()
+            && self.ui.menu.is_some()
+            && let Some(i) = self.clickable().into_iter().find_map(|(_, a)| match a {
+                Action::Open(Panel::Examine(i)) => Some(i),
+                _ => None,
+            })
+        {
+            return Panel::Context(i, 0, 0);
+        }
+        if self.new_screen()
+            && let Some(win) = windows.page()
+            && let Some(open) = windows.get(win)
+        {
+            if win == Win::End && self.phase == Phase::Defeat {
+                return Panel::World;
+            }
+            if win == Win::Character && open.page == SHEET && self.at_coffin() {
+                return Panel::Training;
+            }
+            if win == Win::Loot
+                && let Some(k) = self
+                    .shelf
+                    .trophy
+                    .and_then(|at| self.dropped_site(at))
+                    .or_else(|| self.items.first_site())
+            {
+                return Panel::Loot(k);
+            }
+            if let Some(panel) = subject(win, open.page) {
+                return panel;
+            }
+        }
+        self.panel
+    }
+
     /// Opens the new window with the same things instead of an old one, and
     /// tells its page which one was meant. `again`: a second command closes it.
     /// False while it has not come over.

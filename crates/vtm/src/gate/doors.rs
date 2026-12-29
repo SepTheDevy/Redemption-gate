@@ -28,6 +28,13 @@ pub(super) struct Leaf {
     pub moving: u32,
 }
 impl Leaf {
+    /// Once the door starts opening a walker can queue a route through it.
+    /// The physical slab remains in place until the last frame. Walkers wait
+    /// short of it in walk_tick, just as they do for a door on approach.
+    pub(super) fn admits_route(self) -> bool {
+        self.access == Access::Approach || self.moving != 0
+    }
+
     fn new(world: &World, key: usize, handle: usize, access: Access, pivot: bool) -> Option<Self> {
         let thing = world.things.get(key)?;
         let rec = crate::game::scene_record(world, thing)?;
@@ -284,6 +291,11 @@ impl nav::Map {
         self.doors
             .iter()
             .any(|d| d.access != Access::Approach && d.hit(waist(a), waist(b)).is_some())
+    }
+    pub(super) fn route_blocked(&self, a: Pos, b: Pos) -> bool {
+        self.doors
+            .iter()
+            .any(|d| !d.admits_route() && d.hit(waist(a), waist(b)).is_some())
     }
     pub(super) fn imminent(&self, at: Pos, route: &VecDeque<Pos>) -> Option<Leaf> {
         self.doors
@@ -1055,6 +1067,23 @@ mod tests {
         m.doors.clear();
         assert_eq!(m.pan_stop(a, b), b);
         assert_eq!(m.route(&m.tree(a), a, b), Some(vec![b]));
+    }
+    #[test]
+    fn the_return_route_can_be_ordered_while_the_rock_is_rising() {
+        let mut m = nav::Map::practice_floor();
+        m.doors.push(test_gate(Access::Story));
+        let a = [0., -12., 0.];
+        let b = [0., 50., 0.];
+        let locked = m.ways();
+        assert!(m.route(&m.tree(a), a, b).is_none());
+        m.doors[0].moving = TRAVEL;
+        assert_ne!(locked, m.ways());
+        let route = m.route(&m.tree(a), a, b).unwrap().into();
+        assert_eq!(m.imminent(a, &route).unwrap().moving, TRAVEL);
+        assert!(m.pan_stop(a, b)[1] < 0.);
+        assert!(m.sealed(a, b));
+        m.doors.clear();
+        assert!(m.imminent(a, &route).is_none());
     }
     #[test]
     fn an_ordinary_door_opens_only_on_approach() {

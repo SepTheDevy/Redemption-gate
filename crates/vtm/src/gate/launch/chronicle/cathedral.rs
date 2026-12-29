@@ -242,7 +242,7 @@ impl JourneyAudit {
         if !g.startup || !self.snapshots.contains(&format!("{file}-credits")) {
             return Err("Credits failed to return to title.".into());
         }
-        match g.panel {
+        match g.shown_panel() {
             Panel::Start => {
                 if let Some(frame) = self.frame(&format!("{file}-menu")) {
                     return Ok(Some(frame));
@@ -261,7 +261,7 @@ impl JourneyAudit {
                 }
                 click_action(g, input, Action::ReadSlot(11), t)?;
             }
-            _ => return Err(format!("Wrong menu {:?}", g.panel)),
+            _ => return Err(format!("Wrong menu {:?}", g.shown_panel())),
         }
         Ok(None)
     }

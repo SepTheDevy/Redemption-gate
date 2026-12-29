@@ -420,6 +420,18 @@ fn react(g: &Gate) -> ChoiceView {
     take.apart = true;
     take.chance = Some(percent(odds::hit(foe, hero, k, None)));
     take.habit = Some(Habit::Never);
+    if let Some(prompt) = g.trade_prompt() {
+        v.head.push(' ');
+        v.head.push_str(prompt);
+        take = Row::new("handConrad", "Trade blows", Action::End)
+            .say(if g.grown(Item::Conrad) {
+                "Strike first. Neither side defends.".into()
+            } else {
+                "Take the blow and strike back. Neither side defends.".into()
+            })
+            .cost(Some(Cost::Action(1)), "your turn");
+        take.apart = true;
+    }
     v.rows.push(take);
     let least = (v.rows.iter().filter_map(|r| r.chance)).min();
     if let Some(r) = v.rows.iter_mut().find(|r| r.chance == least) {

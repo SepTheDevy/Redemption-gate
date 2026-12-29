@@ -558,6 +558,7 @@ impl Gate {
             .collect();
         self.behind(n, &mut rated);
         self.spread(n, &mut rated);
+        self.lure(n, &mut rated);
         rated
     }
 

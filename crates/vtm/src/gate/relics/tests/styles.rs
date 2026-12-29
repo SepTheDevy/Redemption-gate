@@ -30,6 +30,7 @@ pub(in crate::gate) fn stones(g: &mut Gate, h: &Handle, i: usize, stones: &[Item
             bag.add(item, 1);
             bag.pieces.0.push(Piece {
                 mark,
+                edition: 0,
                 slots: item.capacity(),
                 stones: [None; 4],
                 ..Piece::roll(item, District::Mines, mark)

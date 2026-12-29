@@ -105,7 +105,20 @@ impl Mind<'_> {
             Power::Strength => when(fight && hard && g.round <= 2 && !k.ranged()),
             Power::Feral => when(fight && g.hero().attack_weapon() == Weapon::Unarmed),
             Power::Hordes => when(g.visible_remains(self.h)),
-            Power::Soul | Power::Art(Touch | Whisper) => on(mark, fight),
+            // The currently selected foe may be different. Check the intended
+            // target before committing the click to switch and cast.
+            Power::Soul => on(
+                mark,
+                fight && !g.units[mark].condition.powers.read && !g.hero().condition.powers.scanned,
+            ),
+            Power::Art(Whisper) => on(
+                mark,
+                fight && !g.units[mark].already_commanded(g.round) && !g.hero().wild().whispered,
+            ),
+            Power::Art(Touch) => on(
+                mark,
+                fight && !g.hero().thought().read && g.units[mark].thought().memory == 0,
+            ),
             Power::Art(Awe) => when(minds(10.) >= 2),
             Power::Art(Majesty) => when(minds(10.) >= 3),
             Power::Art(Flame) => on(mark, !fight),

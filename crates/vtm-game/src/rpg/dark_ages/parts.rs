@@ -362,7 +362,7 @@ impl Fighter {
         let (name, ability, prior) = match def {
             Defense::Parry(n) if self.can_parry() => ("Melee", self.skill, n),
             Defense::Dodge(n) if !self.mods.relic.no_dodge => ("Athletics", self.athletics, n),
-            Defense::Block(n) => ("Brawl", self.brawl, n),
+            Defense::Block(n) if !self.mods.relic.no_block => ("Brawl", self.brawl, n),
             _ => return 0,
         };
         let (step, earlier) = self.steadied(def);
@@ -375,6 +375,7 @@ impl Fighter {
         t.floor();
         own.settle(t, true);
         t.add("Gift: readied guard", self.mods.charm.guard_dice);
+        t.less("Pink's Jacket", u8::from(self.mods.relic.exposed));
         t.less("Defenses already made", prior - earlier)
             .floor()
             .total()
@@ -732,7 +733,9 @@ impl Attack {
                 i32::from(attacker.mods.ballistic.unwrap_or(6)) - 6,
             );
             t.add("Recoil", shot.mode.recoil());
-            t.add(zone.aim(), zone.difficulty());
+            if !attacker.mods.relic.precise {
+                t.add(zone.aim(), zone.difficulty());
+            }
             t.add(GAP, 2 * u8::from(bypass && self.protected(defender)));
             t.add("Off hand", u8::from(shot.off));
             t.add(
@@ -760,7 +763,9 @@ impl Attack {
                 }
                 _ => {
                     if let Some((_, zone, bypass)) = self.aimed() {
-                        t.add(zone.aim(), zone.difficulty());
+                        if !attacker.mods.relic.precise {
+                            t.add(zone.aim(), zone.difficulty());
+                        }
                         t.add(GAP, 2 * u8::from(bypass && self.protected(defender)));
                     }
                 }

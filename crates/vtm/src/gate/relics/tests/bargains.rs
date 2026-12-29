@@ -91,7 +91,7 @@ fn what_somebody_owned_before_never_turns_into_a_bargain() {
 fn a_save_without_an_edition_is_an_old_find() {
     let p = finds(Vienna, 1).next().unwrap();
     let text = serde_json::to_string(&p).unwrap();
-    assert!(text.contains("\"edition\":1"), "{text}");
+    assert!(text.contains(&format!("\"edition\":{EDITION}")), "{text}");
     assert_eq!(serde_json::from_str::<Piece>(&text).unwrap(), p);
     let old = Piece { edition: 0, ..p };
     let text = serde_json::to_string(&old).unwrap();
@@ -102,7 +102,7 @@ fn a_save_without_an_edition_is_an_old_find() {
     c.bag.add(p.item, 1);
     let mut stock = c.bag.clone();
     stock.pieces.0.retain(|q| q.item != p.item);
-    for (edition, fine) in [(0, true), (EDITION, true), (EDITION + 1, false)] {
+    for (edition, fine) in [(0, true), (1, true), (EDITION, true), (EDITION + 1, false)] {
         let mut bag = stock.clone();
         bag.pieces.0.push(Piece { edition, ..p });
         assert_eq!(bag.valid(), fine, "{edition}");

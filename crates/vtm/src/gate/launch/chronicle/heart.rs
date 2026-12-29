@@ -40,13 +40,13 @@ impl JourneyAudit {
                 return self.mark_tunnel(g, "heart");
             }
             if !self.snapshots.contains("protected") {
-                if g.panel != Panel::Inventory {
+                if g.shown_panel() != Panel::Inventory {
                     keypress(g, input, Bind::Inventory, t);
                     return Ok(None);
                 }
                 return Ok(self.frame("protected"));
             }
-            if g.panel == Panel::Inventory {
+            if g.shown_panel() == Panel::Inventory {
                 keypress(g, input, Bind::Inventory, t);
                 return Ok(None);
             }

@@ -339,28 +339,40 @@ fn behind(pixel:vec2f)->vec3f {
     return textureLoad(backdrop,vec2i(pixel*scale),0).rgb;
 }
 
-// Short screen-space trace on surveyed open water only. Look for an
-// intersection with opaque scene depth, never another transparent layer.
-// Off-screen and occluded hits fall back to the existing fog and lamps.
-fn reflected_bank(p:vec3f,dir:vec3f,normal:vec3f)->vec4f {
-    let n=normalize(mix(vec3f(0.,0.,1.),normal,.27));
-    let reflected=reflect(dir,n);
+// Short screen-space trace against opaque scene depth. The result is a pixel,
+// the distance to it and a weight. A miss leaves the room or sky reflection alone.
+fn reflected_hit(start:vec3f,reflected:vec3f,water:bool)->vec4f {
     if reflected.z<.02 {return vec4f(0.);}
-    let start=p-room.eye.xyz+vec3f(0.,0.,1.4);
     let origin=vec3f(dot(start,room.right.xyz),-dot(start,room.up.xyz),dot(start,room.forward.xyz));
     let axis=vec3f(dot(reflected,room.right.xyz),-dot(reflected,room.up.xyz),dot(reflected,room.forward.xyz));
     var last=0.;
+    var in_front=true;
     let reach=select(12,18,room.tone.w>=36.);
     for(var k=1;k<=reach;k++){
-        let distance=6.+2.7*f32(k*k);
-        let q=origin+distance*axis;
+        var distance=select(2.+1.5*f32(k*k),6.+2.7*f32(k*k),water);
+        var q=origin+distance*axis;
         if q.z<12. {break;}
-        let px=room.image.xy+q.xy/(q.z*room.right.w);
-        if !in_view(px) {break;}
+        var px=room.image.xy+q.xy/(q.z*room.right.w);
+        let leaves=!in_view(px);
+        if leaves {
+            if water {break;}
+            // The step may cross a wall before it leaves the picture. End it at the
+            // border, where the fade is soft, or the steps cut stairs into the image.
+            var inside=last;
+            for(var b=0;b<7;b++){
+                let mid=(inside+distance)*.5;
+                let v=origin+axis*mid;
+                if in_view(room.image.xy+v.xy/(v.z*room.right.w)) {inside=mid;}
+                else {distance=mid;}
+            }
+            distance=inside;
+            q=origin+distance*axis;
+            px=room.image.xy+q.xy/(q.z*room.right.w);
+        }
         let past=q.z-depth(px/room.image.zw);
         // Far behind what the screen shows there, the ray only passes behind
         // somebody in the foreground. It goes on to the bank itself.
-        if past>0. && past<1.3*(distance-last)+29. {
+        if past>0. && (water || in_front) && past<1.3*(distance-last)+29. {
             var lo=last;
             var hi=distance;
             var hit=px;
@@ -374,14 +386,34 @@ fn reflected_bank(p:vec3f,dir:vec3f,normal:vec3f)->vec4f {
                 else {lo=mid;}
             }
             let edge=min(hit-room.clip.xy,room.clip.zw-hit);
-            let fade=smoothstep(3.,46.,min(edge.x,edge.y))*
-                (1.-smoothstep(5.,29.,error))*smoothstep(5.,27.,hi)*(1.-smoothstep(310.,875.,hi));
-            let bank=behind(hit);
-            return vec4f(bank*bank*room.grade.rgb,fade);
+            let border=smoothstep(3.,46.,min(edge.x,edge.y));
+            var fade=border*(1.-smoothstep(5.,29.,error))*smoothstep(5.,27.,hi)*(1.-smoothstep(310.,875.,hi));
+            if !water {
+                // A coarse step can pass behind foreground furniture. Fade at
+                // that discontinuity instead of stamping a repeated silhouette.
+                let end=1.5*f32(reach*reach);
+                // The room goes on past the picture, so let its image thin out
+                // well before the border.
+                let soft=smoothstep(3.,.2*(room.clip.w-room.clip.y),min(edge.x,edge.y));
+                fade=soft*(1.-smoothstep(1.5,7.,error))*smoothstep(1.5,8.,hi)*(1.-smoothstep(.6*end,end,hi));
+            }
+            return vec4f(hit,hi,fade);
         }
+        if leaves {break;}
+        in_front=past<=0.;
         last=distance;
     }
     return vec4f(0.);
+}
+
+// Open water reflects the bank as it was drawn before the lighting pass.
+fn reflected_bank(p:vec3f,dir:vec3f,normal:vec3f)->vec4f {
+    let n=normalize(mix(vec3f(0.,0.,1.),normal,.27));
+    let start=p-room.eye.xyz+vec3f(0.,0.,1.4);
+    let hit=reflected_hit(start,reflect(dir,n),true);
+    if hit.w<=0. {return vec4f(0.);}
+    let bank=behind(hit.xy);
+    return vec4f(bank*bank*room.grade.rgb,hit.w);
 }
 
 fn glint(f:vec4f,eye:vec3f,light:vec3f)->f32{

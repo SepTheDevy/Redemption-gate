@@ -106,6 +106,7 @@ fn a_turn_that_closes_a_tie_is_reported_once_and_after_its_wounds() {
     wear(&mut g, &h, 0, Item::LongCount);
     let watch = probe(Script::default());
     let blow = tactics::Effect {
+        reeled: false,
         follow: false,
         who: 1,
         to: 2,

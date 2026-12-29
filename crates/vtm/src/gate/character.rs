@@ -31,7 +31,7 @@ impl Gate {
             ("Melee", f.skill),
             ("Brawl", f.brawl),
             ("Athletics", f.athletics),
-            if self.campaign.journey.story.legacy.is_some() && !b.worn(Item::Bow) {
+            if self.campaign.journey.story.legacy.is_some() && b.bow().is_none() {
                 ("Firearms", f.mods.firearms)
             } else {
                 ("Archery", f.archery)

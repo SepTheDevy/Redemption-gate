@@ -560,15 +560,34 @@ impl Gate {
     /// A named relic did its work, or the style of a gem colour. One entry with
     /// its name, what woke it and what came of it.
     pub(super) fn relic_log(&mut self, i: usize, item: Item, foe: Option<usize>, line: String) {
+        self.rule_log(i, (item.rule_name(), item.rule_cue()), foe, line);
+    }
+    /// The same for a bargain.
+    pub(super) fn bargain_log(
+        &mut self,
+        i: usize,
+        b: relics::Bargain,
+        foe: Option<usize>,
+        line: String,
+    ) {
+        self.rule_log(i, (b.name(), Some(b.card().cue)), foe, line);
+    }
+    fn rule_log(
+        &mut self,
+        i: usize,
+        (name, cue): (&'static str, Option<&'static str>),
+        foe: Option<usize>,
+        line: String,
+    ) {
         let actor = self.log_name(i);
         let target = foe.map_or_else(String::new, |t| self.log_name(t));
-        let mut row = Entry::action(actor.clone(), true, item.rule_name(), target);
-        if let Some(cue) = item.rule_cue() {
+        let mut row = Entry::action(actor.clone(), true, name, target);
+        if let Some(cue) = cue {
             row.notes.push(format!("When / {cue}"));
         }
         row.notes.push(line.clone());
         row.finish(Tone::Guard, line.clone());
-        self.trace(format!("{actor} / {} > {line}", item.rule_name()));
+        self.trace(format!("{actor} / {name} > {line}"));
         self.record(row);
     }
 
@@ -830,7 +849,9 @@ impl Gate {
                 notes.push(format!("{name} gets one free action before initiative."));
                 continue;
             }
-            let status = if u.acted {
+            let status = if self.burnt_out(i) {
+                " (no turn)"
+            } else if u.acted {
                 " (dazed)"
             } else if n > 0 && self.tied(n - 1, n) {
                 " (tied)"

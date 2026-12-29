@@ -171,6 +171,14 @@ fn finds(text: Option<&str>) -> Option<Vec<Vec<Item>>> {
     Some(text?.split(',').map(set).collect())
 }
 
+/// Whether `VTM_AI_GEAR` asks for gear by the rules from before edition 1.
+fn old_gear(name: Option<&str>) -> bool {
+    name.is_some_and(|x| {
+        assert!(x == "old", "VTM_AI_GEAR: {x:?} is not old");
+        true
+    })
+}
+
 /// Loading a room costs as much as several fights, so this many stay together.
 const BATCH: u32 = 10;
 
@@ -193,7 +201,9 @@ fn plan(e: &Encounter, from: u32, fights: u32) -> Vec<(bool, Skill, u32)> {
 /// earlier one to compare with. Bosses and two other hard fights are played
 /// again with a worn party, which the report counts apart. With `VTM_AI_TORCH`
 /// the heroes fight by torchlight. `VTM_AI_LEVEL` is how well the enemies play:
-/// story, standard or ruthless. `VTM_DATA` is the folder with the game files.
+/// story, standard or ruthless. With `VTM_AI_GEAR=old` everything the heroes
+/// own keeps the techniques of gear from before edition 1. `VTM_DATA` is the
+/// folder with the game files.
 ///
 /// `VTM_AI_FINDS` gives the party old finds and plain weapons, and its players
 /// then use their rules. Commas part the members in party order and `+` joins
@@ -209,6 +219,7 @@ fn baseline() {
     // A wrong name or folder stops here, before it costs any time.
     let level = level(var("VTM_AI_LEVEL").as_deref());
     let finds = finds(var("VTM_AI_FINDS").as_deref());
+    let old_gear = old_gear(var("VTM_AI_GEAR").as_deref());
     let (out, before) = (place("VTM_AI_OUT"), place("VTM_AI_OLD"));
     let old = before.as_ref().map(|dir| {
         report::load(&dir.join("fights.json")).unwrap_or_else(|e| panic!("VTM_AI_OLD: {e}"))
@@ -261,6 +272,7 @@ fn baseline() {
                         stage.torch = torch;
                         stage.level = level;
                         stage.finds = finds.clone();
+                        stage.old_gear = old_gear;
                         for (worn, skill, n) in fights {
                             stage.worn = worn;
                             let f = fight(&mut stage, skill, n);
@@ -329,6 +341,13 @@ fn the_level_is_read_by_name() {
 }
 
 #[test]
+fn only_the_word_old_brings_back_old_gear() {
+    assert!(!old_gear(None));
+    assert!(old_gear(Some("old")));
+    assert!(std::panic::catch_unwind(|| old_gear(Some("new"))).is_err());
+}
+
+#[test]
 fn the_gear_is_read_by_name() {
     assert_eq!(finds(None), None);
     let sets = finds(Some("own, Yew seal+bow ,BOAR + Warhammer")).unwrap();
@@ -366,6 +385,20 @@ fn hard_fights_also_meet_a_worn_party() {
             assert!(all.contains(&(false, *skill, *n)));
         }
     }
+}
+
+#[test]
+#[ignore = "uses the local game archives"]
+fn the_stowaway_fight_reaches_a_decision() {
+    let e = rooms::ENCOUNTERS
+        .iter()
+        .find(|e| e.id == "stowaways")
+        .unwrap();
+    let mut stage = rooms::Stage::open(e);
+    stage.level = Level::Ruthless;
+    let result = fight(&mut stage, Skill::Average, 8);
+    assert_ne!(result.end, End::Unfinished);
+    assert_eq!(result.stuck, 0);
 }
 
 /// Skipping the pauses must not change who does what.

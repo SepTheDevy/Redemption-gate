@@ -971,7 +971,15 @@ impl TacticalSight {
             {
                 return true;
             }
-            let width = radius * (0.35 + t * 0.65).clamp(0.35, 1.) * 0.92;
+            // Match aperture() in fast.wgsl so a visible ledge can be clicked.
+            let smooth = |x: f32| {
+                let t = x.clamp(0., 1.);
+                t * t * (3. - 2. * t)
+            };
+            let ledge =
+                smooth((n[2].abs() - 0.72) / 0.22) * (1. - smooth((p[2] - q[2] - 30.) / 62.));
+            let wide = radius * (0.35 + t * 0.65).clamp(0.35, 1.);
+            let width = (wide + (wide.min(24.) - wide) * ledge) * 0.92;
             let d2 = (0..3)
                 .map(|i| (p[i] - q[i] * t.clamp(0., 1.)).powi(2))
                 .sum::<f32>();

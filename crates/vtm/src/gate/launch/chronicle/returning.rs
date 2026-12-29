@@ -106,7 +106,7 @@ impl JourneyAudit {
         if g.walk.is_none()
             && !g.cinematic()
             && g.reload.is_none()
-            && g.panel == Panel::World
+            && g.shown_panel() == Panel::World
             && g.note.starts_with("No route")
         {
             return Err(format!(
@@ -118,6 +118,19 @@ impl JourneyAudit {
         }
         Ok(None)
     }
+    pub(super) fn discovered(g: &Gate, expected: &mut Campaign, now: &Campaign) {
+        // The visibility budget uncovers a few more faces each frame,
+        // even at rest. Only additions on this floor may happen here.
+        // The file must still match the original checkpoint exactly.
+        let level = g.level_name();
+        if let Some(known) = now.notes.seen(&level) {
+            for i in 0..g.map.faces.len() {
+                if known.has(i) {
+                    expected.notes.see(&level, i);
+                }
+            }
+        }
+    }
     pub(super) fn restore(&mut self, g: &mut Gate) -> Result<Option<String>, String> {
         let saved = Campaign::read(&g.saves.as_ref().unwrap().join("autosave.json"))?;
         // A draught saves during input. The blood spending clock and party
@@ -125,6 +138,7 @@ impl JourneyAudit {
         // First compare the file with the exact snapshot taken at save time.
         let now = g.snapshot();
         let mut expected = saved.clone();
+        Self::discovered(g, &mut expected, &now);
         let catch_up = |then: &mut crate::gate::vitae::Vitae, live: &crate::gate::vitae::Vitae| {
             then.elapsed(if live.spent == 0 {
                 3000 - then.clock

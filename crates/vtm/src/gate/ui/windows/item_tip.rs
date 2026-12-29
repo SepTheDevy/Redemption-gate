@@ -28,9 +28,6 @@ struct Asked {
 pub(super) fn of(p: Person) -> String {
     format!("{}'s", p.name())
 }
-fn better(now: f32, then: f32) -> Option<bool> {
-    ((now - then).abs() > 0.01).then_some(then > now)
-}
 
 impl Gate {
     /// `flow::Game::tip` for the spots of the item windows.
@@ -112,6 +109,18 @@ impl Gate {
         let slot = cell.item.slot();
         let (tried, shown) = fit.map_or((None, None), |f| figures_of(self, f, &cell, mine));
         let mut tip = facts(cell.item, cell.n, cell.piece, shown, long);
+        if let Some(text) = self.gear_rule(cell.item, cell.piece) {
+            let description = cell.item.description(true);
+            if let Some(row) = tip
+                .rows
+                .iter_mut()
+                .find(|r| matches!(r, Row::Text(s) if s == description))
+            {
+                *row = Row::Text(text);
+            } else {
+                tip.rows.push(Row::Text(text));
+            }
+        }
         tip.place = self.place_of(grid, &cell);
         match cell.piece {
             Some(p) => {
@@ -384,7 +393,7 @@ pub(super) fn compare((label, now, then): (&'static str, f32, f32)) -> Row {
         label: label.into(),
         now: kinds::figure(now),
         then: kinds::figure(then),
-        better: better(now, then),
+        better: crate::gate::figures::equipment::improves(label, now, then),
     }
 }
 fn foot(c: &Cell, grid: Grid) -> String {

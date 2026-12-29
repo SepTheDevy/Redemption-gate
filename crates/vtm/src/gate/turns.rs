@@ -601,7 +601,13 @@ impl Gate {
                     } else {
                         ""
                     },
-                    if u.acted { " dazed" } else { "" }
+                    if self.burnt_out(i) {
+                        " no turn"
+                    } else if u.acted {
+                        " dazed"
+                    } else {
+                        ""
+                    }
                 )
             })
             .collect::<Vec<_>>();
@@ -622,7 +628,7 @@ impl Gate {
             || self.was_delayed(j)
             || [i, j]
                 .iter()
-                .any(|&n| self.went_first(n) || self.went_last(n))
+                .any(|&n| self.went_first(n) || self.went_last(n) || self.called_up(n))
         {
             return false;
         }
@@ -718,11 +724,12 @@ impl Gate {
                     }
                     return;
                 }
-                if !self.grant_speed_action() {
+                if !self.grant_speed_action() && !self.light_candle() {
                     self.round_start();
                     continue;
                 }
             }
+            self.turn_begins();
             self.focus_next_actor();
             if self.units[self.current()].condition.powers.late {
                 self.rules.first = 0;
@@ -758,6 +765,7 @@ impl Gate {
                 self.units[i].wild_mut().shelter = None;
                 self.owe(i);
                 self.note_stand(i);
+                self.ebb();
                 if self.units[i].thought().hidden == self.units[i].person {
                     self.break_mask(i);
                 }
@@ -824,6 +832,8 @@ impl Gate {
                     } else {
                         format!("No melee dice   /   Moves    [{key}]")
                     }
+                } else if self.second_turn(HERO) {
+                    "Both Ends of the Candle   /   Second turn. None in round 2".into()
                 } else {
                     String::new()
                 };
@@ -916,6 +926,8 @@ impl Gate {
             Turn::Extra
         } else if self.units[who].condition.powers.late {
             Turn::Late
+        } else if self.second_turn(who) {
+            Turn::Extra
         } else if free {
             Turn::Ambush
         } else if self.idled(who) {
@@ -933,6 +945,9 @@ impl Gate {
         let free = self.guards_free();
         self.rules.guard_step = self.rules.guard_step.max(self.kept_step());
         self.guard = d;
+        if self.rules.guard_step == 0 {
+            self.note_manner(relics::styles::Manner::Guard);
+        }
         if !free {
             if let Some((_, k)) = self.rules.opening.take() {
                 self.log(format!(
@@ -945,6 +960,7 @@ impl Gate {
                 self.units[HERO].condition.answered = self.round;
             }
         }
+        self.relic_guards();
         let timing = if answer { "in response" } else { "in advance" };
         let cost = if self.rules.guard_step > 0 {
             format!("Uses move {}", self.rules.guard_step)
@@ -1046,6 +1062,8 @@ impl Gate {
             self.hero().name(),
             self.units[i].name()
         ));
+        let foe = self.nearest_foe(HERO);
+        self.deed(HERO, wonders::Cue::Wait, foe);
         self.activate();
     }
 
@@ -1130,7 +1148,9 @@ impl Gate {
         kind
     }
     pub(super) fn enemy_swing(&mut self, h: &Handle) {
-        self.enemy_swing_at(h, HERO);
+        if !self.begin_trade(h) {
+            self.enemy_swing_at(h, HERO);
+        }
     }
     /// The same against anybody else who stands in for the hero in control.
     pub(super) fn enemy_swing_at(&mut self, h: &Handle, to: usize) {
@@ -1297,13 +1317,15 @@ impl Gate {
             {
                 self.phase = Phase::React;
                 let habit = self.keys.habit_for(self.against_kind(who, kind));
-                if habit == keys::Habit::Never {
+                let trade = self.offer_trade(h, who, kind);
+                if !trade && habit == keys::Habit::Never {
                     self.enemy_swing(h);
                     return;
                 }
                 self.hud.views.refuge = None;
                 self.scout_refuge(h);
-                if let keys::Habit::Auto(first) = habit
+                if !trade
+                    && let keys::Habit::Auto(first) = habit
                     && let Some(d) = first.defense()
                     && self.can_guard(d, 0)
                 {
@@ -1311,8 +1333,12 @@ impl Gate {
                     self.defend(h, d);
                     return;
                 }
+                let choice = self
+                    .trade_prompt()
+                    .or_else(|| self.no_defence(HERO))
+                    .unwrap_or(ASKS);
                 self.note = format!(
-                    "{}   /   incoming {}. {ASKS}",
+                    "{}   /   incoming {}. {choice}",
                     self.units[who].name(),
                     self.incoming_name()
                 );
@@ -1475,6 +1501,7 @@ impl Gate {
             self.message(
                 "Three arrows committed. Advancing into the volley risks a shot at -2 difficulty.",
             );
+            self.note_manner(relics::styles::Manner::Shot);
             self.close_turn();
             return;
         }
@@ -1498,7 +1525,7 @@ impl Gate {
             Some(Why::Invaded)
         } else if foe.wild().rage > 0 {
             Some(Why::Frenzied)
-        } else if ambush.is_some_and(|(_, free)| free) {
+        } else if ambush.is_some_and(|(_, free)| free) || self.hooded(HERO) {
             Some(Why::Surprised)
         } else if self.held(to) {
             Some(Why::Held)
@@ -1639,24 +1666,32 @@ impl Gate {
         defense
     }
 
+    /// The guard the hero holds can answer this attack, with these dice.
+    pub(super) fn guard_holds(&self, who: usize, kind: Attack) -> Option<Fighter> {
+        let defender = self.defending(who, HERO, self.guard);
+        let free = self
+            .rules
+            .grip
+            .is_none_or(|g| !g.clinch && g.holder == HERO);
+        (self.guard != Defense::None
+            && free
+            && !self.hero().condition.prone
+            && defender.can_defend(self.guard, kind, self.profile(who)))
+        .then_some(defender)
+    }
+
     fn player_defense(&mut self, who: usize, kind: Attack) -> Defense {
         if self.rules.enemy_ambush == Some((who, true)) {
             return Defense::None;
         }
+        self.raise_kept(kind);
         let defense = self.guard;
         if defense == Defense::None {
             return defense;
         }
         // Recheck at declaration time, before the attack roll. Wounds,
         // pressure, a grapple or broken armour may invalidate a reservation.
-        let defender = self.defending(who, HERO, defense);
-        if !self.hero().condition.prone
-            && self
-                .rules
-                .grip
-                .is_none_or(|g| !g.clinch && g.holder == HERO)
-            && defender.can_defend(defense, kind, self.profile(who))
-        {
+        if let Some(defender) = self.guard_holds(who, kind) {
             self.trace(format!(
                 "{}   /   {} dice vs {} before the attack.",
                 Step::Guard(defense).label(),
@@ -1674,7 +1709,8 @@ impl Gate {
         Defense::None
     }
 
-    fn swing(&mut self, h: &Handle, who: usize, to: usize, kind: Attack) {
+    pub(super) fn swing(&mut self, h: &Handle, who: usize, to: usize, kind: Attack) {
+        self.strike_from_shadows(who);
         self.break_mask(who);
         self.break_truce(who, to);
         if who != HERO
@@ -1715,8 +1751,8 @@ impl Gate {
         self.timer = played
             .and_then(|_| motions::impact(h, id))
             .unwrap_or((duration / 2).clamp(*pace::CONTACT.start(), *pace::CONTACT.end()));
-        let defense = if (who < self.team()) == (to < self.team()) {
-            // Nobody expects it from a friend.
+        let defense = if self.trading_blows() || (who < self.team()) == (to < self.team()) {
+            // Trading blows gives up both guards. A friend is unexpected.
             Defense::None
         } else if who == HERO {
             self.enemy_defense(to, kind)
@@ -1739,7 +1775,7 @@ impl Gate {
             }
             .to_owned();
     }
-    fn tied_to_current(&self, i: usize) -> bool {
+    pub(super) fn tied_to_current(&self, i: usize) -> bool {
         self.order
             .iter()
             .enumerate()
@@ -1747,6 +1783,9 @@ impl Gate {
     }
 
     fn impact(&mut self, h: &Handle, hit: Impact) {
+        let own = (hit.who == HERO && !self.rules.interrupt).then_some(hit.kind);
+        let (who, aimed, kind) = (hit.who, hit.to, hit.kind);
+        let alone = self.rules.first == 0 && self.rules.extra.is_none();
         if hit.kind.strafing() && hit.who == HERO {
             let kind = hit.kind;
             let to = hit.to;
@@ -1838,6 +1877,12 @@ impl Gate {
                 }
             }
         }
+        if let Some(kind) = own {
+            self.note_manner(relics::styles::Manner::of(kind));
+        }
+        if who == HERO {
+            self.relic_rolled(aimed, kind, alone);
+        }
         self.finish_impact(h);
     }
     /// Cover and charms at the moment of the blow, for both sides.
@@ -1858,6 +1903,7 @@ impl Gate {
             kind,
             defense,
         } = hit;
+        let shaky = [who, to].map(|i| self.off_balance(i));
         let mut attacker = self.offense(who, kind, to);
         // A crush and the shares of a spray or a blast roll nothing to hit.
         // What changes the next attack roll waits until one is made.
@@ -1867,6 +1913,7 @@ impl Gate {
             if who < self.team() {
                 self.units[to].condition.powers.opening = 0;
             }
+            self.tell_hedge(who, to);
         }
         if to >= self.team() {
             self.enemy_soak(to, kind);
@@ -2024,7 +2071,9 @@ impl Gate {
             self.units[who].acted = true;
         }
         self.keep_turn(&hit, &s);
+        let reeled = shaky[usize::from(!s.counter)];
         self.rules.effects.push(Effect {
+            reeled,
             who,
             to,
             kind,
@@ -2033,7 +2082,10 @@ impl Gate {
         });
     }
     fn finish_impact(&mut self, h: &Handle) {
-        if !self.rules.interrupt && self.next_actor().is_some_and(|n| self.tied(self.turn, n)) {
+        if !self.rules.interrupt
+            && !self.trading_blows()
+            && self.next_actor().is_some_and(|n| self.tied(self.turn, n))
+        {
             self.log("Both act at once, so the wounds of both count.".into());
             self.timer = pace::TOGETHER;
         } else {
@@ -2094,6 +2146,7 @@ impl Gate {
                 dice::action(&r, 6)
             ));
         }
+        self.unsettle(i, "The fall takes the stored dice");
         true
     }
 
@@ -2178,9 +2231,12 @@ impl Gate {
             clinch,
             holder: if ours { HERO } else { foe },
         });
+        if !ours {
+            self.unsettle(member, "The hold takes the stored dice");
+        }
     }
 
-    fn apply_effects(&mut self, h: &Handle) {
+    pub(super) fn apply_effects(&mut self, h: &Handle) {
         // Drain only at the end of an exact tie. A lethal hit cannot suppress
         // a combatant's simultaneous attack, alter its pool, or break armour early.
         let mut triggers = Vec::new();
@@ -2202,6 +2258,7 @@ impl Gate {
             if !self.on_friend(effect.who, effect.to) {
                 self.collect_wonders(&effect, &mut wonders);
                 self.find_triggers(&effect, &mut triggers);
+                self.note_blow(&effect);
             }
             let victim = effect.victim();
             let Effect {
@@ -2210,6 +2267,7 @@ impl Gate {
                 kind,
                 s,
                 follow,
+                ..
             } = effect;
             let source = if s.counter { to } else { who };
             if s.attack.botch || s.defense.botch {
@@ -2292,6 +2350,7 @@ impl Gate {
                     b.stays &= b.victim() != victim;
                 }
             }
+            self.set_off(victim, s.lost);
             let u = &mut self.units[victim];
             if s.dazed && u.alive() && toll == boss::Toll::None {
                 u.condition.dazed = self.round + 1;
@@ -2496,7 +2555,7 @@ impl Gate {
             if self.next_actor().is_some_and(|n| self.tied(self.turn, n)) {
                 if self.goes_on() {
                     self.go_on();
-                } else {
+                } else if !self.walk_on() {
                     self.end_turn();
                 }
                 return;
@@ -2504,7 +2563,11 @@ impl Gate {
             self.apply_effects(h);
             return;
         }
-        let interrupted = std::mem::take(&mut self.rules.interrupt);
+        let exchange = self.trading_blows();
+        let interrupted = std::mem::take(&mut self.rules.interrupt) && !exchange;
+        if exchange && self.finish_trade(h) {
+            return;
+        }
         let ending_tie = std::mem::take(&mut self.rules.ending_tie);
         if interrupted {
             self.interrupted();
@@ -2614,6 +2677,7 @@ impl Gate {
                             | Resident::Vukodlak
                     )
             );
+            let choice = prize && !matches!(u.kind, Kind::Resident(Resident::Vukodlak));
             let mut items = Vec::new();
             if let Some((item, n)) = carried {
                 // Only the captain's mail is a rolled piece with a site of its own.
@@ -2621,9 +2685,10 @@ impl Gate {
                     .receive(&self.campaign.loot_site("captain", key), item, n);
                 items.push(item.counted(n));
             }
+            let choice = choice && self.lay_trophy(key, at, name);
             items.extend(
                 self.campaign
-                    .spoils(key, prize)
+                    .pay_spoils(key, prize, choice)
                     .into_iter()
                     .map(String::from),
             );
@@ -2634,6 +2699,7 @@ impl Gate {
             if dormant {
                 self.campaign.journey.record_corpse(key, at);
             }
+            self.first_to_fall(h, key, dormant, at);
             self.loot_gun(i);
             self.chronicle_death(key, at);
             if self.campaign.journey.room == prague::Room::Place(77) && key == 126 {
@@ -2677,6 +2743,7 @@ impl Gate {
         }
         if !self.units.iter().skip(self.team()).any(|u| u.engaged) {
             self.settle_turns();
+            self.rest_marked(h);
             self.relics_over();
             for u in self.units.iter_mut().take(self.campaign.party.size()) {
                 u.condition = Condition::default();
@@ -2755,6 +2822,8 @@ impl Gate {
                 self.timer = pace::RESUME;
             } else if self.goes_on() && !ending_tie {
                 self.go_on();
+            } else if !ending_tie && self.walk_on() {
+                // The rest of the turn is for walking.
             } else if self.current() == HERO && !ending_tie {
                 self.phase = Phase::Player;
                 self.note = self.turn_over();
@@ -2772,6 +2841,7 @@ impl Gate {
     /// What every picture brings, whatever the rules are waiting for.
     pub(super) fn look_around(&mut self, h: &Handle, dt: u32) {
         self.find_lanes(h);
+        self.hold_gazes(h);
         if let Some(p) = &mut self.pop {
             p.remaining = p.remaining.saturating_sub(dt);
             if p.remaining == 0 {
@@ -2921,6 +2991,14 @@ impl Maneuver for Attack {
 
 #[cfg(test)]
 pub(super) mod arena;
+// Scripted chapter starts need the same legal journey as the encounter tests.
+// Leave the simulator and its measurements out of the playable build.
+#[cfg(not(test))]
+mod arena {
+    use super::*;
+    pub(in crate::gate) mod company;
+}
+pub(super) use arena::company::chapter;
 #[cfg(test)]
 pub(super) use arena::{retell, story};
 #[cfg(test)]
@@ -2995,6 +3073,7 @@ mod tests {
             g.units[1].assign(role, &g.campaign);
             g.rng = 10; // The next d10 is a one.
             let effect = Effect {
+                reeled: false,
                 follow: false,
                 who: 1,
                 to: HERO,
@@ -3143,6 +3222,7 @@ mod tests {
         };
         g.strike_entry(&hit, (g.profile(who), g.profile(to)), &s, None);
         g.rules.effects.push(Effect {
+            reeled: false,
             who,
             to,
             kind: Attack::Strike,
@@ -3502,6 +3582,7 @@ mod tests {
         g.turn = 1;
         g.units[1].acted = true;
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: 1,
             to: HERO,
@@ -3633,6 +3714,7 @@ mod tests {
         let strike = g.offense(1, Attack::Strike, HERO).mods.difficulty;
         let kick = g.offense(1, Attack::Kick, HERO).mods.difficulty;
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 1,
@@ -3656,6 +3738,7 @@ mod tests {
         assert_eq!(g.offense(1, Attack::Strike, HERO).mods.difficulty, strike);
         let heart = Attack::called(Delivery::Bow, Location::Heart, false);
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 1,
@@ -3685,6 +3768,7 @@ mod tests {
         assert!(g.hero().f.helmet);
         for who in [1, 2] {
             g.rules.effects.push(Effect {
+                reeled: false,
                 follow: false,
                 who,
                 to: HERO,
@@ -3797,6 +3881,7 @@ mod tests {
         g.units[1].f = Kind::Ahzra.stats();
         g.units[1].f.double_health = true;
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 1,
@@ -3840,6 +3925,7 @@ mod tests {
         let (mut g, h) = scene();
         for (who, to) in [(1, HERO), (HERO, 1)] {
             g.rules.effects.push(Effect {
+                reeled: false,
                 follow: false,
                 who,
                 to,
@@ -4120,6 +4206,7 @@ mod tests {
         g.order = vec![0, 1, 2];
         g.phase = Phase::Player;
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 2,
@@ -4151,6 +4238,7 @@ mod tests {
         assert!(g.possible(Attack::Disarm, 2));
         g.units[2].condition.settled = Some((g.round, Attack::Great));
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 2,
@@ -4168,6 +4256,7 @@ mod tests {
         );
         assert!(g.units[2].condition.settled.is_some());
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 2,
@@ -4584,6 +4673,7 @@ mod tests {
     fn a_grab_held_back_by_a_tie_holds_its_own_victim() {
         let (mut g, h) = tied_pair();
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: 2,
             to: HERO,
@@ -4606,6 +4696,7 @@ mod tests {
     fn a_members_own_hold_survives_a_tie() {
         let (mut g, h) = tied_pair();
         g.rules.effects.push(Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 2,
@@ -4657,6 +4748,7 @@ mod tests {
     }
     fn tied_effect(kind: Attack) -> Effect {
         Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: 2,
@@ -4827,6 +4919,7 @@ mod tests {
                 g.units[HERO].f.mods.parrying_dagger = dagger;
                 g.rng = seed;
                 g.rules.effects.push(Effect {
+                    reeled: false,
                     follow: false,
                     who: 1,
                     to: HERO,
@@ -4849,6 +4942,7 @@ mod tests {
     /// A blow that got through, before it is applied.
     fn landed(who: usize, to: usize, kind: Attack, lost: u8) -> Effect {
         Effect {
+            reeled: false,
             follow: false,
             who,
             to,

@@ -776,6 +776,15 @@ impl Talk {
         (talk.cue, talk.timer) = (cue, 0);
         talk
     }
+    /// Conversation callbacks count nodes within each event, including delays.
+    /// The cursor has already advanced past a delivered line or delay.
+    pub(super) fn delivered_node(&self) -> Option<(usize, usize)> {
+        if self.waiting {
+            return None;
+        }
+        self.pc.1.checked_sub(1).map(|node| (self.pc.0, node))
+    }
+
     fn node(&self) -> Option<&Node> {
         self.conversation
             .events
@@ -900,12 +909,53 @@ impl Talk {
 mod tests {
     use super::*;
     #[test]
+    fn camera_node_numbers_ignore_answers_and_restart_after_a_branch() {
+        let mut t = Talk::scripted(
+            Cue::Witness,
+            vec![
+                Event {
+                    name: b"first".to_vec(),
+                    nodes: vec![
+                        Node::Delay { ms: 100 },
+                        Node::AnswerGoto {
+                            key: b"answer".to_vec(),
+                            target_name: b"second".to_vec(),
+                            target: Some(1),
+                            flags: 0,
+                            extra_ms: 0,
+                        },
+                    ],
+                },
+                Event {
+                    name: b"second".to_vec(),
+                    nodes: vec![Node::Delay { ms: 200 }, Node::Delay { ms: 400 }],
+                },
+            ],
+        );
+        let table = VoiceTables::default();
+        assert!(t.delivered_node().is_none());
+        t.next(&table, Action::Advance).unwrap();
+        assert_eq!(t.delivered_node(), Some((0, 0)));
+        t.next(&table, Action::Skip).unwrap();
+        assert!(t.waiting && t.delivered_node().is_none());
+        t.next(&table, Action::Answer(0)).unwrap();
+        assert!(t.delivered_node().is_none());
+        t.next(&table, Action::Advance).unwrap();
+        assert_eq!(t.delivered_node(), Some((1, 0)));
+        t.next(&table, Action::Advance).unwrap();
+        assert_eq!(t.delivered_node(), Some((1, 1)));
+        assert_eq!(t.timer, 400);
+        assert!(t.next(&table, Action::Skip).is_none());
+    }
+
+    #[test]
     #[ignore = "requires local Prague data in VTM_DATA"]
     fn dialogue_branches_are_voiced_and_skip_respects_choices() {
         let dir = PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
         let install = Install::open(&dir).unwrap();
         let table = voices(&install);
         let mut lines = std::collections::BTreeSet::new();
+        let mut cameras = std::collections::BTreeSet::new();
         let mut answers = 0;
         use Cue::*;
         for cue in [
@@ -1179,6 +1229,7 @@ mod tests {
             Ending,
         ] {
             let mut talk = Talk::load(cue, &install).unwrap_or_else(|| panic!("{cue:?}"));
+            super::super::stage::check_cameras(&install, cue, &talk.conversation, &mut cameras);
             answers += story::talk::tests::walk(&talk, &table);
             for event in &talk.conversation.events {
                 for key in event.nodes.iter().filter_map(Node::key) {
@@ -1233,6 +1284,8 @@ mod tests {
             }
         }
         assert_eq!(lines.len(), 1370); // Includes eleven papers and the amulet on the way out.
+        println!("{} dialogue camera tracks checked", cameras.len());
+        assert!(cameras.len() >= 45, "Missing dialogue cameras: {cameras:?}");
         println!("{answers} answers tried");
         for (cue, answers, last, result) in [
             (Memory5, vec![0], "", 1),

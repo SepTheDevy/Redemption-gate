@@ -442,7 +442,13 @@ impl Gate {
     pub(super) fn blood_tip(&self, p: Power) -> Vec<String> {
         let line = match p {
             Power::Art(a) => return self.art_tip(a),
-            Power::Feed if self.phase == Phase::Player => "Drink up to 3 or bite to wound.",
+            Power::Feed if self.phase == Phase::Player => {
+                let mut lines = vec!["Drink up to 3 or bite to wound.".into()];
+                if self.prey().is_some_and(|i| !self.bite_won(i)) {
+                    lines.push("Communion bites without a hold.".into());
+                }
+                return lines;
+            }
             Power::Feed
                 if self.campaign.journey.room == Room::Refuge
                     && self.campaign.vitae().is_some_and(|v| !v.accepted) =>
@@ -467,6 +473,7 @@ impl Gate {
             Power::Hordes => "1 blood   /   Raise up to 2 bodies within 6 m",
         };
         let mut lines = vec![line.into()];
+        self.loan_words(p, &mut lines);
         let u = self.hero();
         if p == Power::Mend && u.f.aggravated > 0 {
             let haven = match self.campaign.journey.room {

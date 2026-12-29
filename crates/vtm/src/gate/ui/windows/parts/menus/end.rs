@@ -64,6 +64,19 @@ pub(in crate::gate) fn ends(g: &Gate) -> bool {
     g.new_screen() && READY
 }
 
+impl Gate {
+    /// The results sheet catches input before its buttons appear.
+    pub(in crate::gate) fn waiting_for_results(&self) -> bool {
+        ends(self)
+            && if self.ui.windows.open(Win::End) {
+                !self.ui.screen.windows.menus.end.ready
+            } else {
+                // The game can finish between two HUD paints.
+                self.phase == Phase::Defeat && self.panel == Panel::World
+            }
+    }
+}
+
 /// Everybody of the party, the one who leads first.
 fn people(c: &crate::gate::Campaign) -> Vec<Person> {
     let others = c.party.others.iter().map(|m| m.person);
@@ -211,7 +224,7 @@ pub(super) fn rows(g: &Gate, s: &State) -> Vec<Row> {
     let menu = row("Menu", act(Action::Open(Panel::Menu)));
     if s.facts.as_ref().is_some_and(|f| f.won) {
         let on = if g.campaign.returning() {
-            row("Return to Prague", act(Action::Route))
+            row("Return to Prague", deed(Deed::ReturnToPrague))
         } else {
             row("Keep exploring", deed(Deed::Stay))
         };

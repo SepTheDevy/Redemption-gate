@@ -53,6 +53,9 @@ pub(super) struct Shelf {
     last: Option<Last>,
     /// Places the player has looked into on this level.
     opened: Vec<usize>,
+    /// The trophy being shown and the choices already offered on this map.
+    pub trophy: Option<Pos>,
+    pub offered: Vec<u64>,
     /// Another member is in front for one moment and saves afterwards.
     pub lent: bool,
     #[cfg(test)]
@@ -109,6 +112,9 @@ impl Gate {
     }
     /// Close enough to reach down, by a way that can be walked.
     pub(super) fn within_reach(&self, at: Pos) -> bool {
+        if self.shelf.trophy == Some(at) && self.campaign.trophy_at(at).is_some() {
+            return true;
+        }
         let here = self.hero().at;
         if distance(here, at) > REACH {
             return false;
@@ -248,7 +254,7 @@ impl Gate {
         self.save(false);
     }
     /// The clickable heaps follow the piles of the save.
-    fn lay_piles(&mut self) {
+    pub(super) fn lay_piles(&mut self) {
         let dropped = |s: &Site| s.kind == SiteKind::Dropped && !s.used;
         let piles: Vec<ground::Pile> = {
             let c = &self.campaign;
@@ -259,7 +265,7 @@ impl Gate {
                 continue;
             }
             match piles.iter().find(|p| p.at == s.at) {
-                Some(p) => s.loot.clone_from(&p.stacks),
+                Some(p) => s.loot = p.contents(),
                 None => {
                     s.loot.clear();
                     s.used = true;

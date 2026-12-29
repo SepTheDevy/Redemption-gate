@@ -164,6 +164,7 @@ impl Gate {
             {
                 Some(self.too_late())
             }
+            _ if self.lent() => None,
             _ if v.pool == 0 => Some("No blood left."),
             Power::Potence if v.allowance() == 0 => Some("Blood limit reached this turn."),
             _ => None,
@@ -171,15 +172,16 @@ impl Gate {
     }
 
     pub(super) fn physical_power(&mut self, p: Power) {
+        let lent = self.lent();
         let Some(v) = self.campaign.journey.vitae.as_mut() else {
             return;
         };
         let u = &mut self.units[HERO];
         let state = &mut u.condition.powers;
         let line = match p {
-            Power::Celerity if v.pool > 0 => {
+            Power::Celerity if lent || v.pool > 0 => {
                 // In V20 this expenditure can exceed the normal blood cap.
-                v.pool -= 1;
+                v.pool -= u8::from(!lent);
                 state.buy_speed();
                 let n = state.pending;
                 let dex = u.f.celerity - state.speed;
@@ -189,7 +191,7 @@ impl Gate {
                     if dex == 1 { "die" } else { "dice" }
                 )
             }
-            Power::Potence if v.pay(1) => {
+            Power::Potence if lent || v.pay(1) => {
                 state.potence = true;
                 format!(
                     "Potence   /   {} automatic Strength {} this round",
@@ -206,10 +208,12 @@ impl Gate {
         self.power_cue(p, None, true);
         // The icon and tooltip already show the purchased bonus.
         self.note.clear();
-        self.log(format!(
-            "{}   /   {line}   /   -1 blood",
-            self.hero().name()
-        ));
+        let price = if lent {
+            self.borrow()
+        } else {
+            "-1 blood".into()
+        };
+        self.log(format!("{}   /   {line}   /   {price}", self.hero().name()));
         self.save(false);
     }
 

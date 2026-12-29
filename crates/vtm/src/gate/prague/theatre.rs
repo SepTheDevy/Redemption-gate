@@ -75,6 +75,36 @@ impl Gate {
             );
             return;
         }
+        if let Some(fade) = self.story.shot_fade() {
+            if fade > 0 {
+                c.rect([0, 0, w, h], fade << 24);
+            }
+            c.button(
+                [w - 176, h - 57, 152, 34],
+                "Skip    /    Esc",
+                Action::Skip,
+                false,
+            );
+            return;
+        }
+        if self.story.window_ms > 0 {
+            let t = self.story.window_ms;
+            let fade = 3000u32.saturating_sub(t) * 255 / 3000;
+            let flash = 1500u32.saturating_sub(t.abs_diff(21_500));
+            let peak = if self.gentle_flashes() { 96 } else { 255 };
+            if fade > 0 {
+                c.rect([0, 0, w, h], fade << 24);
+            } else if flash > 0 {
+                c.rect([0, 0, w, h], ((flash * peak / 1500) << 24) | 0xffffff);
+            }
+            c.button(
+                [w - 176, h - 57, 152, 34],
+                "Skip    /    Esc",
+                Action::Skip,
+                false,
+            );
+            return;
+        }
         if self.story.castle_ms > 0 {
             let t = self.story.castle_ms;
             if self.campaign.journey.room == Place(74) {

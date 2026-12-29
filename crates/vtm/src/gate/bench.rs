@@ -126,8 +126,13 @@ impl Piece {
             "socket" | "sockets" => self.slots > 0,
             "worn" => false,
             "linked" => self.bond().is_some() || Family::ALL.into_iter().any(|f| self.linked(f)),
-            "wonder" | "magic" | "enchanted" => self.inscription().is_some_and(|r| r.gift.rare()),
-            "trigger" | "triggers" => self.item.relic() || self.rules().next().is_some(),
+            "wonder" | "magic" | "enchanted" => self.inscriptions().any(|r| r.gift.rare()),
+            "trigger" | "triggers" => {
+                self.item.relic() || self.bargain().is_some() || self.rules().next().is_some()
+            }
+            "bargain" | "bargains" => self.bargain().is_some(),
+            // Two lines that belong together, or the matching gems of a link.
+            "pair" | "pairs" => self.paired() || self.labelled("pair"),
             "bond" => self.bond().is_some(),
             "weapon" | "weapons" => matches!(self.item.slot(), Some(Slot::Main | Slot::Ranged)),
             "armour" => self.item.class() > 0,
@@ -143,6 +148,10 @@ impl Piece {
                 .item
                 .card()
                 .is_some_and(|c| has(c.cue) || has(c.result))
+            || self.bargain().is_some_and(|b| {
+                let c = b.card();
+                has("Bargain") || has(b.name()) || has(c.cue) || has(c.result)
+            })
             || self.rules().any(|(_, r)| {
                 has(r.gift.name()) || has(r.cue.label()) || has(r.kind()) || has(r.gift.effect())
             })
@@ -232,8 +241,14 @@ impl Piece {
         if let Some(card) = self.item.card() {
             lines.extend([card.rule.into(), card.price.into()]);
         }
-        for rule in self.inscription().into_iter().chain(self.bond()) {
-            lines.push(format!("{} / {}", rule.kind(), rule.text()));
+        if let Some(b) = self.bargain() {
+            let card = b.card();
+            lines.push(format!("Bargain / {}", b.name()));
+            lines.extend([card.rule.into(), card.price.into()]);
+        }
+        let bond = self.bond().map(|r| ("", r));
+        for (lead, rule) in self.led().chain(bond) {
+            lines.push(format!("{lead}{} / {}", rule.kind(), rule.text()));
         }
         for line in self.stats.iter().flatten() {
             lines.push(format!("{}   {}/5", line.stat.label(), line.rank));

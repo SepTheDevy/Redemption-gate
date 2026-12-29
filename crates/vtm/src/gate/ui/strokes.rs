@@ -113,6 +113,9 @@ impl Gate {
         }
     }
     fn pressed_key(&mut self, h: &Handle, k: Dik, repeat: bool) -> bool {
+        if k == Dik::ESCAPE && self.hud.world.selection.take().is_some() {
+            return true;
+        }
         if !self.awake() {
             return false;
         }

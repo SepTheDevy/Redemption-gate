@@ -51,9 +51,15 @@ Click the ground to walk there. Hold the button to keep walking. Right-click sto
 - **Alt + right-click** marks a place for a moment. **F10** hides the whole interface and brings it back.
 - **C** sneaks. Hold **Shift** to see what guards can see. An attack from hiding is an ambush.
 
-Move the camera with **W A S D**. Turn it with **Q** and **E** or by dragging with the middle button. The wheel zooms and **Home** returns to the leader. Outdoors, drag toward the horizon to see the skyline.
+Pan the camera with **W A S D** or the arrow keys. Press **Ctrl+W** to make **W A S D** move the leader in the direction you are looking. Release the keys to stop. The arrows still pan the camera. Press **Ctrl+W** again to restore camera movement. You can also change this in **Settings → Game**. The Mines preset uses the letters for other actions. Choose New or Classic keys, or assign non-arrow direction keys to walk.
+
+Turn with **Q** and **E**. Hold **Shift+Page Up** or **Shift+Page Down** to tilt, or drag with the middle button to turn and tilt. **Settings → Game → Camera tilt** sets the starting angle. The wheel zooms and **Home** returns to the leader. Outdoors, drag toward the horizon to see the skyline.
 
 Outside a fight, click a portrait or press **F1** to **F4** to lead another person. The others follow. In a fight, everyone leads their own turn, and a click on a portrait only shows that person. The chain beside a portrait makes that person wait. The button **Group** beside the portraits makes everyone follow again. When everyone follows already, it lets the leader scout alone.
+
+While exploring in real time, hold **Ctrl** and drag from open ground around the heroes who should travel together. The names inside the box show who will move. Select one hero to scout alone. **Esc** or right-click cancels the box. **Group** brings everyone back.
+
+Right-click a portrait and choose **Formation**, or press **Ctrl+G** to cycle through Trail, Wedge, Pairs and Line. Trail is the usual single file. The other shapes face the way the leader is walking. Where the party cannot fit, everyone falls into single file until the passage opens up.
 
 ## Bag and items
 
@@ -227,7 +233,7 @@ Many keys match the [PC keys of Baldur's Gate 3](https://bg3.wiki/wiki/Options#K
 
 ## Keyboard
 
-The 94 commands each have room for two shortcuts. The lists show the keys as the game brings them. **Settings → Controls** always shows your own.
+The 98 commands each have room for two shortcuts. The lists show the keys as the game brings them. **Settings → Controls** always shows your own.
 
 ### Camera
 
@@ -242,6 +248,8 @@ The 94 commands each have room for two shortcuts. The lists show the keys as the
 | Rotate right | `E` or `End` | `End` |
 | Zoom in | `Page Up` | `Page Up` |
 | Zoom out | `Page Down` | `Page Down` |
+| Tilt up | `Shift+Page Up` | `Shift+Page Up` |
+| Tilt down | `Shift+Page Down` | `Shift+Page Down` |
 | Center on the leader | `Home` | `Home` |
 
 ### World
@@ -261,6 +269,7 @@ The 94 commands each have room for two shortcuts. The lists show the keys as the
 | End turn / take all / hurry foes | `Space` | `Space` |
 | Toggle exploration turns | `Shift+Space` | `Shift+Space` |
 | Link or detach follow camera | `G` | `Shift+G` |
+| WASD walks or pans | `Ctrl+W` | `Ctrl+W` |
 | Interact | `Z` | None |
 | Scout or approach | `Y` | None |
 | Heal | `Shift+H` | None |
@@ -307,6 +316,7 @@ The 94 commands each have room for two shortcuts. The lists show the keys as the
 | Second person | `F2` | `Shift+F2` |
 | Third person | `F3` | `Shift+F3` |
 | Fourth person | `F4` | `Shift+F4` |
+| Next formation | `Ctrl+G` | `Ctrl+G` |
 
 ### Hotbar
 
@@ -365,7 +375,7 @@ The 94 commands each have room for two shortcuts. The lists show the keys as the
 
 ## Mouse and context controls
 
-The 66 entries below say what the mouse does, and a few keys that only work in one place.
+The 67 entries below say what the mouse does, and a few keys that only work in one place.
 
 | Where | Gesture | Result |
 | --- | --- | --- |
@@ -404,7 +414,8 @@ The 66 entries below say what the mouse does, and a few keys that only work in o
 | Turn order | Wheel over the pictures | See who comes earlier or later. |
 | Party | Click a portrait | Lead that person while exploring. |
 | Party | Double-click a portrait | Move the camera to that person. |
-| Party | Right-click a portrait | Wait here, follow, open the Bag, gather the group and more. |
+| Party | Right-click a portrait | Choose a formation, give orders or open the Bag. |
+| Party | Ctrl + drag on open ground | Select who walks together. Group brings everyone back. |
 | Party | Click the chain | Let that person wait or follow. On the leader, scout alone. |
 | Party | Drag a portrait away | That person leaves the group. Drag it back to join again. |
 | Windows | Drag a title | Move the window. It stays there. |

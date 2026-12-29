@@ -52,6 +52,49 @@ const STRONGER: f32 = 1.5;
 /// Width of a block of people and things, and the most of them.
 const BODY: f32 = 130.;
 const BODIES: usize = 160;
+
+/// A soft contact under the lowest part of a moving figure. Lamp shadows
+/// alone cannot ground the feet in a room lit mainly by indirect light.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Footprint {
+    centre: Vec3,
+    radius: [f32; 2],
+    opacity: f32,
+}
+
+impl Footprint {
+    /// Use the actual pose. An outstretched sword or cloak should not pull the
+    /// shadow away from the feet, and an airborne figure leaves the ground.
+    pub fn from_pose(points: &[Vec3], opacity: f32) -> Option<Self> {
+        let mut bottom = f32::INFINITY;
+        let mut top = f32::NEG_INFINITY;
+        for &p in points {
+            bottom = bottom.min(p[2]);
+            top = top.max(p[2]);
+        }
+        if top - bottom < 6. || opacity <= 0. {
+            return None;
+        }
+        let ankle = bottom + ((top - bottom) * 0.14).clamp(3., 14.);
+        let mut lo = [f32::INFINITY; 2];
+        let mut hi = [f32::NEG_INFINITY; 2];
+        for p in points.iter().filter(|p| p[2] <= ankle) {
+            for k in 0..2 {
+                lo[k] = lo[k].min(p[k]);
+                hi[k] = hi[k].max(p[k]);
+            }
+        }
+        Some(Self {
+            centre: [(lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5, bottom],
+            radius: [0, 1].map(|k| (0.55 * (hi[k] - lo[k]) + 10.).min(43.)),
+            opacity: opacity.min(1.),
+        })
+    }
+
+    fn distance_squared(&self, eye: Vec3) -> f32 {
+        (0..3).map(|k| (self.centre[k] - eye[k]).powi(2)).sum()
+    }
+}
 /// The same for the walls of a level.
 const WALL: f32 = 320.;
 const WALLS: usize = 4096;
@@ -489,10 +532,25 @@ impl Plan {
     }
 
     /// `Movers` in movers.wgsl.
-    pub fn rows(&self) -> Vec<f32> {
+    pub fn rows(&self, contacts: &[Footprint], eye: Vec3) -> Vec<f32> {
         let mut rows = vec![0.; FLOATS];
         for (index, tile, spot) in &self.tiles {
             rows[index * ROW..][..ROW].copy_from_slice(&tile.row(*spot));
+        }
+        let mut near;
+        let contacts = if contacts.len() > CONTACTS {
+            near = contacts.to_vec();
+            near.select_nth_unstable_by(CONTACTS, |a, b| {
+                a.distance_squared(eye).total_cmp(&b.distance_squared(eye))
+            });
+            &near[..CONTACTS]
+        } else {
+            contacts
+        };
+        for (row, foot) in rows[TILE_FLOATS..].chunks_exact_mut(8).zip(contacts) {
+            row[..3].copy_from_slice(&foot.centre);
+            row[3] = foot.opacity;
+            row[4..6].copy_from_slice(&foot.radius.map(f32::recip));
         }
         rows
     }
@@ -500,7 +558,9 @@ impl Plan {
 
 /// Numbers of a tile in `Movers`.
 const ROW: usize = 12;
-const FLOATS: usize = SLOTS * 6 * ROW;
+const TILE_FLOATS: usize = SLOTS * 6 * ROW;
+const CONTACTS: usize = 16;
+const FLOATS: usize = TILE_FLOATS + 8 * CONTACTS;
 pub const BYTES: u64 = (FLOATS * 4) as u64;
 
 fn smoothstep(from: f32, to: f32, x: f32) -> f32 {

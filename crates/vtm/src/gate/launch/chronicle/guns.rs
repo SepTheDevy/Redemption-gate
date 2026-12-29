@@ -273,7 +273,11 @@ impl JourneyAudit {
                 }
                 g.act(h, Action::Select(burst));
                 if g.armed != Some(burst) {
-                    return Err(format!("Gun targeting / {:?} / {}", g.panel, g.note));
+                    return Err(format!(
+                        "Gun targeting / {:?} / {}",
+                        g.shown_panel(),
+                        g.note
+                    ));
                 }
                 self.detour = 6;
                 return Ok(self.frame("burst"));

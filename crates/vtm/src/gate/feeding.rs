@@ -83,6 +83,12 @@ impl Gate {
         {
             return false;
         }
+        let free = self.rules.grip.is_none_or(|g| g.foe == to);
+        (self.bite_won(to) || free && self.communes(HERO))
+            && self.range(to) <= Attack::Bite.range(self.hero().f.weapon) * METRE
+    }
+    /// A hold, a clinch or a tackle has earned the bite.
+    pub(super) fn bite_won(&self, to: usize) -> bool {
         let c = &self.hero().condition;
         let own = c.bite_foe == Some(to)
             && c.bite != 0
@@ -92,8 +98,7 @@ impl Gate {
                         .rules
                         .grip
                         .is_some_and(|g| g.foe == to && g.holder == HERO));
-        (own || self.shares(HERO, to))
-            && self.range(to) <= Attack::Bite.range(self.hero().f.weapon) * METRE
+        own || self.shares(HERO, to)
     }
 
     pub(super) fn bite_reason(&self) -> Option<&'static str> {
@@ -103,15 +108,14 @@ impl Gate {
         }
         let Some(to) = self.hero().condition.bite_foe else {
             let held = (self.team()..self.units.len()).any(|i| self.shares(HERO, i));
-            return Some(if held {
+            return Some(if self.rules.grip.is_none() && self.communes(HERO) {
+                "Step within 1 m of your target to bite."
+            } else if held {
                 "Come within 1 m of the foe your ally holds."
             } else {
                 "First hold, clinch or tackle your target."
             });
         };
-        if self.hero().condition.bite > self.round {
-            return Some("Bite on your next turn.");
-        }
         if !self.bite_ready(to) {
             return Some("No hold or target within reach.");
         }
@@ -496,8 +500,13 @@ mod tests {
     fn every_drink_is_one_bite_for_worn_gear() {
         use inventory::{District, Piece};
         use wonders::{Cue, Gift, Rule};
+        // Only armour from before the lists of triggers can answer a bite.
+        let old = |k| Piece {
+            edition: 0,
+            ..Piece::roll(Item::Mail, District::Vienna, k)
+        };
         let mail = (1..1_000_000)
-            .map(|k| Piece::roll(Item::Mail, District::Vienna, k))
+            .map(old)
             .find(|p| {
                 p.inscription()
                     == Some(Rule {

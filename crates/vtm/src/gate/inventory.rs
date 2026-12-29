@@ -370,6 +370,23 @@ Bracelet:("Silver bracelet","braceletSilver",Some(Hands),1,"Lily’s silver brac
     GiantsBlood:("Giant's Blood","giantsBlood",Some(Neck),1,"Your Kick does no damage and drives a foe back 3 m. Stopped short, it loses its next turn, once a fight."),
     EvilAxe:("Evil Axe","EvilAxe",Some(Main),40,"Two hands. Strength + 3 lethal. A fight's first kill: strike the nearest body within 2 m, friend or foe."),
     SisterBlades:("The Sister Blades","poignard",Some(Main),8,"Strength + 1 lethal. Piercing 2 in melee. A thrown blade sticks. The next ally to hit deals 2 more dice."),
+    // The heirlooms of the companions, see `Item::heir`. The seventh is the
+    // bracelet that Lily has always worn. Then nine finds.
+    Knot:("Anezka's Knot","locketStJude",Some(Neck),1,"Your first attack swears a foe to you. It goes for you alone. 2 dice fewer against others until it falls."),
+    Conrad:("The Hand of Conrad","handConrad",Some(Hands),3,"Struck at up close before you have acted, take the blow and strike back at once. It cannot defend."),
+    Finger:("The Sire's Finger","siresFinger",Some(Slot::Ring),1,"It points at the strongest foe that can rise. If that one falls first, its body fights for you."),
+    Pelt:("The Grey Pelt","paddedClothing",Some(Body),20,"Light armour. Wound a foe with claws, teeth or bare hands and you may walk up to 4 m at once."),
+    Jacket:("Pink's Jacket","reinforcedClothing",Some(Body),29,"Shoot past an ally within 2 m: 2 more dice. That ally defends with 1 die fewer until your next turn."),
+    Hood:("The Warren Hood","itemHelm",Some(Head),4,"With another hero in sight you begin a fight unseen. Your first blow from hiding cannot be defended."),
+    Nail:("The Dolorous Nail","dolorousNail",Some(Neck),1,"Wound a foe in the leg and it cannot walk until you do."),
+    IvoryBow:("The Ivory Bow","ivoryBow",Some(Ranged),10,"2 lethal + net successes. Piercing 2. Called shots at a held, prone or off-balance foe cost 1 at most."),
+    ThiefHand:("The Thief's Hand","GauntletsPower",Some(Hands),3,"Disarm a foe and you throw its weapon at the nearest other foe within 20 m when the round ends."),
+    BerserkerHammer:("The Berserker Hammer","berserkerHammer",Some(Main),40,"Two hands. Strength + 4 bashing. Wounds add up to 2 dice to a Great Blow. Nothing heals you in a fight."),
+    SixthBullet:("The Sixth Bullet","ammoAssaultRifle",Some(Neck),1,"The last round in your gun ignores cover and wounds vampires like the living. A wound loads the gun."),
+    Soles:("The Courier's Soles","runnerBoot",Some(Slot::Feet),6,"End a Run beside an ally and they stand where your turn began. Any hold on them breaks. Once a round."),
+    BloodPearl:("The Blood Pearl","bloodPearl",Some(Neck),1,"Drink from a vampire and it loses its next turn, once for each foe."),
+    Charisma:("The Ring of Charisma","ringOfCharisma",Some(Slot::Ring),1,"End your turn without doing anything and the last ally who acted takes another turn. Once a fight."),
+    Gauntlets:("The Gauntlets of Fortitude","GauntletsFortitude",Some(Hands),3,"Arms Block shots and thrown blades. Weapon attacks lose 2 dice."),
 }
 use Item::*;
 impl Item {
@@ -381,7 +398,7 @@ impl Item {
             _ => self.note(),
         }
     }
-    /// One of the eight named relics. `Quality::Relic` is only the best
+    /// One of the named relics, heirlooms among them. `Quality::Relic` is only the best
     /// workmanship that any piece can have.
     pub(in crate::gate) fn relic(self) -> bool {
         Self::RELICS.contains(&self)
@@ -423,7 +440,8 @@ impl Item {
             Sword => Some("broadsword"),
             Dagger => Some("dagger"),
             Spear => Some("spear"),
-            Hammer => Some("warhammer"),
+            // The original drew one hammer and one short bow for each pair.
+            Hammer | BerserkerHammer => Some("warhammer"),
             Axe => Some("battleaxe"),
             Claymore => Some("greatsword"),
             Staff => Some("quarterstaff"),
@@ -435,7 +453,7 @@ impl Item {
             SisterBlades => Some("poignard"),
             Blessed => Some("broadswordholy"),
             Ainkurn => Some("ainkurnsword"),
-            Bow => Some("shortbow"),
+            Bow | IvoryBow => Some("shortbow"),
             Revolver => Some("magnum"),
             Magnum => Some("magnum"),
             Pistol => Some("pistol"),
@@ -448,6 +466,10 @@ impl Item {
             AutoShotgun => Some("shotgun12gauge"),
             _ => None,
         }
+    }
+    /// Shot with a string and arrows.
+    pub(in crate::gate) fn bow(self) -> bool {
+        matches!(self, Bow | IvoryBow)
     }
     pub fn category(self) -> usize {
         if self.slot().is_some() {
@@ -535,6 +557,10 @@ impl Bag {
     }
     pub fn worn(&self, i: Item) -> bool {
         i.slot().is_some_and(|s| self.get(s) == Some(i))
+    }
+    /// The bow in its place, whichever it is.
+    pub(in crate::gate) fn bow(&self) -> Option<Item> {
+        self.get(Ranged).filter(|i| i.bow())
     }
     /// Worn, or held in the off hand.
     pub fn in_use(&self, i: Item) -> bool {
@@ -644,7 +670,8 @@ impl Bag {
             .filter(|i| i.relic())
     }
     /// Everything on this body with a rule of its own: the relics, the finds
-    /// that have woken and the plain weapons with a habit. A blade or a shield
+    /// that have woken, the plain weapons with a habit and Lily's bracelet,
+    /// whoever wears it. `Gate::relic` knows for whom it works. A blade or a shield
     /// has to be drawn for it, a gun held ready.
     pub(in crate::gate) fn ruled(&self) -> impl Iterator<Item = Item> + '_ {
         Slot::ALL
@@ -655,7 +682,7 @@ impl Bag {
                 _ => true,
             })
             .filter_map(|&s| self.get(s))
-            .filter(|i| i.relic() || i.woken())
+            .filter(|i| i.relic() || i.woken() || i.heir().is_some())
     }
     pub fn fighter(&self, wounds: u8, infected: bool) -> Fighter {
         let drawn = !self.ranged && !self.sheathed;
@@ -663,7 +690,7 @@ impl Bag {
             match self.get(Main) {
                 Some(Sword | Blessed | Ainkurn) => (Weapon::Sword, 2),
                 Some(Spear) => (Weapon::Spear, 2),
-                Some(Hammer) => (Weapon::Hammer, 4),
+                Some(Hammer | BerserkerHammer) => (Weapon::Hammer, 4),
                 Some(Axe) => (Weapon::Battleaxe, 4),
                 Some(Claymore) => (Weapon::Greatsword, 4),
                 Some(Mace) => (Weapon::Morningstar, 3),
@@ -687,6 +714,9 @@ impl Bag {
         mods.parrying_dagger = weapon == Weapon::Sword && self.dual;
         for r in self.relics() {
             r.restrain(&mut mods.relic);
+        }
+        for b in self.bargains() {
+            b.restrain(&mut mods.relic);
         }
         let mut f = Fighter {
             mods,

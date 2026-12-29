@@ -111,7 +111,7 @@ const LAYOUT: [&[Group]; 5] = [
     )],
     &[
         ("Fight", &["enemies", "answer"]),
-        ("World", &["hints"]),
+        ("World", &["hints", "walk_keys", "formation", "tilt"]),
         ("New games only", &["health", "tens"]),
     ],
 ];

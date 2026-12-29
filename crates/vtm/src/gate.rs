@@ -174,6 +174,8 @@ enum Action {
     Focus(Person),
     Link(Person),
     Regroup,
+    Formation(party::Formation),
+    WalkKeys,
     Give(Person, Item),
     /// One piece of gear by its mark, `0` for an ordinary one.
     Copy(Item, u64),
@@ -499,6 +501,7 @@ struct Walk {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Goal {
     Ground,
+    Steer,
     Circle,
     Climb,
     Enemy(usize),
@@ -536,6 +539,7 @@ pub struct Gate {
     campaign: Campaign,
     turns: Vec<party::PersonalTurn>,
     formation_held: bool,
+    march: Option<party::March>,
     checkpoint: Campaign,
     last_xp: u32,
     saves: Option<PathBuf>,
@@ -606,6 +610,13 @@ pub struct Gate {
     tempo: ui::world::turns::Tempo,
 }
 impl Gate {
+    /// Old campaigns have no item numbers. Assign them once on entry, before
+    /// any checkpoint or turn snapshot, in both the game and the simulator.
+    fn enter_campaign(seed: u64, mut c: Campaign, saves: Option<PathBuf>) -> Self {
+        c.number_goods();
+        Self::new(seed, c, saves)
+    }
+
     fn new(seed: u64, c: Campaign, saves: Option<PathBuf>) -> Self {
         let verify_fast = saves.is_none();
         let keys = Keys::from_dir(saves.as_deref());
@@ -620,6 +631,7 @@ impl Gate {
             // A saved group can span several steps. Distance alone must not
             // restart following on the first frame after a load.
             formation_held: c.party.others.iter().any(|m| m.at.is_some()),
+            march: None,
             last_xp: c.xp(),
             checkpoint: c,
             beat: None,
@@ -794,7 +806,8 @@ impl Gate {
         (self.rules.grip.is_none() || self.drags(HERO).is_some())
             && !self.hero().hostile().bound()
             && self.hero().f.mods.speed_divisor > 0
-            && (self.action_free() || self.phase == Phase::Player && self.sprint)
+            && (self.action_free()
+                || self.phase == Phase::Player && (self.sprint || self.walks_on()))
     }
     fn outnumbered(&self, opponent: Option<usize>) -> u8 {
         self.outnumbered_at(self.hero().at, opponent)

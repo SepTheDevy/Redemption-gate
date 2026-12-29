@@ -155,12 +155,18 @@ fn the_table_knows_every_relic_and_no_thing_twice() {
     for &r in Item::RELICS {
         let found = SPOTS.iter().filter(|s| !s.again && s.relics.contains(&r));
         // Unorna, Josef and Orsi. The axe has the Red Knight alone.
-        let given = [GiantsBlood, LongCount, Manipulation].contains(&r);
-        let places = if r == EvilAxe { 1 } else { 2 };
+        let given = [GiantsBlood, LongCount, Manipulation].contains(&r) || r.heir().is_some();
+        let places = if matches!(r, EvilAxe | IvoryBow | BerserkerHammer | BloodPearl)
+            || r.heir().is_some()
+        {
+            1
+        } else {
+            2
+        };
         assert_eq!(found.count() + usize::from(given), places, "{r:?}");
         // Whatever stays behind in one age turns up in the next.
         let london = SPOTS.iter().any(|s| s.room == 77 && s.relics.contains(&r));
-        assert_eq!(london, r != SisterBlades, "{r:?}");
+        assert_eq!(london, MEDIEVAL.contains(&r), "{r:?}");
     }
     let mut c = Campaign::default();
     for s in SPOTS {
@@ -172,7 +178,7 @@ fn the_table_knows_every_relic_and_no_thing_twice() {
         assert!(twins.count() <= 1, "{}", s.id);
         // A chest of the story is emptied by the story, not by this table.
         let told = chronicle::visits(s.room).iter().any(|m| m.0 == s.key);
-        assert!(!told || s.form == Body, "{}", s.id);
+        assert_eq!(told && s.form != Body, s.form == Cache, "{}", s.id);
     }
     // A save may say that all of them were taken.
     assert!(c.valid());
@@ -286,6 +292,7 @@ fn a_loose_find_gives_the_relic_or_what_it_always_gave() {
 fn scenery_with_a_relic_is_named_after_what_one_sees() {
     for s in SPOTS.iter().filter(|s| stays(s.id) && s.form != Body) {
         let (mut g, h) = gate(arrival(s.room));
+        let before: Vec<_> = s.relics.iter().map(|&r| copies(&g.campaign, r)).collect();
         let i = lay(&mut g, s.id, &[]).unwrap();
         let site = &g.sites[i];
         let all: Vec<_> = s.relics.iter().map(|&r| (r, 1)).collect();
@@ -302,14 +309,19 @@ fn scenery_with_a_relic_is_named_after_what_one_sees() {
         };
         assert!(g.note.starts_with(&line), "{}", g.note);
         assert!(g.sites[i].used && lay(&mut g, s.id, &[]).is_none());
-        for &r in s.relics {
-            assert_eq!(copies(&g.campaign, r), 1);
+        for (&r, n) in s.relics.iter().zip(before) {
+            assert_eq!(copies(&g.campaign, r), n + 1);
         }
         assert!(g.campaign.valid(), "{}", s.id);
     }
     // A thing or a chest of the game goes the way it always went.
     for s in SPOTS {
-        assert_eq!(stays(s.id), !matches!(s.form, Thing | Chest), "{}", s.id);
+        assert_eq!(
+            stays(s.id),
+            !matches!(s.form, Thing | Chest | Cache),
+            "{}",
+            s.id
+        );
     }
     assert!(!stays("jos2_15_1#4"));
 }
@@ -648,11 +660,15 @@ fn the_cases_only_offer_what_is_out_of_reach() {
     let kinds: Vec<Item> = shown.iter().map(|l| l.0).collect();
     assert_eq!(
         kinds,
-        [HeartShield, Manipulation, LongCount, GiantsBlood, EvilAxe]
+        MEDIEVAL
+            .iter()
+            .copied()
+            .filter(|i| !matches!(i, Femur | Wraps))
+            .collect::<Vec<_>>()
     );
     // One at a time, over several visits, and never the same again.
     drop_here(&mut g, &h, EvilAxe);
-    assert_eq!(take(&mut g, &h, id, &[], None).len(), 4);
+    assert_eq!(take(&mut g, &h, id, &[], None).len(), MEDIEVAL.len() - 3);
     assert!(take(&mut g, &h, id, &[], None).is_empty());
     // The box in the hall only opens to them after the escape.
     let chest = "soc2_27_2#81";
@@ -680,7 +696,10 @@ fn a_copy_from_a_later_age_has_a_mark_of_its_own() {
     petrify_all(&mut g.campaign);
     let old = g.campaign.journey.story.hex.erik.as_mut().unwrap();
     std::mem::swap(&mut old.bag, &mut g.campaign.bag);
-    assert_eq!(take(&mut g, &h, "soc1_27_2#15", &[], None).len(), 7);
+    assert_eq!(
+        take(&mut g, &h, "soc1_27_2#15", &[], None).len(),
+        MEDIEVAL.len()
+    );
     let mut marks = std::collections::HashSet::new();
     for p in g.campaign.live_pieces().chain(g.campaign.away_pieces()) {
         assert!(marks.insert(p.mark), "{:?}", p.item);
@@ -710,6 +729,10 @@ fn without_a_relic_every_other_thing_is_as_it_was() {
         for cue in [Cue::AfterFeed, Cue::JosefFirst, Cue::Friedrich] {
             g.talk_gift(&Handle(crate::live::Live::new(Default::default())), cue);
         }
-        assert!(Item::RELICS.iter().all(|&r| !g.campaign.owns_relic(r)));
+        assert!(
+            Item::RELICS
+                .iter()
+                .all(|&r| g.campaign.owns_relic(r) == (r == Conrad))
+        );
     }
 }

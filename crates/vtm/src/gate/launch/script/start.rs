@@ -100,19 +100,21 @@ fn vampire() -> vitae::Vitae {
     v.instructed = true;
     v
 }
-/// The same numbers as in the campaign. The road there is not played, so
-/// some people and doors of a chapter can differ from a real journey.
+fn playable(n: u8) -> bool {
+    // The three barricaded streets have scenery but no playable return
+    // chapter. Home's validation correctly rejects a save inside them.
+    !matches!(n, 67..=69) && !crate::gate::chronicle::location(n).1.is_empty()
+}
+/// Use an actual stage of the campaign, so the first autosave can be resumed.
 fn chapter(n: u8) -> Result<Campaign, String> {
-    if crate::gate::chronicle::location(n).1.is_empty() {
+    if !playable(n) {
         let all: Vec<_> = (0..=u8::MAX)
-            .filter(|&i| !crate::gate::chronicle::location(i).1.is_empty())
+            .filter(|&i| playable(i))
             .map(|i| i.to_string())
             .collect();
         return Err(format!("there is no chapter {n}, only {}", all.join(" ")));
     }
-    let mut c = Campaign::default();
-    c.journey.vitae = Some(vampire());
-    Ok(c.enter(prague::Room::Place(n), 0))
+    turns::chapter(n).ok_or_else(|| format!("no valid starting route for chapter {n}"))
 }
 /// Reads the player's file once and leaves a copy in the private profile.
 fn copied(file: &Path, saves: Option<&Path>) -> Result<(Campaign, Option<resume::Quick>), String> {
@@ -181,6 +183,35 @@ pub(super) fn join(c: &mut Campaign, p: Person) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_scripted_chapter_is_a_resumable_checkpoint() {
+        for n in [6, 34, 40, 75, 93, 106] {
+            let c = chapter(n).unwrap();
+            assert_eq!(c.journey.room, prague::Room::Place(n));
+            assert!(c.valid());
+        }
+    }
+    #[test]
+    #[ignore = "rebuilds the whole journey for every chapter"]
+    fn every_advertised_chapter_loads_and_round_trips() {
+        let mut missing = vec![];
+        for n in (0..=u8::MAX).filter(|&n| playable(n)) {
+            let Ok(c) = chapter(n) else {
+                missing.push(n);
+                continue;
+            };
+            let bytes = serde_json::to_vec(&c).unwrap();
+            let copy: Campaign = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(copy.journey.room, prague::Room::Place(n));
+            assert!(copy.valid(), "{n}");
+            assert_eq!(copy, c, "{n}");
+            println!("Chapter {n} restored");
+        }
+        assert!(
+            missing.is_empty(),
+            "Missing chapter checkpoints: {missing:?}"
+        );
+    }
     #[test]
     fn a_company_joins_with_its_own_people() {
         let s = Setup {

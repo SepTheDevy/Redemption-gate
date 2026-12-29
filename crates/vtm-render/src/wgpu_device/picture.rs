@@ -3,7 +3,7 @@
 //! of a lamp or of the sun belongs between the light pass and [`Picture::grade`]. Whatever works on finished colour
 //! belongs into its shader, and what repairs the eight bits of DLSS into [`Picture::smooth_darks`].
 use super::{
-    DlssState, DlssTargets, MOTION_FORMAT, TARGET_FORMAT, Targets, WgpuDevice,
+    DlssState, DlssTargets, MOTION_FORMAT, SurfaceViews, TARGET_FORMAT, Targets, WgpuDevice,
     atmosphere::{Depth, cover, group_at},
     dlss_jitter, f32s_to_bytes,
     glow::Glow,
@@ -146,14 +146,14 @@ impl Picture {
         enc: &mut wgpu::CommandEncoder,
         stage: &Stage<'_>,
         (params, streets): (&wgpu::Buffer, &wgpu::TextureView),
-        dressed: Option<&Frame>,
+        dressed: Option<(&Frame, &SurfaceViews)>,
     ) {
         let gpu = &dev.device;
         let Some((size, radiance)) = &self.radiance else {
             return;
         };
         self.refine = dressed.is_some();
-        if let Some(air) = dressed {
+        if let Some((air, _)) = dressed {
             self.glow
                 .draw(dev, enc, (*size, radiance), air, stage.raster.phase);
             self.mood = Some(match self.mood.take() {
@@ -165,7 +165,7 @@ impl Picture {
                 }
             });
         }
-        let toned = self.mood.as_ref().filter(|_| dressed.is_some());
+        let toned = self.mood.as_ref().zip(dressed);
         let pipe = match toned {
             Some(_) => &self.grade_mood,
             None => &self.grade,
@@ -177,8 +177,10 @@ impl Picture {
             (11, Binding::TextureView(radiance)),
             (12, self.past.as_entire_binding()),
         ];
-        let own = toned.map(|(_, table)| {
+        let own = toned.map(|((_, table), (_, surfaces))| {
             [
+                (16, Binding::TextureView(&surfaces.normal)),
+                (17, Binding::TextureView(&surfaces.albedo)),
                 (24, Binding::TextureView(table)),
                 (25, Binding::Sampler(&self.smooth)),
             ]

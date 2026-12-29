@@ -9,6 +9,18 @@ use pack::tests::{NEAR, field, hunts, logged, planned, turn};
 
 const ALL: [Level; 3] = [Story, Standard, Ruthless];
 
+#[test]
+fn a_lone_mortal_gets_one_opening_at_a_time_in_the_revenant_patrol() {
+    let (mut g, _) = menu(false);
+    for level in ALL {
+        g.campaign.level = level;
+        g.campaign.journey.room = prague::Room::Patrol;
+        assert_eq!(g.crowd(), 1);
+        g.campaign.journey.room = prague::Room::Assault;
+        assert_eq!(g.crowd(), level.crowd(true));
+    }
+}
+
 /// So many of one kind around Christof, within reach.
 fn hall(level: Level, kind: Resident, n: usize) -> (Gate, Handle) {
     let places = [

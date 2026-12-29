@@ -1,22 +1,7 @@
 //! Wearing for any member, and everything that would fit a place.
 use super::*;
+pub(in crate::gate) use figures::equipment::{FIGURES, Figures, numbers};
 use inventory::Bag;
-use vtm_game::rpg::dark_ages::Damage;
-
-/// The numbers a choice changes, asked from the fighter the rules build.
-pub(in crate::gate) const FIGURES: [&str; 10] = [
-    "Attack dice",
-    "Damage",
-    "Parry",
-    "Block",
-    "Dodge",
-    "Soak",
-    "Soak, bashing",
-    "Initiative",
-    "Movement",
-    "Weight",
-];
-pub(in crate::gate) type Figures = [f32; FIGURES.len()];
 
 /// One thing for a place, wherever it is now.
 #[derive(Clone, Debug)]
@@ -97,23 +82,6 @@ pub(in crate::gate) fn plain_attack(b: &Bag) -> Attack {
     } else {
         Attack::Strike
     }
-}
-/// The numbers of a fighter as the rules give them, in the order of `FIGURES`
-/// and without the weight. The armoury's comparison shows the same ones. It
-/// leaves out what the Ring of Manipulation takes from an attack.
-pub(in crate::gate) fn numbers(f: Fighter, a: Attack) -> [f32; FIGURES.len() - 1] {
-    let f = Gate::untargeted(f, a);
-    [
-        f.attack_pool(a) as f32,
-        a.base_damage(f) as f32,
-        f.defense_pool(Defense::Parry(0)) as f32,
-        f.defense_pool(Defense::Block(0)) as f32,
-        f.defense_pool(Defense::Dodge(0)) as f32,
-        f.soak(Damage::Lethal, 0, false) as f32,
-        f.soak(Damage::Bashing, 0, false) as f32,
-        f.initiative(0).0 as f32,
-        f.movement(),
-    ]
 }
 pub(super) fn figures(f: Fighter, b: &Bag) -> Figures {
     // Paws strike, whatever the bag has in hand.

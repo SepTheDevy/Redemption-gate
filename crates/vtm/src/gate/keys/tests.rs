@@ -243,6 +243,32 @@ fn expanded_tooltip_can_be_pinned_without_stealing_a_custom_chord() {
     assert_eq!(keys.lookup(Dik::T), Some(Bind::Camera));
 }
 #[test]
+fn remapped_directions_take_over_walking_and_mines_keeps_its_attacks() {
+    use vtm_platform::input::{Injection, InputConfig};
+    let mut keys = Keys::preset(Set::New);
+    let mut input = Input::new(InputConfig {
+        real_input: true,
+        ..Default::default()
+    });
+    let mut hold = |dik| input.inject(Injection::Key { dik, down: true }, 1000);
+    hold(Dik::W);
+    hold(Dik::UP);
+    hold(Dik::T);
+    keys.assign(Bind::Forward, 0, code("CTRL+T"));
+    assert!(keys.walk_bound());
+    assert_eq!(keys.directions(&input, true, true), [0.; 2]);
+    assert_eq!(keys.directions(&input, true, false), [1., 0.]);
+    keys.update_modifier(Dik::LCONTROL, true);
+    assert_eq!(keys.directions(&input, true, true), [1., 0.]);
+    keys.quiet = true;
+    assert_eq!(keys.directions(&input, true, true), [0.; 2]);
+    let mines = Keys::preset(Set::Mines);
+    assert!(!mines.walk_bound());
+    assert_eq!(mines.lookup(Dik::A), Some(Bind::Slot1));
+    assert_eq!(mines.directions(&input, true, true), [0.; 2]);
+    assert_eq!(mines.directions(&input, true, false), [1., 0.]);
+}
+#[test]
 fn reassign_chord_and_restore() {
     let mut keys = Keys::preset(Set::New);
     assert_eq!(keys.lookup(Dik::W), Some(Bind::Forward));

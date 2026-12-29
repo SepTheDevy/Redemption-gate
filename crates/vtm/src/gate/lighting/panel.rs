@@ -514,61 +514,21 @@ impl Gate {
         let place = self.lab.place;
         let night = place.night();
         let look = self.look();
-        let accent = if night { 0xff99cee9 } else { 0xffffca75 };
-        let glaze = if night { 0xff253648 } else { 0xff493327 };
+        let sky = if night { 0xff99cee9 } else { 0xffffca75 };
+        let accent = IVORY;
         let button = |c: &mut Canvas, r: Box2, label: &str, edit, lit: bool| {
-            let hot = c.zone(r, Action::Light(edit));
-            let [x, y, w, h] = r;
-            c.rect(
-                r,
-                if hot {
-                    0xff562739
-                } else if lit {
-                    glaze
-                } else {
-                    0xff201e27
-                },
-            );
-            c.border(
-                r,
-                if hot {
-                    IVORY
-                } else if lit {
-                    accent
-                } else {
-                    0xff494452
-                },
-            );
-            c.center(
-                x + w / 2,
-                y + h / 2 + 5,
-                label,
-                if hot {
-                    IVORY
-                } else if lit {
-                    accent
-                } else {
-                    SILVER
-                },
-                BODY,
-            );
+            c.button(r, label, Action::Light(edit), lit);
         };
         let (ox, oy) = self.light_origin();
         c.anchor(ox, oy);
         c.zone([0, 0, W, H], Action::Block);
-        c.rect([-4, -3, W + 8, H + 9], 0x83000000);
-        c.rect([0, 0, W, H], 0xf7111018);
-        c.border([0, 0, W, H], 0xff917753);
-        c.border([4, 4, W - 8, H - 8], 0xff433741);
-        for x in [4, W - 5] {
-            for y in [4, H - 5] {
-                c.diamond(x, y, 3, accent);
-            }
-        }
+        c.panel([0, 0, W, H]);
+        c.rect([10, 10, W - 20, 49], 0x75090510);
+        c.rect([LEFT, 60, SPAN, 1], EDGE);
         if night {
-            c.disc(40, 38, 14, accent);
+            c.disc(40, 38, 14, sky);
             c.disc(46, 32, 12, 0xff121119);
-            c.diamond(52, 36, 3, accent);
+            c.diamond(52, 36, 3, sky);
         } else {
             for i in 0..12 {
                 let a = std::f32::consts::TAU * i as f32 / 12.;
@@ -578,9 +538,9 @@ impl Gate {
                         38 + (r * a.sin()).round() as i32,
                     )
                 };
-                c.line(at(12.), at(17.), accent);
+                c.line(at(12.), at(17.), sky);
             }
-            c.disc(40, 38, 9, accent);
+            c.disc(40, 38, 9, sky);
         }
         c.txt(69, 32, "World lighting", IVORY, TITLE);
         let state = if !lab.message.is_empty() {
@@ -592,7 +552,8 @@ impl Gate {
         } else {
             "Paused"
         };
-        c.txt(70, 51, place.name(), accent, SMALL);
+        let name = c.fit(place.name(), SMALL, SPAN - 48 - c.width(BODY, state) - 8);
+        c.txt(70, 51, &name, SILVER, SMALL);
         c.right(
             W - LEFT,
             45,
@@ -701,11 +662,12 @@ impl Gate {
             if hot || active {
                 c.rect(
                     [left - 9, y, span + 18, height - 1],
-                    if hot { 0x91444150 } else { 0x53373244 },
+                    if hot { 0xa6642038 } else { 0x88381327 },
                 );
             }
             if active {
-                c.diamond(left - 13, y + 16, 3, accent);
+                c.diamond(left - 13, y + 16, 4, SILVER);
+                c.diamond(left - 13, y + 16, 3, RUBY);
             }
             let v = if i == AO && lab.bypass_occlusion {
                 0
@@ -757,7 +719,7 @@ impl Gate {
             );
             c.diamond(left + x, y + 25, 7, INK);
             c.diamond(left + x, y + 25, 5, if hot { IVORY } else { accent });
-            c.diamond(left + x, y + 25, 2, glaze);
+            c.diamond(left + x, y + 25, 3, RUBY);
         }
         let fog = fog_row(place);
         c.txt(LEFT, fog + 20, "Fog", DIM, BODY);
@@ -834,8 +796,7 @@ impl Gate {
         if lab.dedicated {
             c.anchor((ox - 770) / 2, h - 84);
             c.zone([0, 0, 770, 68], Action::Block);
-            c.rect([0, 0, 770, 68], 0xeb111018);
-            c.border([0, 0, 770, 68], 0xff766348);
+            c.panel([0, 0, 770, 68]);
             let step = if place.prague_day() { 79 } else { 99 };
             for (i, s) in views::labels(place).iter().enumerate() {
                 button(
@@ -871,8 +832,7 @@ impl Gate {
             c.center(if place.cave() { 447 } else { 385 }, 57, tip, SILVER, BODY);
         } else {
             c.anchor(16, h - 57);
-            c.rect([0, 0, 345, 40], 0xed111018);
-            c.border([0, 0, 345, 40], 0xff766348);
+            c.panel([0, 0, 345, 40]);
             button(c, [7, 6, 91, 28], "Hide   H", Hide, false);
             c.center(221, 25, compare, accent, BODY);
         }

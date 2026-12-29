@@ -196,13 +196,33 @@ fn the_rows_hold_a_tile_for_every_side_that_is_drawn() {
     let room = Room::new(vec![lamp([-200., 0., 200.])]);
     let actors = person([-120., 40., 0.]);
     let plan = Memory::default().plan(&room.scene(&actors, &[lamp([-300., 0., 90.])], 0.));
-    let rows = plan.rows();
+    let rows = plan.rows(&[], [0.; 3]);
     assert_eq!(rows.len() as u64 * 4, BYTES);
     for draw in &plan.draws {
         let row = &rows[draw.index as usize * ROW..][..ROW];
         assert_eq!(row[7], draw.spot.side);
         assert_eq!([row[8], row[9]], draw.spot.at);
     }
-    let sides = rows.chunks(ROW).filter(|row| row[7] > 0.).count();
+    let sides = rows[..TILE_FLOATS]
+        .chunks(ROW)
+        .filter(|row| row[7] > 0.)
+        .count();
     assert_eq!(sides, plan.tiles.len());
+}
+
+#[test]
+fn contacts_follow_the_feet_of_the_nearest_visible_figures() {
+    let pose = [[-7., 4., 2.], [7., 12., 3.], [90., -40., 104.]];
+    assert!(Footprint::from_pose(&pose, 0.).is_none());
+    assert!(Footprint::from_pose(&[], 1.).is_none());
+    let feet = Footprint::from_pose(&pose, 0.6).unwrap();
+    assert_eq!(feet.centre, [0., 8., 2.]);
+    let mut crowd = vec![feet; CONTACTS + 1];
+    crowd[0].centre[0] = 900.;
+    let rows = Plan::default().rows(&crowd, [0.; 3]);
+    assert_eq!(rows.len(), FLOATS);
+    for foot in rows[TILE_FLOATS..].chunks_exact(8) {
+        assert_eq!(foot[..4], [0., 8., 2., 0.6]);
+        assert!(foot[4] > 0. && foot[5] > foot[4]);
+    }
 }

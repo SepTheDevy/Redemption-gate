@@ -20,13 +20,33 @@ struct MoverTile {
     // Where it begins in the sheet, in texels.
     place: vec2f,
 }
+struct Footprint {
+    centre: vec3f,
+    opacity: f32,
+    scale: vec2f,
+}
 struct Movers {
     // Six sides for each lamp with a slot.
     tiles: array<MoverTile,192>,
+    feet: array<Footprint,16>,
 }
 @group(0) @binding(43) var mover_sheet: texture_2d<f32>;
 @group(0) @binding(44) var<uniform> movers: Movers;
 @group(0) @binding(45) var mover_smooth: sampler;
+
+// A soft contact follows this pose. Bound its height so it cannot paint a
+// shadow on a wall or another storey. Neighbours share the darkest contact.
+fn footing(p:vec3f)->f32{
+    var shade=0.;
+    for(var k=0;k<16;k++){
+        let foot=movers.feet[k];
+        if foot.opacity<=0. {break;}
+        let d=(p-foot.centre)*vec3f(foot.scale,.065);
+        let amount=max(0.,1.-dot(d,d));
+        shade=max(shade,amount*amount*foot.opacity);
+    }
+    return shade;
+}
 
 // Large tiles in the sheet, and copies of it at half the size of the last.
 const MOVER_SHEET=vec2f(8.,4.);

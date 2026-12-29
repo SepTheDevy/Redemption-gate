@@ -13,6 +13,7 @@ use super::super::{
     window::{BAG, SHEET, Win},
 };
 use super::bits::{self, Knob, Life, Mark, line, who};
+use crate::gate::party::Formation;
 
 /// Squares for lasting effects beside one card.
 pub const MARKS: usize = 4;
@@ -196,6 +197,11 @@ fn group(g: &Gate, block: Option<String>) -> Knob {
     Knob::new(Id::Button(Button::Group), "Group", Does::Act(does))
         .on(linked)
         .say(say)
+        .say("Ctrl-drag on open ground to select a group.")
+        .say(format!(
+            "Formation: {}. Right-click a portrait to change it.",
+            g.settings.taste.formation.name()
+        ))
         .off(block)
 }
 
@@ -421,6 +427,20 @@ pub(in crate::gate::ui) fn member_menu(g: &Gate, i: usize) -> Vec<Line> {
     let mut look = Line::new("Examine", Does::Act(Action::Open(Panel::Examine(i))));
     look.gap = true;
     rows.push(look);
+    if g.team() > 1 {
+        let shapes = Formation::ALL
+            .into_iter()
+            .map(|shape| {
+                let row = Line::new(shape.name(), Does::Act(Action::Formation(shape)));
+                if g.settings.taste.formation == shape {
+                    row.note("Current").main()
+                } else {
+                    row
+                }
+            })
+            .collect();
+        rows.push(Line::more("Formation", shapes).key(&g.keys.name(Bind::Formation)));
+    }
     rows
 }
 

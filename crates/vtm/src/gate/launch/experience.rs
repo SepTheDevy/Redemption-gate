@@ -44,6 +44,64 @@ fn slider(g: &Gate, row: usize, level: i32) -> Result<i32, String> {
     Ok(g.layout().virtual_point((x, 0)).0.round() as i32)
 }
 impl Check {
+    /// Replay the current title, including the empty library, modal questions
+    /// and return from settings. The legacy fixed coordinates are in welcome_step.
+    pub(super) fn current_welcome(
+        &mut self,
+        g: &Gate,
+        input: &mut Input,
+        t: u32,
+    ) -> Result<Option<String>, String> {
+        use ui::window::Win;
+        self.redraw = true;
+        // Questions open on the frame after the command. Let the title and
+        // the next control finish taking focus before pressing it.
+        if t < 4 || (g.startup && !t.is_multiple_of(5)) {
+            return Ok(None);
+        }
+        let mut open = |p| click_action(g, input, Action::Open(p), t);
+        match self.welcome {
+            0 if g.startup && !g.has_save => open(Panel::Quit)?,
+            1 if g.ui.ask.is_some() => press(input, Dik::ESCAPE, t),
+            2 if g.ui.ask.is_none() => open(Panel::Saves)?,
+            3 if g.ui.windows.open(Win::Saves) && g.desk.slots.saves.is_empty() => {
+                press(input, Dik::ESCAPE, t)
+            }
+            4 if !g.ui.windows.any() => open(Panel::Options)?,
+            5 if g.ui.windows.open(Win::Settings) => press(input, Dik::ESCAPE, t),
+            6 if !g.ui.windows.any() && g.startup => {
+                let action = if self.story.enabled {
+                    Action::Story
+                } else {
+                    Action::New
+                };
+                click_action(g, input, action, t)?;
+            }
+            7 if !g.startup => {
+                if g.campaign.level != self.level
+                    || g.campaign.exploding == self.book
+                    || g.campaign.double_health != self.double_health
+                {
+                    return Err("New game ignored the chosen rules".into());
+                }
+                println!("Verified current title, cancel quit, load list, settings and new game.");
+                self.welcome = WELCOME;
+                self.probe = PROBES;
+                return Ok(None);
+            }
+            n => {
+                return Err(format!(
+                    "Title step {n}, visible {:?}, question {}, {}",
+                    g.shown_panel(),
+                    g.ui.ask.is_some(),
+                    g.note
+                ));
+            }
+        }
+        self.welcome += 1;
+        Ok(Some(format!("current-title-{}", self.welcome)))
+    }
+
     pub(super) fn welcome_step(
         &mut self,
         g: &Gate,

@@ -1233,21 +1233,45 @@ pub(crate) fn apply(
         return;
     }
     let mut actors = Vec::new();
-    if room.has_sun() || !room.lamps.is_empty() || !room.lights.is_empty() || held.is_some() {
+    let mut figures: Vec<(usize, std::ops::Range<usize>, f32)> = Vec::new();
+    let contacts = room.style.dressed() && occlusion > 0.;
+    let cast =
+        room.has_sun() || !room.lamps.is_empty() || !room.lights.is_empty() || held.is_some();
+    if cast || contacts {
         for group in &frame.draws {
-            if group.class != Class::Model || group.thing.is_none() {
+            let Some(thing) = group.thing else { continue };
+            if group.class != Class::Model || (!cast && !group.look.figure) {
                 continue;
             }
+            let start = actors.len();
             for face in frame.arena.polygons(group.polygons) {
                 for i in 2..face.len() {
                     actors.extend([0, i - 1, i].map(|j| face[j].pos.map(|a| a as f32)));
                 }
             }
+            // A figure can have separate draw groups for its clothes and head.
+            if contacts && group.look.figure && start < actors.len() {
+                if let Some((id, range, _)) = figures.last_mut()
+                    && *id == thing
+                    && range.end == start
+                {
+                    range.end = actors.len();
+                } else {
+                    figures.push((thing, start..actors.len(), group.look.pass_alpha()));
+                }
+            }
         }
     }
+    let contacts = figures
+        .into_iter()
+        .filter_map(|(_, range, opacity)| {
+            render::movers::Footprint::from_pose(&actors[range], opacity)
+        })
+        .collect();
     frame.atmosphere = Some(Frame {
         room: room.clone(),
         actors,
+        contacts,
         moving_flame: held,
         sight: frame.sight.actor,
         horizon: frame.horizon,

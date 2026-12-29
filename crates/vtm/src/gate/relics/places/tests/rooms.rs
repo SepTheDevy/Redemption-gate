@@ -145,7 +145,11 @@ fn visits(s: &Spot) -> Vec<Campaign> {
 /// One can walk there, or to the switch the game itself names on the way.
 fn walks(g: &Gate, i: usize) -> bool {
     let tree = g.map.tree(g.hero().at);
-    let steps = |i: usize| tree.cost[g.sites[i].cell];
+    // Some levers sit on a blocked lip. The game sends one to a spot beside them.
+    let steps = |i: usize| {
+        let site = &g.sites[i];
+        tree.cost[site.stand.map_or(site.cell, |p| g.map.locate(p).0)]
+    };
     let switch = g.map.control_links.get(&i).copied();
     println!("{} {:?}", steps(i), switch.map(steps));
     steps(switch.unwrap_or(i)) != u32::MAX
@@ -177,16 +181,26 @@ fn two_of_the_fallen_belong_to_the_story() {
 #[test]
 #[ignore = "uses the local game archives"]
 fn every_relic_lies_within_reach_in_its_room() {
-    for s in SPOTS.iter().filter(|s| s.room != 31) {
+    let mut wrong = Vec::new();
+    for s in SPOTS.iter().filter(|s| s.room != 31 && s.form != Cache) {
         let mut visits = visits(s);
         println!("{} {} visits", s.id, visits.len());
         for c in &visits {
             let (g, _) = rehearsal(c.clone());
             let i = shown(&g, s).expect(s.id);
-            // The iris in the last hall opens once the eight voices are heard.
-            // Libussa waits behind it, so nobody leaves without passing it.
-            let shut = s.room == 108 && c.journey.story.cathedral.memories != u8::MAX;
-            assert_eq!(walks(&g, i), !shut, "{}", s.id);
+            let story = &c.journey.story;
+            let shut = match s.room {
+                // The party wakes behind a locked cell door in the Teutonic base.
+                // Serena opens it, and it is the only way out.
+                52 => !story.prison.free,
+                // The iris in the last hall opens once the eight voices are heard.
+                // Libussa waits behind it, so nobody leaves without passing it.
+                108 => story.cathedral.memories != u8::MAX,
+                _ => false,
+            };
+            if walks(&g, i) == shut {
+                wrong.push((s.id, shut));
+            }
         }
         let c = visits.pop().unwrap();
         let mut saves = vec![c.clone()];
@@ -203,9 +217,10 @@ fn every_relic_lies_within_reach_in_its_room() {
             println!("{} {loot:?}", g.sites[i].name);
 
             let had: Vec<u16> = old.iter().map(|l| g.campaign.bag.count(l.0)).collect();
+            let before: Vec<_> = s.relics.iter().map(|&r| copies(&g.campaign, r)).collect();
             reach_for(&mut g, &h, i);
-            for &r in s.relics {
-                assert_eq!(copies(&g.campaign, r), 1, "{}", s.id);
+            for (&r, n) in s.relics.iter().zip(before) {
+                assert_eq!(copies(&g.campaign, r), n + 1, "{}", s.id);
             }
             for (&(item, n), had) in old.iter().zip(had) {
                 let now = g.campaign.bag.count(item) + g.campaign.stash[item as usize];
@@ -219,5 +234,36 @@ fn every_relic_lies_within_reach_in_its_room() {
             assert!(shown(&g, s).is_none(), "{}", s.id);
             assert_eq!(gone(&h, s), s.form == Thing, "{}", s.id);
         }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
+}
+
+#[test]
+#[ignore = "uses the local game archives"]
+fn story_chests_give_their_original_contents_and_one_relic() {
+    for s in SPOTS.iter().filter(|s| s.form == Cache) {
+        let (mut g, h) = rehearsal(arrival(s.room));
+        let i = g
+            .sites
+            .iter()
+            .position(|o| o.key == s.key && o.kind == SiteKind::Prague(Visit::Event(s.key)))
+            .expect(s.id);
+        assert!(walks(&g, i), "{}", s.id);
+        let r = s.relics[0];
+        let before = g.campaign.bag.order.len();
+        g.units[HERO].at = g.sites[i].at;
+        g.map.control_links.remove(&i);
+        g.use_site(&h, i);
+        assert!(
+            g.campaign.level().opened.contains(&s.key),
+            "{} {}",
+            s.id,
+            g.note
+        );
+        assert_eq!(copies(&g.campaign, r), 1);
+        assert!(g.campaign.bag.order.len() >= before);
+        let saved = serde_json::to_vec(&g.campaign).unwrap();
+        let c = Campaign::decode(&saved).unwrap();
+        assert!(c.cache_relic(s.key).is_none());
     }
 }

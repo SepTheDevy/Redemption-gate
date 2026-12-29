@@ -391,10 +391,15 @@ pub(super) fn blow(a: Fighter, v: Fighter, k: Attack, guard: Option<(u8, u8)>) -
         let (damage, soak) = if k == Attack::Jet {
             (successes(0, 6, 1), successes(v.fortitude, FIRE_SOAK, 0))
         } else {
-            let sure = k.automatic_damage(a, net);
+            let damage = if v.mods.immobile {
+                successes(0, 6, k.damage_pool(a, 0))
+            } else {
+                let sure = k.automatic_damage(a, net);
+                successes(k.damage_pool(a, net).saturating_sub(sure), 6, sure)
+            };
             (
-                successes(k.damage_pool(a, net).saturating_sub(sure), 6, sure),
-                successes(k.soak_as(a, v, kind), k.soak_difficulty(v), 0),
+                damage,
+                successes(k.soak_as(a, v, kind), k.soak_difficulty(v), k.sure_soak(v)),
             )
         };
         for (x, q) in damage.iter().enumerate() {

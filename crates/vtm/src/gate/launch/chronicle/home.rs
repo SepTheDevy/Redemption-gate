@@ -36,7 +36,7 @@ impl JourneyAudit {
             return Err("Lost the departure roster".into());
         }
         let dir = g.saves.as_ref().unwrap();
-        if g.panel == Panel::Departure {
+        if g.shown_panel() == Panel::Departure {
             if !s.hex.journal || i != 40 || s.vienna.home || !g.leaving_vienna() {
                 return Err("Invalid departure enabled".into());
             }
@@ -120,6 +120,7 @@ impl JourneyAudit {
                 last.journey.story.vienna.home = true;
                 let mut want = last.enter(P(63), 0);
                 let mut actual = g.snapshot();
+                Self::discovered(g, &mut want, &actual);
                 for m in [&mut want, &mut actual] {
                     m.at = None;
                     m.journey.vitae.as_mut().unwrap().clock = 0;
@@ -129,7 +130,12 @@ impl JourneyAudit {
                     }
                 }
                 if actual != want {
-                    return Err("The transfer changed the archive, equipment or sheets".into());
+                    let a = serde_json::to_value(&want).map_err(|e| e.to_string())?;
+                    let b = serde_json::to_value(&actual).map_err(|e| e.to_string())?;
+                    return Err(format!(
+                        "Return to Prague changed {}",
+                        differs(&a, Some(&b))
+                    ));
                 }
                 if self.detour == 3 && g.story.threshold_ms > 0 {
                     return Ok(None);
@@ -202,7 +208,7 @@ impl JourneyAudit {
                 s.council
             ));
         }
-        if g.panel == Panel::Training {
+        if g.shown_panel() == Panel::Training {
             if i != 65 || !g.at_coffin() {
                 return Err("Lost the new sarcophagus".into());
             }

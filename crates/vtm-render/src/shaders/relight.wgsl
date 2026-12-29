@@ -20,15 +20,18 @@ const FULL=1.15;
 // Share of the light of a lamp of a certain spread that a surface sends towards the eye as a
 // highlight. Times light and n.l.
 fn gloss(n:vec3f,v:vec3f,l:vec3f,rough:f32,mirror:vec3f,spread:f32)->vec3f{
-    let h=normalize(v+l);
+    // The light can be exactly behind a translucent surface. There is no
+    // half-vector there, and a NaN would also spoil the surrounding glow.
+    let half_way=v+l;
+    let h=half_way*inverseSqrt(max(1.e-8,dot(half_way,half_way)));
     let nl=max(dot(n,l),0.);
     let nv=abs(dot(n,v))+1e-4;
-    let nh=max(dot(n,h),0.);
-    let vh=max(dot(v,h),0.);
+    let nh=clamp(dot(n,h),0.,1.);
+    let vh=clamp(dot(v,h),0.,1.);
     let a=max(rough*rough,.002);
     let wide=min(1.,a+.5*spread);
     let a2=wide*wide;
-    let q=(nh*a2-nh)*nh+1.;
+    let q=max(a2,(nh*a2-nh)*nh+1.);
     let peak=a2/(q*q)*(a/wide)*(a/wide);
     let seen=.5/max(mix(2.*nl*nv,nl+nv,a),1e-3);
     return (mirror+(1.-mirror)*pow(1.-vh,5.))*min(peak*seen,24.);
@@ -137,6 +140,19 @@ fn outline(uv:vec2f,z:f32)->f32{
         edge=max(edge,smoothstep(14.,46.,depth(uv+side*unit)-z)*(1.-.35*abs(f32(k-1))));
     }
     return edge;
+}
+
+// Blended glass has the depth and normal of what is behind it. Use the
+// glass mask itself for the rim so a moving figure cannot draw an edge on it.
+fn glass_rim(px:vec2i)->f32{
+    let last=vec2i(textureDimensions(surface_colour))-1;
+    var edges=0.;
+    for(var k=0;k<4;k++){
+        let offset=select(vec2i(1,0),vec2i(0,1),k>=2)*select(-1,1,k%2==0);
+        let tag=textureLoad(surface_colour,clamp(px+offset,vec2i(0),last),0).a;
+        if surface_kind(tag)!=SURFACE_GLASS {edges+=.5;}
+    }
+    return min(edges,1.);
 }
 
 fn finished(light:vec3f,mist:vec4f)->vec4f{
@@ -272,15 +288,24 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
     let street=smoothstep(.6,.94,flat_n.z)*step(1e-4,skin.damp);
     let thirst=mix(traits.z,.6,street);
     if !water {a*=1.-(.25+.75*thirst)*mix(.50*skin.damp,.62,skin.pool);}
-    let metal=select(traits.y,.5*bare,someone)*(1.-skin.pool);
-    let grain=select(traits.x,mix(.95,max(traits.x,.46),bare),someone);
+    let metal=select(traits.y,.78*bare,someone)*(1.-skin.pool);
+    let grain=surface_grain(traits,someone,bare);
     // How rough the ground is, and the water on it.
     let both=vec2f(mix(mix(grain,.72,street),.36,skin.wet*.8),select(.10,.14,water));
     let rough=mix(both.x,both.y,skin.pool);
     let level_n=normalize(mix(skin.n,skin.still,skin.pool));
     // Standing water shows more of the sky than it does in truth, or it would read as a stain.
-    let mirror=mix(vec3f(mix(.04,.09,skin.pool)),clamp(a*2.2,vec3f(.08),vec3f(.95)),metal);
+    var mirror=vec3f(mix(.04,.09,skin.pool));
+    if metal>0. {mirror=mix(mirror,metal_colour(kind,a),metal);}
     let gleams=rough<.72 || metal>0.;
+    let glass=kind==SURFACE_GLASS && !someone && !water;
+    var nearest=1.e10;
+    var flash=vec3f(0.);
+    var through=vec3f(0.);
+    if traits.w>0. && !water && !surface_covers(made.a) {
+        through=transmission(kind,traits.w,here);
+    }
+    let thin=through.r>0.;
 
     // Every lamp that reaches this far.
     let v=-dir;
@@ -313,16 +338,24 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
         // Light creeps round cloth and skin. A hard edge would turn them into plastic.
         var soft=clamp(lamps.list[j].size/far,0.,.5);
         if someone {soft=max(soft,.45+.2*traits.w);}
-        let facing=max(0.,(dot(n,l)+soft)/(1.+soft));
-        if facing*came<=.0004 {continue;}
-        let open=lamp_open(j,p,select(flat_n,l,someone),someone,i.pos.xy);
+        let nl=dot(n,l);
+        let facing=max(0.,(nl+soft)/(1.+soft));
+        var response=vec3f(facing);
+        if thin && nl<.32 {response+=scattered(n,v,l,through);}
+        if response.r*came<=.0004 {continue;}
+        let open=lamp_open(j,p,select(flat_n,l,someone || (thin && nl<0.)),someone,i.pos.xy);
         // Fire turns redder the farther it has to shine.
         let reach=lamps.list[j].reach;
         light*=mix(vec3f(1.),abs(light)/max(strongest(abs(light)),1e-5),.4*d2/(reach*reach));
         light*=came*open;
-        lit+=light*facing;
+        lit+=light*response;
         if gleams {
             shine+=max(light,vec3f(0.))*sheen(skin,v,l,both,mirror,lamps.list[j].size/far);
+            if glass && d2<nearest && open>.1 {
+                nearest=d2;
+                let point=max(0.,dot(reflect(-l,n),v));
+                flash=max(light,vec3f(0.))*pow(min(1.,point),96.);
+            }
         }
     }
     // What shafts and beams of the look leave on walls and floors.
@@ -347,13 +380,15 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
     // Most of what faces away from it gets by without a look at its shadows.
     let turn=select(.1,.35,someone);
     var clear=0.;
-    if skin.pool>0. || max(dot(n,key)+turn,dot(skin.n,key))>0. {clear=sunlight(p);}
+    if thin || skin.pool>0. || max(dot(n,key)+turn,dot(skin.n,key))>0. {clear=sunlight(p);}
     var direct=vec3f(0.);
     if clear>0. {
         direct=moon*glazing(q.xy)*clear;
         if manner.has_key>0. {direct*=mix(.25,1.,smoothstep(.03,.24,level));}
         if gleams {shine+=direct*sheen(skin,v,key,both,mirror,.01);}
-        direct*=max(0.,(dot(n,key)+turn)/(1.+turn));
+        var response=vec3f(max(0.,(dot(n,key)+turn)/(1.+turn)));
+        if thin {response+=scattered(n,v,key,through);}
+        direct*=response;
     }
     let share=lamps.bounce_share;
     let near=bounce_near(start,n,v);
@@ -391,19 +426,27 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
             let bank=reflected_bank(p,dir,level_n);
             mirrored=mix(mirrored,bank.xyz,bank.w*smoothstep(.2,1.,skin.pool));
         }
-        light+=mirrored*fresnel(mirror,rough,dot(level_n,v))*ao*select(1.,.3*bare,someone);
+        light+=mirrored*fresnel(mirror,rough,dot(level_n,v))*ao*select(1.,.66*bare,someone);
         if someone {
-            shine*=.6*bare/(1.+1.5*strongest(shine));
+            shine*=1.1*bare/(1.+2.*strongest(shine));
         } else {
             // Feet have dulled a dry floor. It shows a lamp as a faint sheen that follows the grain, not as a ball.
             let dry=(1.-skin.damp)*(1.-metal);
             shine*=mix(1.,(.25+1.1*smoothstep(.03,.35,here))/(1.+3.*strongest(shine)),dry);
+            if glass {
+                let rim=glass_rim(px);
+                shine+=rim*ao*(mirrored*.12+around*.16)+manner.lamp_power*.42*flash/(1.+strongest(flash));
+            }
         }
         shine*=mix(1.,max(1.,manner.streaks*1.5),skin.damp);
         // A lamp in a puddle is a glint, not a second lamp.
         shine/=1.+1.5*skin.pool*strongest(shine);
         beacon+=shine;
         light+=shine;
+    }
+    if !someone && !water && flat_n.z>.7 && room.contact.x>0. {
+        // Ambient occlusion already takes part of this light away.
+        light*=1.-min(.70,.62*room.contact.x*footing(p))*ao;
     }
     if someone && strongest(manner.rim)>0. {
         // The light behind them slides over a shoulder and fades. It never draws a line.
@@ -417,8 +460,9 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
         let painted=s*(1.+.45*(1.-smoothstep(.02,.41,weigh(source))))*mix(1.,ao,.6);
         let lent=max(around+lit*.5,vec3f(0.));
         let tone=select(vec3f(1.),clamp(lent/max(weigh(lent),1e-4),vec3f(.5),vec3f(1.7)),weigh(lent)>1e-4);
-        light=mix(painted*mix(vec3f(1.),tone,.22),light,.18);
+        light=mix(painted*mix(vec3f(1.),tone,.22),light,.18+.14*bare);
     }
+    if kind==SURFACE_CLOTH {light*=1.+cloth_edge(dot(flat_n,v));}
     if snow>0. {
         let cold=smoothstep(.026,.22,light.b-max(light.r,light.g));
         let grey=dot(light,vec3f(.21,.62,.17));

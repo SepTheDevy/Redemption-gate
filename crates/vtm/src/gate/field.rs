@@ -84,8 +84,12 @@ impl Gate {
             _ => return,
         }
         self.aim = None;
+        let free = self.free_swap(p);
+        if free {
+            self.use_gift(HERO, wonders::Gift::Swap);
+        }
         self.refresh(h);
-        self.units[0].acted = self.phase == Phase::Player || self.rules.stepping;
+        self.units[0].acted = !free && (self.phase == Phase::Player || self.rules.stepping);
         if self.phase == Phase::Explore {
             self.save(false);
         }
@@ -532,6 +536,14 @@ mod crate_tests {
             (c.cover, c.shooter_cover)
         };
         assert_eq!(seen(&g), (3, 3));
+        let check = |who, to| {
+            let k = Attack::Shot;
+            let (f, v) = g.forecast_pair(who, k, to, g.offense(who, k, to));
+            (f.mods.cover, v.mods.cover)
+        };
+        assert_eq!(check(0, 2), (3, 3));
+        assert_eq!(check(1, 2), (0, 0));
+        assert_eq!(check(2, 1), (0, 0));
         g.end_turn();
         assert_eq!(g.hero().person, Some(party::Person::Wilhem));
         g.advance(&h, 16);

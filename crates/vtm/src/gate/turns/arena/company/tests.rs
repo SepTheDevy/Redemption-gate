@@ -286,17 +286,17 @@ fn the_party_is_the_one_that_was_measured() {
     assert_eq!(of("convent"), row(0, &[0], &[6], &[1]));
     assert_eq!(
         of("chantry"),
-        row(523, &[360, 330, 260], &[5; 3], &[56, 28, 7])
+        row(523, &[360, 330, 260], &[5; 3], &[57, 29, 8])
     );
     assert_eq!(
         of("tower"),
-        row(1144, &[800, 520, 410], &[5; 3], &[56, 603, 154])
+        row(1144, &[800, 520, 410], &[5; 3], &[57, 604, 154])
     );
     let last = row(
         1522,
         &[1040, 1070, 1090, 1090],
         &[5; 4],
-        &[56, 604, 154, 78],
+        &[57, 605, 154, 79],
     );
     assert_eq!(of("vukodlak"), last);
 }
@@ -1029,6 +1029,7 @@ fn a_companion_can_save_between_a_runner_and_the_end_of_the_tie() {
         g.order.push(other);
         g.units[HERO].acted = true;
         g.rules.effects.push(tactics::Effect {
+            reeled: false,
             follow: false,
             who: HERO,
             to: other,

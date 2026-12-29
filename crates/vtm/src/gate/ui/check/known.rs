@@ -72,21 +72,6 @@ pub(super) const KNOWN: &[Known] = &[
     // The line below the piece on the bench holds one row. The card of
     // that line shows the whole text.
     fault(
-        "armoury give",
-        ALL,
-        r#""Once a round, a free Feint within 10 m. -2 dice against a foe you have not fooled this round." is shortened"#,
-    ),
-    fault(
-        "armoury trial",
-        ALL,
-        r#""Once a round, a free Feint within 10 m. -2 dice against a foe you have not fooled this round." is shortened"#,
-    ),
-    fault(
-        "armoury store",
-        ALL,
-        r#""Strength + 1 lethal. Piercing 2 in melee. A thrown blade sticks. The next ally to hit deals 2 more dice." is shortened"#,
-    ),
-    fault(
         "bench Dagger",
         "1280x720",
         r#""Strength + 1 lethal. Piercing 2 in melee. Parry at 5. Against a held foe it ignores armour." is shortened"#,

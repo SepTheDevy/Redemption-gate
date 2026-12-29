@@ -52,7 +52,8 @@ The new launcher brings five locations, a practice fight, searchable controls an
 - **Real dice.** Pools of d10s, parries, dodges, soak, aimed blows and up to four moves in one turn.
 - **A new screen** in the manner of Baldur's Gate, with a hotbar you fill yourself and keys you can change.
 - **Disciplines and firearms**, paid for in blood, Willpower and bullets.
-- **Gems, sockets and relics** with equipment comparisons and item powers.
+- **Gems, sockets and relics** with six gem styles, companion heirlooms, boss rewards and equipment comparisons.
+- **A party you can arrange.** Pick a formation, send a group ahead or walk the leader with WASD.
 - **A desktop launcher** with offline turn practice, searchable controls, a changelog and one-click updates.
 - **Enemies that think.** They flank, plan together, lose their nerve and run.
 - **New light.** Weather, blue night in the windows, ray tracing and DLSS.
@@ -102,7 +103,8 @@ The new launcher brings five locations, a practice fight, searchable controls an
 - Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
 - Gems to fit, pair, recut and be cursed by. **Examine** shows each item's sockets and how often a bonus applies over five rounds.
 - Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
-- Eight named relics. Each exists once in a campaign and changes how one move works.
+- Named relics, eight in 1.1 and seventeen in 1.2. Each exists once in a campaign and changes how one move works.
+- In 1.2, seven heirlooms that grow with a deed, six gem styles, five bargains with a price and a choice of three rewards from ten bosses.
 - Old finds and plain weapons have habits of their own. Weapons and armour do not stack, and you can drop things and come back for them.
 - What you find differs from one campaign to the next.
 

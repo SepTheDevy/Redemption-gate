@@ -820,6 +820,7 @@ impl Gate {
         if lost > 0 {
             // What answers a wound looks at the health before it.
             let wound = Effect {
+                reeled: false,
                 follow: false,
                 who,
                 to: i,
@@ -852,6 +853,7 @@ impl Gate {
         }
         self.refresh(h);
         self.omen_entry(omen.name(), (who, i), kind, (hit, &soak), lost);
+        self.set_off(i, lost);
     }
 
     /// Up to three points of blood go from a hero to the boss.

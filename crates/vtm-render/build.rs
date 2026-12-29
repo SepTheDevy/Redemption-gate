@@ -61,5 +61,7 @@ fn main() {
             lib.join(format!("{name}.lib")).display()
         );
         println!("cargo::rustc-link-lib=static={name}");
+        // NGX reads the Windows registry even when only the renderer is linked.
+        println!("cargo::rustc-link-lib=dylib=advapi32");
     }
 }

@@ -315,7 +315,7 @@ impl Gate {
             }
         }
         all.extend([Attack::Strike, Attack::Great]);
-        if b.worn(Item::Bow) {
+        if b.bow().is_some() {
             all.extend([Attack::Shot, Attack::Suppress]);
         }
         if matches!(f.weapon, Weapon::Dagger | Weapon::Spear) {

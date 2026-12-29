@@ -100,18 +100,18 @@ impl JourneyAudit {
         {
             return self.school(g, h, input, t);
         }
-        if i == 112 && matches!(g.panel, Panel::Training | Panel::Camp) {
-            if g.panel == Panel::Training && !g.at_coffin() {
+        if i == 112 && matches!(g.shown_panel(), Panel::Training | Panel::Camp) {
+            if g.shown_panel() == Panel::Training && !g.at_coffin() {
                 return Err("Training out of reach".into());
             }
-            if let Some(f) = self.frame(if g.panel == Panel::Training {
+            if let Some(f) = self.frame(if g.shown_panel() == Panel::Training {
                 "training"
             } else {
                 "vault"
             }) {
                 return Ok(Some(f));
             }
-            g.act(h, Action::Close);
+            press(input, Dik::ESCAPE, t);
             return Ok(None);
         }
         if let Some(f) = self.frame(&format!("sewer-{i}")) {

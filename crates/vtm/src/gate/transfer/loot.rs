@@ -120,6 +120,22 @@ impl Gate {
     /// Everything within reach, the nearest first, with one heading each. In
     /// a fight it can be looked at, and `may_move_now` says no to taking.
     pub(in crate::gate) fn loot_places(&self) -> Vec<Place> {
+        if let Some(at) = self.shelf.trophy {
+            return self
+                .campaign
+                .trophy_at(at)
+                .map(|p| {
+                    let from = Holder::Ground(at);
+                    Place {
+                        from,
+                        name: p.name(),
+                        goods: self.campaign.cells(from),
+                        closed: false,
+                    }
+                })
+                .into_iter()
+                .collect();
+        }
         let here = self.hero().at;
         let tree = self.map.tree(here);
         let near = |at: Pos, cell: usize| {
@@ -158,7 +174,7 @@ impl Gate {
                 distance(here, p.at),
                 Place {
                     from,
-                    name: "Dropped items",
+                    name: p.name(),
                     goods: self.campaign.cells(from),
                     closed: false,
                 },
@@ -189,6 +205,13 @@ impl Gate {
         to: impl Into<Holder>,
     ) -> Result<Moved, String> {
         let places = self.loot_places();
+        if places
+            .iter()
+            .any(|p| matches!(p.from,Holder::Ground(at) if self.campaign.trophy_at(at).is_some()))
+        {
+            self.note = ground::KEEP_ONE.into();
+            return Err(self.note.clone());
+        }
         let all = places
             .iter()
             .flat_map(|p| p.goods.iter().map(|c| (p.from, c.pick)));

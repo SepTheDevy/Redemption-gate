@@ -807,9 +807,21 @@ impl Gate {
             Action::Heal => vec!["Drink the smallest elixir that covers your wounds.".into()],
             Action::Next => vec!["Select the next foe in initiative order.".into()],
             Action::End if self.phase == Phase::React => {
-                vec!["Accept the incoming attack. Keep your action.".into()]
+                if let Some(prompt) = self.trade_prompt() {
+                    return vec![
+                        prompt.into(),
+                        "Use your turn to trade blows without a defense on either side.".into(),
+                    ];
+                }
+                let mut lines = vec!["Accept the incoming attack. Keep your action.".into()];
+                lines.extend(self.kept_words());
+                lines
             }
-            Action::End => vec!["Pass initiative to the next in the order.".into()],
+            Action::End => {
+                let mut lines = vec!["Pass initiative to the next combatant.".into()];
+                lines.extend(self.parting_words());
+                lines
+            }
             Action::Restart => vec!["Reload the save from before the fight.".into()],
 
             _ => vec![],

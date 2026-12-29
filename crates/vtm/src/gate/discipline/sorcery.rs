@@ -458,6 +458,7 @@ impl Gate {
             // What answers a wound looks at the health before it.
             if (self.team()..self.units.len()).contains(&from) {
                 let flame = Effect {
+                    reeled: false,
                     follow: false,
                     who: from,
                     to: i,
@@ -483,6 +484,7 @@ impl Gate {
                 &mut self.sound.voices,
             ));
             self.tell_toll(i, toll);
+            self.set_off(i, lost);
         }
         killed
     }

@@ -107,6 +107,17 @@ impl Campaign {
     /// or would no longer fit.
     fn take_back(&mut self, last: &Last) -> Result<(), &'static str> {
         const GONE: &str = "These items are no longer where they were put.";
+        // A trophy is a decision, not a transfer between two containers.
+        // This covers drag, wear, send to a companion and direct pickup.
+        if let Holder::Ground(at) = last.from
+            && last
+                .before
+                .ground
+                .iter()
+                .any(|p| p.one && p.at == at && p.here(self))
+        {
+            return Err(ground::KEEP_ONE);
+        }
         let now = Kept::of(self);
         if now == last.after {
             last.before.clone().restore(self);

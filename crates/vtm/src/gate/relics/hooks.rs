@@ -29,6 +29,7 @@ pub(in crate::gate) struct Dice {
     damage: Option<(&'static str, u8)>,
     harmless: bool,
     bypass: bool,
+    precise: bool,
 }
 // The rules in ward, tricks and steel call these.
 #[allow(dead_code)]
@@ -50,6 +51,10 @@ impl Dice {
     /// Whatever the target wears does not count. The breakdown says so.
     pub(in crate::gate) fn bypass(&mut self) {
         self.bypass = true;
+    }
+    /// The place a called shot aims at adds no difficulty.
+    pub(in crate::gate) fn precise(&mut self) {
+        self.precise = true;
     }
 }
 
@@ -96,7 +101,7 @@ pub(in crate::gate) enum Turn {
     Passed,
     /// The late action of Celerity.
     Late,
-    /// A second swing at the end of the round.
+    /// A second swing at the end of the round, or the second turn of a bargain.
     Extra,
     /// The free action of an ambush.
     Ambush,
@@ -143,6 +148,14 @@ pub(in crate::gate) trait Part {
     fn walked(&self, _g: &mut Gate, _h: &Handle, _who: usize, _metres: f32) -> bool {
         false
     }
+    // styles/tide.rs, vigil.rs and communion.rs
+    /// The hero in control has rolled a whole attack, every body of a spray or
+    /// blast included. Its wounds may still wait. `alone` says that it was
+    /// neither part of a series nor a second swing.
+    fn rolled(&self, _g: &mut Gate, _to: usize, _kind: Attack, _alone: bool) {}
+    // styles/vigil.rs
+    /// The hero in control spends the action on the guard that now stands.
+    fn guards(&self, _g: &mut Gate) {}
 }
 
 /// The relics come first, then what has woken, then the styles of the gems.
@@ -154,6 +167,13 @@ pub(super) const PARTS: &[&dyn Part] = &[
     &answers::Answers,
     &blows::Blows,
     &bargains::Bargains,
+    &heirs::Knot,
+    &heirs::Conrad,
+    &heirs::Finger,
+    &heirs::Pelt,
+    &heirs::Jacket,
+    &heirs::Bracelet,
+    &heirs::Hood,
     &styles::Hedge,
     &styles::Beats,
     &styles::Tide,
@@ -274,20 +294,27 @@ impl Gate {
         }
         let gifts = self.gift_dice(a.who, a.kind, a.now.used);
         let mut free = ATTACK_DICE.saturating_sub(gifts.iter().map(|&(_, n)| n).sum());
-        let mut shown = f.mods.relic.attack.iter_mut();
+        let mut rows = Vec::new();
         for (why, n) in d.attack {
             let n = n.min(free as i8);
             free -= n.max(0) as u8;
-            // Three lines is what the breakdown holds, and only those count.
-            if n != 0
-                && let Some(row) = shown.next()
-            {
-                *row = Some((why, n));
-                if n > 0 {
-                    f.mods.attack_bonus += n as u8;
-                } else {
-                    f.mods.attack_penalty += n.unsigned_abs();
-                }
+            if n != 0 {
+                rows.push((why, n));
+            }
+        }
+        // Three lines is what the breakdown holds, and only those count. A price
+        // is never the one that goes.
+        while rows.len() > f.mods.relic.attack.len()
+            && let Some(last) = rows.iter().rposition(|&(_, n)| n > 0)
+        {
+            rows.remove(last);
+        }
+        for (row, (why, n)) in f.mods.relic.attack.iter_mut().zip(rows) {
+            *row = Some((why, n));
+            if n > 0 {
+                f.mods.attack_bonus += n as u8;
+            } else {
+                f.mods.attack_penalty += n.unsigned_abs();
             }
         }
         f.mods.relic.damage = d
@@ -296,6 +323,7 @@ impl Gate {
             .filter(|&(_, n)| n > 0);
         f.mods.relic.harmless = d.harmless;
         f.mods.relic.bypass = d.bypass;
+        f.mods.relic.precise = d.precise;
     }
 
     /// A foe is about to strike the hero in control. Somebody may step in, and
@@ -311,10 +339,15 @@ impl Gate {
         if kind.ranged() || kind == Attack::Crush || ambush || gripped {
             return;
         }
-        let found = PARTS.iter().find_map(|p| p.meets(self, who, HERO));
-        let Some((to, item)) = found.filter(|&(to, _)| self.may_meet(h, who, to, kind)) else {
+        let found = PARTS
+            .iter()
+            .filter_map(|p| p.meets(self, who, HERO))
+            .find(|&(to, _)| self.may_meet(h, who, to, kind));
+        let Some((to, item)) = found else {
             return;
         };
+        // A stone offers no more than the guard its wearer already holds.
+        let stone = item.cut().is_some();
         let settled = self.units[who].condition.settled;
         let meant = self.units[HERO].person;
         self.take_control(to);
@@ -324,13 +357,23 @@ impl Gate {
         if self.maneuver() != kind
             || !self.can_hit(h, who, HERO, kind)
             || self.offense(who, kind, HERO).attack_pool(kind) == 0
+            || stone && self.guard_holds(who, kind).is_none()
         {
             self.units[who].condition.settled = settled;
             self.take_control(to);
             return;
         }
         self.units[who].condition.relics.passed = meant;
-        let line = format!("steps in front of {}", self.units[to].name());
+        if item == Item::Jacket {
+            self.lent_jacket(to);
+        }
+        let name = self.units[to].name();
+        let line = if stone {
+            self.note_met(HERO);
+            format!("Takes the blow meant for {name}")
+        } else {
+            format!("steps in front of {name}")
+        };
         self.relic_log(HERO, item, Some(who), line);
     }
     /// This companion can stand in for the hero in control against this blow.
@@ -353,6 +396,22 @@ impl Gate {
             self.spare_friend(hit.who, hit.to, s);
         }
     }
+    /// The hero in control has rolled a whole attack.
+    pub(in crate::gate) fn relic_rolled(&mut self, to: usize, kind: Attack, alone: bool) {
+        if self.relics_about() {
+            for p in PARTS {
+                p.rolled(self, to, kind, alone);
+            }
+        }
+    }
+    /// The hero in control spends the action on a defence.
+    pub(in crate::gate) fn relic_guards(&mut self) {
+        if self.relics_about() {
+            for p in PARTS {
+                p.guards(self);
+            }
+        }
+    }
     /// Blows have done their work, in the order in which they were struck.
     pub(in crate::gate) fn relics_settled(&mut self, h: &Handle, blows: &[Blow]) {
         for b in blows {
@@ -372,7 +431,12 @@ impl Gate {
     }
     /// The player ends a turn without having done anything with it.
     pub(in crate::gate) fn relic_pass(&mut self) {
-        if !self.hero().acted && self.rules.extra.is_none() && !self.goes_on() {
+        if !self.hero().acted
+            && self.rules.extra.is_none()
+            && !self.goes_on()
+            && !self.hero().condition.powers.late
+            && !self.second_turn(HERO)
+        {
             self.rules.over = Some(Turn::Passed);
         }
     }
@@ -429,6 +493,7 @@ impl Gate {
                 p.over(self);
             }
         }
+        self.marks_over();
         let team = self.team();
         for (i, u) in self.units.iter_mut().enumerate() {
             u.condition.relics = State::default();

@@ -53,6 +53,11 @@ impl Wild {
 }
 
 impl Unit {
+    /// An animal can still be told to wait, even when distracted.
+    pub(in crate::gate) fn already_commanded(&self, round: u32) -> bool {
+        let obeys = self.beast() && !self.condition.powers.magic.defiant;
+        self.wild().swarm > 0 || self.wild().obey || !obeys && self.condition.distracted_in(round)
+    }
     pub(in crate::gate) fn wild(&self) -> &Wild {
         &self.condition.powers.magic.wild
     }
@@ -132,15 +137,7 @@ impl Gate {
         let to = self.focus_foe().map(|k| &self.units[k]);
         match a {
             Whisper if w.whispered => Some("One command per round."),
-            Whisper
-                if to.is_some_and(|t| {
-                    // An animal can still be told to wait.
-                    let obeys = t.beast() && !t.condition.powers.magic.defiant;
-                    t.wild().swarm > 0
-                        || t.wild().obey
-                        || !obeys && t.condition.distracted_in(self.round)
-                }) =>
-            {
+            Whisper if to.is_some_and(|t| t.already_commanded(self.round)) => {
                 Some("Already distracted.")
             }
             Call if w.tried => Some("Once per fight."),

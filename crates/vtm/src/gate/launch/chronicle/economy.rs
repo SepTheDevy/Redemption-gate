@@ -25,7 +25,7 @@ impl JourneyAudit {
         // The way back out of the mines compares the whole bag.
         if self.phase == 29
             || g.phase != Phase::Explore
-            || g.panel != Panel::World
+            || g.shown_panel() != Panel::World
             || g.cinematic()
             || g.reload.is_some()
             || !g.ready()
@@ -95,14 +95,18 @@ impl JourneyAudit {
                 if let Some(frame) = self.frame("flask") {
                     return Ok(Some(frame));
                 }
-                let (x, y) = position(g, give)?;
-                input.inject(Injection::MouseMove { x, y }, t);
+                if !g.new_screen() {
+                    let (x, y) = position(g, give)?;
+                    input.inject(Injection::MouseMove { x, y }, t);
+                }
             }
             3 => {
                 if let Some(frame) = self.frame("share") {
                     return Ok(Some(frame));
                 }
-                click_action(g, input, give, t)?;
+                if !self.giving(g, input, t, who, item)? {
+                    return Ok(None);
+                }
             }
             4 => {
                 if c.bag.count(item) + 1 != before.bag.count(item)
@@ -204,7 +208,7 @@ impl JourneyAudit {
             self.finished = true;
             return Ok(None);
         }
-        if g.panel != Panel::Training {
+        if g.shown_panel() != Panel::Training {
             if v.pool < 11 && g.usable(Action::Item(Item::Flask)) {
                 g.act(h, Action::Item(Item::Flask));
                 return Ok(None);
@@ -282,7 +286,7 @@ impl JourneyAudit {
             [(0, 80), (5, 120), (9, 50), (11, 60)]
         };
         let saved = || Campaign::read(&g.saves.as_ref().unwrap().join("autosave.json"));
-        if g.panel == Panel::World {
+        if g.shown_panel() == Panel::World {
             if self.detour == 4 && self.restored == 1 {
                 g.act(h, Action::Focus(Person::Pink));
                 self.detour += 1;
@@ -325,7 +329,7 @@ impl JourneyAudit {
             }
             return self.interact(g, h, Coffin);
         }
-        if g.panel != Panel::Training || !g.at_coffin() {
+        if g.shown_panel() != Panel::Training || !g.at_coffin() {
             return Err(format!("Training unavailable / {}", g.note));
         }
         if self.detour == 4 {
@@ -387,7 +391,7 @@ impl JourneyAudit {
         self.gate = false;
         self.detour += 1;
         if self.detour == 6 {
-            g.act(h, Action::Close);
+            press(input, Dik::ESCAPE, t);
         }
         Ok(None)
     }
@@ -513,7 +517,7 @@ impl JourneyAudit {
             || i == 103
                 && (!self.snapshots.contains("warehouse-103")
                     || self.check_turns && !self.snapshots.contains("covered"))
-            || g.panel != Panel::World
+            || g.shown_panel() != Panel::World
             || !g.action_free()
             || !g.ready()
         {
@@ -564,7 +568,7 @@ impl JourneyAudit {
             return Ok(None);
         }
         let c = &g.campaign;
-        if g.panel == Panel::Training {
+        if g.shown_panel() == Panel::Training {
             if !g.at_coffin() {
                 return Err("Recovery away from a haven".into());
             }
@@ -576,7 +580,7 @@ impl JourneyAudit {
                 .min(v.pool.saturating_sub(1) / 5);
             if n == 0 {
                 self.snapshots.insert(format!("ready-{:?}", c.party.lead));
-                g.act(h, Action::Close);
+                press(input, Dik::ESCAPE, t);
             } else if let Some(tag) = self.frame(&format!(
                 "recover-{marker}-{:?}-{}",
                 c.party.lead, f.aggravated
@@ -689,7 +693,7 @@ impl JourneyAudit {
     /// the two builds without giving them any items, blood or refunds.
     pub(super) fn advance_at_haven(&mut self, g: &mut Gate, h: &Handle) -> bool {
         if (self.coverage == 0 && !matches!(self.phase, 52 | 53))
-            || g.panel != Panel::Training
+            || g.shown_panel() != Panel::Training
             || !g.at_coffin()
         {
             return false;

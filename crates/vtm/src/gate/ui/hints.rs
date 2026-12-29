@@ -161,7 +161,7 @@ const HINTS: &[Hint] = &[
     },
     Hint {
         id: "leader",
-        text: "Click a portrait to lead with that person.",
+        text: "Click a portrait to lead. Ctrl-drag to pick a group.",
         key: None,
         icon: Sign::Person,
         at: Some(Part::Party),
@@ -170,7 +170,7 @@ const HINTS: &[Hint] = &[
     },
     Hint {
         id: "camera",
-        text: "Drag with the middle button to turn the view.",
+        text: "Drag with the middle button to turn or tilt the view.",
         key: None,
         icon: Sign::MouseWheel,
         at: None,

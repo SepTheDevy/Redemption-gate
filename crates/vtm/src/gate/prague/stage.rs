@@ -1,8 +1,42 @@
 //! Play the opening and conversations inside the existing tactical session.
 //! A scene owns its camera and voice only while it is on screen.
 use super::dialogue::{self, Cue, Talk};
-use super::intro::Intro;
+use super::intro::{Film, Intro};
+mod angles;
+mod choreography;
+mod reel;
+mod window;
+#[cfg(test)]
+pub(super) fn check_cameras(
+    install: &Install,
+    cue: Cue,
+    conversation: &vtm_formats::conv::Conversation,
+    seen: &mut std::collections::BTreeSet<&'static str>,
+) {
+    for (event, part) in conversation.events.iter().enumerate() {
+        for (index, _) in part.nodes.iter().enumerate() {
+            if let Some((name, speed)) = angles::track(cue, event, index)
+                && seen.insert(name)
+            {
+                assert!(speed.is_finite() && speed > 0.);
+                let path = path::load(&install.res, &install.fs, name.as_bytes())
+                    .unwrap_or_else(|e| panic!("{cue:?} {name}: {e}"));
+                assert!(!path.keys.is_empty());
+                for t in [0., path.end_time * 0.5, path.end_time] {
+                    let (p, a, _) = path::pose_at(&path, t);
+                    assert!(
+                        p.into_iter()
+                            .chain([a.pitch, a.roll, a.yaw])
+                            .all(f32::is_finite),
+                        "{cue:?}: non-finite camera {name} at {t}"
+                    );
+                }
+            }
+        }
+    }
+}
 use super::*;
+use reel::Before;
 use std::path::Path;
 use vtm_formats::voice::VoiceTables;
 use vtm_game::{
@@ -56,6 +90,13 @@ pub(in crate::gate) struct Stage {
     posed: bool,
     pub(in crate::gate) gear_ms: u32,
     pub(in crate::gate) cell_ms: u32,
+    pub(in crate::gate) window_ms: u32,
+    before: Option<Before>,
+    shot_ms: u32,
+    water_continues: bool,
+    line_ms: u32,
+    scene_prop: Option<i32>,
+    track: Option<&'static str>,
     pub(in crate::gate) change_ms: u32,
     pub(in crate::gate) castle_ms: u32,
     pub(in crate::gate) ship_ms: u32,
@@ -99,6 +140,7 @@ impl Stage {
             || !self.credits.is_empty()
             || self.view != 0
             || self.change_ms > 0
+            || self.before.is_some()
             || self.castle_ms > 0
             || self.ship_ms > 0
             || self.lift_ms > 0
@@ -225,7 +267,8 @@ impl Gate {
         }
         if let Some(end) = c.journey.story.cathedral.ending {
             self.story.film = Some(
-                Intro::open(&root.join(format!("Video/{}.rgv", end.file())))
+                Film::Ending(end)
+                    .open(root)
                     .map_err(|e| format!("{} film: {e}", end.file()))?,
             );
         } else if let Some(cue) = final_cue {
@@ -234,21 +277,24 @@ impl Gate {
             self.story.cathedral_ms = 1;
         } else if c.journey.room == Place(92) && c.journey.story.voyage.dream {
             self.story.film = Some(
-                Intro::open(&root.join("Video/NYC.rgv"))
+                Film::NewYork
+                    .open(root)
                     .map_err(|e| format!("New York film: {e}"))?,
             );
         } else if c.journey.room == Place(74) && c.journey.story.castle.fallen {
             self.story.film = Some(
-                Intro::open(&root.join("Video/Awakening.rgv"))
+                Film::Awakening
+                    .open(root)
                     .map_err(|e| format!("Awakening film: {e}"))?,
             );
         } else if c.journey.room == Place(43) && !c.journey.story.tower.sunrise {
             self.story.film = Some(
-                Intro::open(&root.join("Video/Sunrise.rgv"))
+                Film::Sunrise
+                    .open(root)
                     .map_err(|e| format!("Sunrise film: {e}"))?,
             );
         } else if c.journey.room == Refuge && c.vitae().is_none() {
-            match Intro::open(&root.join("Video/Embrace.rgv")) {
+            match Film::Embrace.open(root) {
                 Ok(film) => self.story.film = Some(film),
                 Err(e) => {
                     log::warn!("Embrace film unavailable ({e}). Continuing with Ecaterina.");
@@ -257,17 +303,18 @@ impl Gate {
                 }
             }
         } else if c.journey.room == Patrol && !c.journey.watch.sunset {
-            match Intro::open(&root.join("Video/Sunset.rgv")) {
+            match Film::Sunset.open(root) {
                 Ok(film) => self.story.film = Some(film),
                 Err(e) => {
                     log::warn!("Sunset unavailable ({e})");
                     self.campaign.journey.watch.sunset = true;
+                    self.story.before = Some(Before::ClockTower);
                     self.note = self.campaign.objective().into();
                     return Ok(());
                 }
             }
         } else if beginning {
-            match Intro::open(&root.join("Video/Prague.rgv")) {
+            match Film::Prague.open(root) {
                 Ok(intro) => self.story.film = Some(intro),
                 Err(e) => {
                     log::warn!(
@@ -287,6 +334,11 @@ impl Gate {
                 Mines if c.done() && c.journey.oath.is_some() && !c.journey.farewell => {
                     Some(Cue::Ending)
                 }
+                _ => None,
+            };
+            self.story.before = match (c.journey.room, self.story.queued) {
+                (LastWalk, _) if c.at.is_none() => Some(Before::Embrace),
+                (Refuge, Some(Cue::Awaken)) => Some(Before::Water),
                 _ => None,
             };
         }
@@ -832,6 +884,9 @@ impl Gate {
         self.cathedral_shot(h, cue);
         self.factory_shot(h, cue);
         self.warehouse_shot(h, cue);
+        if let Some(mark) = angles::mark(cue) {
+            self.pose_company(h, Some(mark));
+        }
         self.hud.pinned = None;
         self.story.shop = None;
         self.story.queued = None;
@@ -929,6 +984,8 @@ impl Gate {
             return;
         };
         self.heart_motion(h, &talk);
+        self.story.line_ms = 0;
+        let staged = self.stage_node(h, &talk);
         if talk.cue == Cue::OrsiToss && talk.delay && talk.pauses == 2 {
             h.run(|r, i| {
                 r.gone[106] = true;
@@ -952,7 +1009,7 @@ impl Gate {
                 self.castle_shot(h, talk.line);
             }
 
-            let guid = if self.cathedral_camera(h, talk.cue, talk.line) {
+            let guid = if staged || self.cathedral_camera(h, talk.cue, talk.line) {
                 h.run(|r, _| r.guid(actor))
             } else if talk.cue == Cue::OrsiToss && talk.line == 3 {
                 self.opening_sound("window_break", [0., 388., 1656.], 0.36);
@@ -975,55 +1032,6 @@ impl Gate {
                 id
             } else if talk.cue == Cue::OrsiToss && talk.line == 2 {
                 h.run(|r, _| r.guid(actor))
-            } else if talk.line == 1
-                && matches!(
-                    talk.cue,
-                    Cue::OrsiToss | Cue::Chamber | Cue::AttachTrans | Cue::MeetDev | Cue::GetCodes
-                )
-            {
-                h.run(|r, i| {
-                    let name: &[u8] = match talk.cue {
-                        Cue::OrsiToss => b"OrsiToss.ncp",
-                        Cue::Chamber => b"Underprince.ncp",
-                        Cue::AttachTrans => b"Transponder.ncp",
-                        _ => b"DevNullOverhead.ncp",
-                    };
-                    r.camera.play_path(
-                        path::load(&i.res, &i.fs, name),
-                        1.,
-                        path::PathCaller {
-                            instance: 0,
-                            viewer: 0,
-                        },
-                    );
-                    r.guid(actor)
-                })
-            } else if matches!(
-                talk.cue,
-                Cue::WarRoom | Cue::EtriusFirst | Cue::Arcanulum | Cue::MountainMob
-            ) && talk.line == 1
-            {
-                h.run(|r, i| {
-                    let p = path::load(
-                        &i.res,
-                        &i.fs,
-                        match talk.cue {
-                            Cue::MountainMob => b"VYSM_Mob.ncp",
-                            Cue::EtriusFirst => b"HexEtriusAppear.ncp",
-                            Cue::Arcanulum => b"HHX1Arcanulum.ncp",
-                            _ => b"TEU2MapRoom.ncp",
-                        },
-                    );
-                    r.camera.play_path(
-                        p,
-                        1.,
-                        path::PathCaller {
-                            instance: 0,
-                            viewer: 0,
-                        },
-                    );
-                    r.guid(actor)
-                })
             } else {
                 self.frame_speaker(h, actor, listener)
             };
@@ -1104,6 +1112,13 @@ impl Gate {
             }
             return;
         }
+        if self.play_before(
+            h,
+            dt,
+            matches!(command, Some(Action::Skip | Action::Advance)),
+        ) {
+            return;
+        }
         if self.story.cathedral_ms > 0 {
             self.cathedral_tick(h, dt, command == Some(Action::Skip));
             return;
@@ -1179,31 +1194,24 @@ impl Gate {
         {
             return;
         }
+        if self.story.queued == Some(Cue::MissingWindow)
+            && !self.missing_window(h, dt, command == Some(Action::Skip))
+        {
+            return;
+        }
         if let Some(cue) = self.story.queued.take() {
             self.start_talk(h, cue);
             return;
         }
         if let Some(intro) = &self.story.film {
-            let duration = intro.duration();
+            let (film, duration) = (intro.film, intro.duration());
             if self.story.elapsed == 0 {
                 self.story.level(h, 0.);
-                let audio: &[u8] = if let Some(end) = self.campaign.journey.story.cathedral.ending {
-                    end.sound()
-                } else if self.campaign.journey.room == Place(92) {
-                    b"NYC.mp3"
-                } else if self.campaign.journey.room == Place(74) {
-                    b"Awakening.mp3"
-                } else if self.campaign.journey.room == Place(43) {
-                    b"Sunrise.mp3"
-                } else if self.campaign.journey.room == Refuge {
-                    b"Embrace.mp3"
-                } else if self.campaign.journey.room == Patrol {
-                    b"Sunset.mp3"
-                } else {
-                    b"PragueOverture.mp3"
-                };
+                let (name, audio) = film.tracks();
                 if self.story.play(h, audio, None, false).is_none() {
-                    log::warn!("Prague soundtrack unavailable. Check the prepared intro media.");
+                    log::warn!("{name} soundtrack unavailable. Check the prepared movie media.");
+                } else {
+                    log::info!("Playing {name} with sound ({duration} ms)");
                 }
             }
             self.story.elapsed = self.story.elapsed.saturating_add(dt.max(1));
@@ -1211,7 +1219,7 @@ impl Gate {
                 self.story.silence(h);
                 self.story.film = None;
                 self.story.level(h, 1.);
-                if self.campaign.journey.story.cathedral.ending.is_some() {
+                if matches!(film, Film::Ending(_)) {
                     self.story.elapsed = 0;
                     self.story.credits = h.run(|_, i| dialogue::credits(i)).unwrap_or_default();
                     if self.story.credits.is_empty() {
@@ -1220,7 +1228,7 @@ impl Gate {
                     }
                     return;
                 }
-                if self.campaign.journey.room == Place(92) {
+                if film == Film::NewYork {
                     self.story.elapsed = 0;
                     self.reload = self.snapshot().land();
                     if self.reload.is_none() {
@@ -1228,7 +1236,7 @@ impl Gate {
                     }
                     return;
                 }
-                if self.campaign.journey.room == Place(74) {
+                if film == Film::Awakening {
                     self.story.elapsed = 0;
                     self.reload = self.snapshot().to_london();
                     if self.reload.is_none() {
@@ -1236,24 +1244,27 @@ impl Gate {
                     }
                     return;
                 }
-                if self.campaign.journey.room == Place(43) {
+                if film == Film::Sunrise {
                     self.story.elapsed = 0;
                     self.campaign.journey.story.tower.sunrise = true;
                     self.start_clock(h);
                     self.save(false);
                     return;
                 }
-                if self.campaign.journey.room == Refuge {
+                if film == Film::Embrace {
                     self.complete_embrace();
                     return;
                 }
-                if self.campaign.journey.room == Patrol {
+                if film == Film::Sunset {
                     self.campaign.journey.watch.sunset = true;
                     self.story.elapsed = 0;
+                    self.story.before = Some(Before::ClockTower);
                     self.save(false);
                     return;
                 }
-                self.opening_pan(h, if command == Some(Action::Skip) { 3 } else { 1 });
+                // Consume a skip on the film. The following in-engine shot
+                // must receive its own press, just as on a natural handoff.
+                self.opening_pan(h, 1);
                 self.story.elapsed = 1;
             }
             return;
@@ -1283,14 +1294,7 @@ impl Gate {
                         .unwrap_or(true)
             };
             if command.is_some() || done {
-                self.opening_pan(
-                    h,
-                    if command == Some(Action::Skip) {
-                        3
-                    } else {
-                        index + 1
-                    },
-                );
+                self.opening_pan(h, index + 1);
                 self.story.elapsed = 1;
             }
             return;
@@ -1300,6 +1304,9 @@ impl Gate {
                 self.trade(h, v, cmd);
             }
             return;
+        }
+        if command.is_none() {
+            self.stage_timer(h, dt);
         }
         if let Some(talk) = &mut self.story.talk {
             talk.timer = talk.timer.saturating_sub(dt);
@@ -1369,6 +1376,14 @@ impl Gate {
     }
 
     fn finish_talk(&mut self, h: &Handle, cue: Cue, branch: &[u8], result: i32) {
+        self.restore_dialogue_set(h, cue);
+        self.story.track = None;
+        if angles::mark(cue).is_some() {
+            self.pose_company(h, None);
+        }
+        if std::mem::take(&mut self.story.water_continues) {
+            self.release_shot(h);
+        }
         if matches!(cue, Cue::BarterHeart | Cue::HeartChoice | Cue::FindHeart) {
             self.pose_company(h, None);
             h.run(|r, _| {

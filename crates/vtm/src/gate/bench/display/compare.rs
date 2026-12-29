@@ -5,7 +5,7 @@ use inventory::Bag;
 
 const ROW_NAMES: [&str; 9] = [
     "Attack",
-    "Base damage",
+    "Hit damage",
     "Parry",
     "Block",
     "Dodge",
@@ -56,7 +56,8 @@ fn forecast(
     let series = std::array::from_fn(|i| {
         f.mods.kit.beat = ((clock % 5 + i as u32) % 5) as u8;
         f.mods.kit.first = round + i as u32 == 1;
-        transfer::numbers(f, a)
+        let totals = transfer::numbers(f, a);
+        std::array::from_fn(|n| totals[n])
     });
     (series, label)
 }
@@ -145,7 +146,7 @@ impl Gate {
                 };
                 let hint = match i {
                     0 => "First body attack against an unhurt target.",
-                    1 => "Weapon rating and Potence before net successes.",
+                    1 => "Damage with one success left after defense, including wounds.",
                     2..=4 => "First defense, without earlier defense penalties.",
                     5 | 6 => "Body hit without piercing or armour bypass.",
                     7 => "Add a d10 to this rating.",

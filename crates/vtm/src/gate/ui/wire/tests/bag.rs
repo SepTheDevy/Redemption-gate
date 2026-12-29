@@ -497,6 +497,23 @@ fn the_list_opens_and_closes() {
     assert_eq!(t.g.panel, Panel::World);
 }
 #[test]
+fn two_clicks_in_one_picture_leave_the_bag_ready() {
+    let mut t = world(Fill::Plain, |_| {});
+    let me = lead(&t);
+    let held = on(&t, me, Slot::Main).unwrap();
+    let weapon = place(&t, Slot::Main);
+    t.over(weapon);
+    for _ in 0..2 {
+        t.button(LEFT, true);
+        t.button(LEFT, false);
+    }
+    t.frame();
+    t.wait(FRAME * 2);
+    assert_eq!(on(&t, me, Slot::Main), None, "{}", t.g.note);
+    assert!(!listed(&t), "the chooser covered the removed weapon");
+    let _ = thing(&t, me, |i| i == held);
+}
+#[test]
 fn a_double_click_takes_off_and_puts_on() {
     let mut t = world(Fill::Plain, |_| {});
     let me = lead(&t);
@@ -560,7 +577,9 @@ fn what_cannot_be_worn_says_why() {
     let at = t.middle(Id::Row(List::Fits, 0));
     t.to(at);
     for _ in 0..60 {
-        if t.g.ui.spots.iter().any(|s| s.id == row) {
+        // A clipped sliver at the edge can scroll out again while the
+        // wheel settles. Wait for the text and the reason to fit.
+        if t.g.ui.spots.iter().any(|s| s.id == row && s.rect[3] >= 32.) {
             break;
         }
         t.wheel(-1.);

@@ -12,7 +12,49 @@ mod route;
 #[cfg(test)]
 mod tests;
 
+/// A script that skips ahead still has to meet every normal checkpoint rule.
+/// Use the actual party, journal, training and prior victories for that leg.
+pub(in crate::gate) fn chapter(n: u8) -> Option<Campaign> {
+    let room = prague::Room::Place(n);
+    let mut branch = None;
+    let direct = route::play(|c, _| {
+        if c.journey.room == room && c.valid() {
+            return true;
+        }
+        // The abbreviated route jumps across connecting streets. Walk the
+        // actual links to optional rooms without crossing a sealed door.
+        if branch.is_none()
+            && let prague::Room::Place(at) = c.journey.room
+        {
+            let story = &c.journey.story;
+            let mut queue = std::collections::VecDeque::from([at]);
+            let mut seen = std::collections::BTreeSet::from([at]);
+            'search: while let Some(from) = queue.pop_front() {
+                for (_, to, entry) in prague::Room::Place(from).exits() {
+                    let prague::Room::Place(to) = to else {
+                        continue;
+                    };
+                    if story.sealed(from, to).is_some() || !seen.insert(to) {
+                        continue;
+                    }
+                    if to == n {
+                        let visit = c.clone().enter(room, entry);
+                        if visit.valid() {
+                            branch = Some(visit);
+                        }
+                        break 'search;
+                    }
+                    queue.push_back(to);
+                }
+            }
+        }
+        false
+    });
+    direct.or(branch)
+}
+
 /// Christof, Wilhem and Serena at their haven, as the save check wants them.
+#[cfg(test)]
 pub(in crate::gate) fn at_home() -> Campaign {
     route::play(|c, _| c.party.has(Serena) && c.journey.room == prague::Room::Place(17))
         .unwrap_or_default()
@@ -20,6 +62,7 @@ pub(in crate::gate) fn at_home() -> Campaign {
 
 /// The party of an ordinary player at the door of this fight. Its room is
 /// untouched: nobody there is beaten and nothing has been earned yet.
+#[cfg(test)]
 pub(super) fn campaign(e: &Encounter) -> Campaign {
     // Some groups never stand together in the story. Take whoever is first.
     let mut c = route::walk(e, |open| e.foes.iter().all(|k| open.contains(k)))
@@ -30,10 +73,12 @@ pub(super) fn campaign(e: &Encounter) -> Campaign {
 }
 
 /// The campaign at the first beat of the story that a test asks for.
+#[cfg(test)]
 pub(in crate::gate) fn story(suits: impl Fn(&Campaign) -> bool) -> Campaign {
     route::play(|c, _| suits(c)).expect("a beat of the story")
 }
 /// The whole story. `visit` may have a hand in it before every beat.
+#[cfg(test)]
 pub(in crate::gate) fn retell(mut visit: impl FnMut(&mut Campaign)) {
     route::play(|c, _| {
         visit(c);
@@ -63,6 +108,7 @@ fn with<T>(c: &mut Campaign, who: Person, f: impl FnOnce(&mut Campaign) -> T) ->
 /// their legs with one or two open wounds and a third to half of their blood,
 /// but with four to twenty flasks. Here the flasks are few and the blood is
 /// three quarters full.
+#[cfg(test)]
 fn arrive(c: &mut Campaign) {
     // The game itself sets the first night, and the morning heals all of it.
     if c.journey.room == prague::Room::Night
@@ -94,15 +140,33 @@ fn arrive(c: &mut Campaign) {
 
 /// Old finds and plain weapons for each member in party order. Nobody has to be
 /// there for the last sets.
+#[cfg(test)]
 pub(super) fn gear(c: &mut Campaign, sets: &[Vec<Item>]) {
     for (who, items) in members(c).into_iter().zip(sets) {
         kit::gear(c, who, items);
     }
 }
 
+#[cfg(test)]
+/// Everything they own follows the rules from before edition 1, so a report
+/// stays comparable with those of earlier versions.
+pub(super) fn old_gear(c: &mut Campaign) {
+    for who in members(c) {
+        with(c, who, |c| {
+            for p in &mut c.bag.pieces.0 {
+                p.edition = 0;
+            }
+        });
+    }
+    for p in &mut c.stored.0 {
+        p.edition = 0;
+    }
+}
+
 /// The same party deep into a long stretch without a haven. Aggravated wounds
 /// do not close on the road. Nothing else changes, so a fight that goes worse
 /// goes worse for the wounds.
+#[cfg(test)]
 pub(super) fn wear(c: &mut Campaign) {
     for who in members(c) {
         with(c, who, |c| {

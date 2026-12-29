@@ -134,6 +134,7 @@ impl Campaign {
         wilhem.at = pink.at;
         *pink = wilhem;
         next.journey.story.warehouse.exposed = true;
+        next.bring_heirlooms();
         next.valid().then_some(next)
     }
 }

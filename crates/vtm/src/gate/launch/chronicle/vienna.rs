@@ -50,12 +50,12 @@ impl JourneyAudit {
             }
             return self.lines(g, input, t);
         }
-        if g.panel == Panel::Training {
+        if g.shown_panel() == Panel::Training {
             if let Some(f) = self.frame("church") {
                 return Ok(Some(f));
             }
             self.detour = 1;
-            g.act(h, Action::Close);
+            press(input, Dik::ESCAPE, t);
             return Ok(None);
         }
         if !g.ready() {

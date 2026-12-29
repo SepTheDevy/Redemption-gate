@@ -163,14 +163,19 @@ pub(in crate::gate::launch) fn zones(g: &Gate) -> Vec<([i32; 4], Action)> {
     let units = |(r, a)| (g.hud.units(r), a);
     g.clickable().into_iter().map(units).collect()
 }
-pub(super) fn hit(g: &Gate, at: Point) -> Option<Action> {
+pub(in crate::gate::launch) fn hit(g: &Gate, at: Point) -> Option<Action> {
     if g.new_screen() && !g.hud.over_card(at) {
         return g.click_gives(g.hud.pixel(at));
     }
     g.hud.hit(at)
 }
 /// A point where a press really reaches this copy, or nothing if it is covered.
-pub(super) fn reach(g: &Gate, r: [i32; 4], a: Action, (sw, sh): Point) -> Option<Point> {
+pub(in crate::gate::launch) fn reach(
+    g: &Gate,
+    r: [i32; 4],
+    a: Action,
+    (sw, sh): Point,
+) -> Option<Point> {
     let [x, y, w, h] = r;
     // The middle first, then a grid for boxes with something lying on them.
     [4, 2, 6, 1, 7, 3, 5]
@@ -206,8 +211,9 @@ pub(super) fn region(g: &Gate, name: &str, copy: Option<usize>) -> Result<Point,
     }
 }
 /// Where a press reaches a cell, a row or a button of the new windows.
-pub(super) fn place(g: &Gate, name: &str) -> Result<Point, String> {
-    let own = |s: &&Spot| same(&s.id, name);
+pub(in crate::gate::launch) fn place(g: &Gate, name: &str) -> Result<Point, String> {
+    let name = squeezed(name);
+    let own = |s: &&Spot| same(&s.id, &name);
     let mut all = g.ui.spots.iter().filter(own).peekable();
     if all.peek().is_none() {
         return Err(format!("no spot \"{name}\" in the picture"));
@@ -222,7 +228,7 @@ pub(super) fn place(g: &Gate, name: &str) -> Result<Point, String> {
     open.last()
         .ok_or_else(|| format!("\"{name}\" is covered or off the screen"))
 }
-fn unit(g: &Gate, i: usize) -> Result<Point, String> {
+pub(in crate::gate::launch) fn unit(g: &Gate, i: usize) -> Result<Point, String> {
     let u = &g.units[i];
     let mut middle = u.at;
     middle[2] += METRE * 0.8;
@@ -232,8 +238,11 @@ fn unit(g: &Gate, i: usize) -> Result<Point, String> {
         .screen(middle)
         .ok_or_else(|| format!("{} is behind the camera", u.name()))?;
     // A companion in the world answers with the change of the leader.
-    let hits =
-        |a: Action| a == Action::Target(i) || u.person.is_some_and(|p| a == Action::Focus(p));
+    let hits = |a: Action| {
+        a == Action::Target(i)
+            || matches!(a, Action::Against(j, _) if j == i)
+            || u.person.is_some_and(|p| a == Action::Focus(p))
+    };
     if hit(g, p).is_some_and(hits) {
         return Ok(p);
     }

@@ -144,14 +144,13 @@ impl Gate {
     }
     pub(super) fn servants(&self, p: Person) -> usize {
         let j = &self.campaign.journey;
-        if self.campaign.dots(p, training::BONE) < 3 {
-            return 0;
-        }
+        let knows = self.campaign.dots(p, training::BONE) >= 3;
+        let borrowed = self.borrowed_servant(p);
         j.story
             .mortis
             .dead
             .iter()
-            .filter(|d| d.raised && j.room == Place(d.room))
+            .filter(|d| d.raised && j.room == Place(d.room) && (knows || borrowed == Some(d.key)))
             .count()
     }
     pub(super) fn visible_remains(&self, h: &Handle) -> bool {
@@ -306,17 +305,7 @@ impl Gate {
             {
                 let n = raised.len();
                 for (order, i) in raised.into_iter().enumerate() {
-                    let d = &mut self.campaign.journey.story.mortis.dead[i];
-                    d.raised = true;
-                    if let Some(id) = h.run(|r, _| {
-                        aftermath::revive(r, d.key);
-                        r.gone[d.key] = false;
-                        world::place(r, d.key, d.at);
-                        r.guid(d.key)
-                    }) {
-                        self.rise_pose(h, id);
-                        self.raising_cue(id, order == 0);
-                    }
+                    self.raise_body(h, i, order == 0);
                 }
                 self.message(format!("Shambling Hordes   /   {n} raised   /   1 blood"));
             } else {
@@ -326,10 +315,70 @@ impl Gate {
         }
         self.save(false);
     }
+    fn raise_body(&mut self, h: &Handle, i: usize, first: bool) {
+        let d = &mut self.campaign.journey.story.mortis.dead[i];
+        d.raised = true;
+        if let Some(id) = h.run(|r, _| {
+            aftermath::revive(r, d.key);
+            r.gone[d.key] = false;
+            world::place(r, d.key, d.at);
+            r.guid(d.key)
+        }) {
+            self.rise_pose(h, id);
+            self.raising_cue(id, first);
+        }
+    }
+
+    /// The Finger is subject to the same room limit as Shambling Hordes.
+    pub(super) fn raise_marked(&mut self, h: &Handle, key: usize) -> bool {
+        let j = &self.campaign.journey;
+        let bodies = &j.story.mortis.dead;
+        if bodies
+            .iter()
+            .filter(|d| d.raised && j.room == Place(d.room))
+            .count()
+            >= 4
+        {
+            return false;
+        }
+        let Some(i) = bodies
+            .iter()
+            .position(|d| j.room == Place(d.room) && d.key == key && !d.raised)
+        else {
+            return false;
+        };
+        self.raise_body(h, i, true);
+        true
+    }
+
+    pub(super) fn lay_servant(&mut self, h: &Handle, key: usize) {
+        let j = &mut self.campaign.journey;
+        let Some(dead) = j
+            .story
+            .mortis
+            .dead
+            .iter_mut()
+            .find(|d| j.room == Place(d.room) && d.key == key && d.raised)
+        else {
+            return;
+        };
+        dead.raised = false;
+        dead.last = None;
+        if let Some(unit) = self.units.iter_mut().find(|u| u.key == key && !u.alive()) {
+            unit.at = dead.at;
+            if let Some(body) = aftermath::lay(h, unit) {
+                let fallen = &mut self.campaign.level_mut().fallen;
+                fallen.retain(|d| d.key != key);
+                fallen.push(body);
+            }
+        }
+    }
     // Servants act on their necromancer's initiative. They can approach up to three
     // metres, never through an obstacle, and each gets one punch per round.
     pub(super) fn command_dead(&mut self, h: &Handle) -> bool {
-        if !self.campaign.necromancer()
+        let knows = self.campaign.necromancer();
+        let borrowed = self.borrowed_servant(self.campaign.party.lead);
+        if (!knows && borrowed.is_none())
             || self.rules.surprise.is_some()
             || self.pending_wounds()
             || self.pending.is_some()
@@ -339,13 +388,12 @@ impl Gate {
         }
         let j = &self.campaign.journey;
         let serial = self.campaign.rounds;
-        let Some(i) = j
-            .story
-            .mortis
-            .dead
-            .iter()
-            .position(|d| d.raised && j.room == Place(d.room) && d.last != Some(serial))
-        else {
+        let Some(i) = j.story.mortis.dead.iter().position(|d| {
+            d.raised
+                && j.room == Place(d.room)
+                && d.last != Some(serial)
+                && (knows || borrowed == Some(d.key))
+        }) else {
             return false;
         };
         let d = &mut self.campaign.journey.story.mortis.dead[i];

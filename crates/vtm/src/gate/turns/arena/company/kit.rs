@@ -44,6 +44,7 @@ pub(super) fn wear(c: &mut Campaign, who: Person, items: &[Item]) {
 }
 /// Put these on with arrows or rounds for them. A gun is of use only to
 /// somebody who can shoot.
+#[cfg(test)]
 pub(super) fn gear(c: &mut Campaign, who: Person, items: &[Item]) {
     let shoots = with(c, who, |c| Gate::equipped_fighter(c, 0).mods.firearms > 0);
     for &i in items {

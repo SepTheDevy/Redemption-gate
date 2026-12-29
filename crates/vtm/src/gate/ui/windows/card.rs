@@ -145,7 +145,9 @@ impl Gate {
             owner,
             place: self.place_of(grid, &cell),
             big: large.into_iter().filter_map(part).collect(),
-            does: cell.item.description(true).to_owned(),
+            does: self
+                .gear_rule(cell.item, cell.piece)
+                .unwrap_or_else(|| cell.item.description(true).to_owned()),
             lore: "",
             changes: tried
                 .iter()

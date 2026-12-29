@@ -5,6 +5,7 @@ use super::forge::{mix, source};
 use super::gems::Family;
 use super::{District, Item, Piece};
 use Item::*;
+mod offers;
 
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(in crate::gate) struct Ledger {
@@ -42,6 +43,8 @@ impl Ledger {
     }
 }
 const FIRST: &str = "p1_sim1#126";
+/// The broadsword beside the bed. The scene puts it into the hand.
+const BEDSIDE: &str = "p1_cnvt@heirloom/60";
 
 /// Scene objects often use an NSD stem like `dock_33_1`, with no city code.
 /// Keep that exact key in the save ledger. Only the loot draw needs the
@@ -66,6 +69,11 @@ pub(in crate::gate) fn preview(seed: u64, id: &str, item: Item) -> Option<Piece>
     // saddle an unsuspecting mortal with a curse.
     if id.contains("@heirloom/") {
         p.curse = None;
+    }
+    // Nor with a bargain. All writing follows from the mark, so the sword gets
+    // the next mark without one.
+    while id.starts_with(BEDSIDE) && p.bargain().is_some() {
+        p.mark = mix(p.mark).max(1);
     }
     Some(p)
 }
@@ -331,6 +339,9 @@ impl Campaign {
         let id = self.loot_site("chest", key);
         let mut loot = Vec::new();
         cache(&mut loot, self.loot_seed, &id, true);
+        if let Some(item) = self.cache_relic(key) {
+            loot.push((item, 1));
+        }
         loot.into_iter()
             .map(|(i, n)| {
                 self.receive(&id, i, n);
@@ -338,14 +349,26 @@ impl Campaign {
             })
             .collect()
     }
+    #[cfg(test)]
     pub(in crate::gate) fn spoils(&mut self, key: usize, boss: bool) -> Vec<&'static str> {
+        self.pay_spoils(key, boss, false)
+    }
+
+    /// Keep a boss's gem and scroll on the old roll. Only the piece of
+    /// equipment is held back when the player gets a choice.
+    pub(in crate::gate) fn pay_spoils(
+        &mut self,
+        key: usize,
+        boss: bool,
+        choice: bool,
+    ) -> Vec<&'static str> {
         let id = self.loot_site("trophy", key);
         let r = source(self.loot_seed, &id);
         let region = District::from_scene(&id);
         let mines = region == District::Mines;
         let mut prizes = Vec::new();
         let odds = mix(r ^ 21) % 1000;
-        if boss || odds < if mines { 14 } else { 45 } {
+        if !choice && (boss || odds < if mines { 14 } else { 45 }) {
             prizes.push(region.equipment(r));
         }
         if boss || (45..if mines { 67 } else { 111 }).contains(&odds) {

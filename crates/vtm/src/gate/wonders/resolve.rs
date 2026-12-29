@@ -7,7 +7,7 @@ impl Gate {
         let f = self.units[i].f;
         f.wounds.saturating_sub(f.aggravated)
     }
-    fn allies(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+    pub(super) fn allies(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
         (0..self.team()).filter(move |&j| j != i && self.units[j].alive())
     }
     /// Whether this unit wears anything that a blow could ignore or break.
@@ -38,7 +38,7 @@ impl Gate {
         c.unbalanced_now = 0;
         gone
     }
-    fn prime(&mut self, i: usize, g: Gift) -> Option<String> {
+    pub(super) fn prime(&mut self, i: usize, g: Gift) -> Option<String> {
         let foe = i >= self.team();
         let u = &mut self.units[i];
         if !u.alive() || !u.condition.imprint.keep(g) {
@@ -60,7 +60,7 @@ impl Gate {
                     return None;
                 }
                 k
-            } else if bag.worn(Item::Bow) && bag.count(Item::Arrow) > 0 {
+            } else if bag.bow().is_some() && bag.count(Item::Arrow) > 0 {
                 Attack::Shot
             } else {
                 return None;
@@ -127,8 +127,12 @@ impl Gate {
         let next = self.round.saturating_add(1);
         match g {
             Sun => None, // Instant, inside the original hit before soak.
-            // Nothing found so far carries one of these.
-            Face | Relay | Taunt | Fade | Spread | Swap => None,
+            Face => self.turn_head(i, t),
+            Relay => self.call_next(i),
+            Taunt => self.dare(i, t),
+            Fade => self.slip_away(i),
+            Spread => self.spread_mark(t),
+            Swap => self.quicken(i),
             Fault if !self.armored(t) => None,
             Mercy if !self.armored(i) => None,
             Again => self.second_swing(i, t),

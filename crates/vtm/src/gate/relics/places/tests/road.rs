@@ -32,7 +32,7 @@ const WHOLE: Walk = Walk {
 type Find = (u8, Item);
 
 /// Where the road leads past each relic.
-const ROAD: [(Item, &[u8]); 8] = [
+const ROAD: [(Item, &[u8]); 19] = [
     (HeartShield, &[45, 49]),
     (Manipulation, &[54]),
     (Femur, &[30, 31]),
@@ -41,6 +41,17 @@ const ROAD: [(Item, &[u8]); 8] = [
     (GiantsBlood, &[61]),
     (EvilAxe, &[50]),
     (SisterBlades, &[85, 89]),
+    (Finger, &[]),
+    (Pelt, &[]),
+    (IvoryBow, &[32]),
+    (Nail, &[45, 60]),
+    (ThiefHand, &[52, 60]),
+    (BerserkerHammer, &[72]),
+    (BloodPearl, &[72]),
+    (SixthBullet, &[82, 88]),
+    (Soles, &[86, 87]),
+    (Charisma, &[100, 101]),
+    (Gauntlets, &[103, 105]),
 ];
 /// What was left behind comes back here.
 const LATER: [u8; 5] = [77, 76, 93, 106, 108];
@@ -111,7 +122,11 @@ fn ahead(beats: &[Beat], w: &Walk) -> Vec<Find> {
     for (relic, own) in ROAD {
         let mut at_hand = false;
         for time in 0..3 {
-            let again = LATER.iter().filter(|_| time == 2 || relic != SisterBlades);
+            let again = LATER.iter().filter(|&&p| match p {
+                76 | 77 => MEDIEVAL.contains(&relic),
+                93 => LONDON.contains(&relic),
+                _ => NEW_YORK.contains(&relic),
+            });
             let places: Vec<u8> = own.iter().chain(again).copied().collect();
             let open = |b: &Beat| {
                 let mut here = places.iter().filter(|p| !w.skips.contains(p));
@@ -177,12 +192,15 @@ fn search(w: &Walk, now: &Beat, g: &mut Gate, h: &Handle, finds: &mut Vec<Find>)
                 g.campaign.level_mut().defeated.push(s.key);
                 g.relic_spoils(s.key);
             }
+            (Cache, _) => {
+                g.campaign.cache_bonus(s.key);
+            }
             _ => drop(take(g, h, s.id, &[(Silver, 1)], None)),
         });
     }
 }
 fn stow(w: &Walk, g: &mut Gate, h: &Handle) {
-    for &r in Item::RELICS {
+    for (r, _) in ROAD {
         if g.campaign.bag.count(r) == 0 {
             continue;
         }
@@ -216,16 +234,17 @@ fn walk(w: Walk) -> Vec<Find> {
                 let saved = serde_json::to_vec(c).unwrap();
                 assert!(!sound || Campaign::decode(&saved).unwrap() == *c);
             }
-            for &r in Item::RELICS {
+            for (r, _) in ROAD {
                 let found = finds.iter().filter(|f| f.1 == r).count();
-                assert_eq!(copies(c, r), found, "{w:?} {beat} {r:?}");
+                let gift = usize::from(c.heirlooms.iter().any(|g| g.item == r && g.given));
+                assert_eq!(copies(c, r), found + gift, "{w:?} {beat} {r:?}");
             }
         }
         past = c.clone();
         beat += 1;
     });
     // Nothing is lost for good. It is all there for the last fight.
-    let missing = Item::RELICS.iter().filter(|&&r| !past.at_hand(r));
+    let missing = NEW_YORK.iter().filter(|&&r| !past.at_hand(r));
     assert_eq!(missing.count(), 0, "{w:?} {finds:?}");
     sorted(finds)
 }
@@ -237,21 +256,28 @@ fn whatever_the_party_does_with_a_relic_there_is_one() {
     let road = [
         (21, LongCount),
         (30, Femur),
+        (32, IvoryBow),
         (33, Wraps),
         (45, HeartShield),
+        (45, Nail),
         (50, EvilAxe),
+        (52, ThiefHand),
         (54, Manipulation),
         (61, GiantsBlood),
+        (72, BerserkerHammer),
+        (72, BloodPearl),
     ];
     let cases: Vec<Find> = MEDIEVAL.iter().map(|&r| (77, r)).collect();
-    let blades = [(85, SisterBlades)];
-    let ship: Vec<Find> = Item::RELICS.iter().map(|&r| (93, r)).collect();
+    // The shortest route through the Tower skips its optional gallery.
+    let blades = [(85, SisterBlades), (86, Soles), (88, SixthBullet)];
+    let ship: Vec<Find> = LONDON.iter().map(|&r| (93, r)).collect();
     for (fate, back, left) in [
         (Kept, true, false),
         (Stored, true, false),
         // What lies on a floor in London stays there too.
         (Dropped, true, true),
-        // Wilhem brings back what he was given, so the Cases keep nothing.
+        // Wilhem brings back what he was given. The Finger and Pelt
+        // stayed with their original owners.
         (Given(Wilhem), false, false),
         (Given(Serena), true, false),
         (Given(Erik), true, false),
@@ -260,12 +286,15 @@ fn whatever_the_party_does_with_a_relic_there_is_one() {
         let mut wanted = road.to_vec();
         if back {
             wanted.extend(&cases);
+        } else {
+            wanted.extend([(77, Finger), (77, Pelt)]);
         }
         wanted.extend(blades);
         if left {
             wanted.extend(&ship);
         }
-        assert_eq!(walk(Walk { fate, ..WHOLE }), wanted, "{fate:?}");
+        wanted.extend([(100, Charisma), (103, Gauntlets)]);
+        assert_eq!(walk(Walk { fate, ..WHOLE }), sorted(wanted), "{fate:?}");
     }
 }
 
@@ -302,41 +331,49 @@ fn an_older_save_from_new_york_finds_what_is_ahead() {
 #[test]
 fn what_the_party_walks_past_waits_further_on() {
     let beats = beats();
-    let every = |place: u8, but: Option<Item>| {
-        let relics = Item::RELICS.iter().filter(move |&&r| Some(r) != but);
-        relics.map(move |&r| (place, r))
-    };
-    let walks: [(&'static [u8], Vec<Find>); 5] = [
-        (
-            &[21, 30, 33, 45, 50, 54, 61, 85],
-            vec![(31, Femur), (36, LongCount), (49, HeartShield)]
-                .into_iter()
-                .chain(every(77, Some(SisterBlades)))
-                .chain([(89, SisterBlades)])
-                .collect(),
-        ),
-        (
-            &[21, 30, 31, 33, 36, 45, 49, 50, 54, 61, 85, 89],
-            every(77, Some(SisterBlades))
-                .chain([(93, SisterBlades)])
-                .collect(),
-        ),
-        (
-            &[21, 30, 31, 33, 36, 45, 49, 50, 54, 61, 77, 85, 89],
-            every(93, None).collect(),
-        ),
-        (
-            &[21, 30, 31, 33, 36, 45, 49, 50, 54, 61, 77, 85, 89, 93],
-            every(106, None).collect(),
-        ),
-        (
-            &[21, 30, 31, 33, 36, 45, 49, 50, 54, 61, 77, 85, 89, 93, 106],
-            every(108, None).collect(),
-        ),
+    let skips: &[&[u8]] = &[
+        &[21, 30, 32, 33, 45, 50, 52, 54, 61, 72, 82, 85, 86, 100, 103],
+        &[
+            21, 30, 31, 32, 33, 36, 45, 49, 50, 52, 54, 60, 61, 72, 82, 85, 86, 87, 88, 89,
+        ],
+        &[
+            21, 30, 31, 32, 33, 36, 45, 49, 50, 52, 54, 60, 61, 72, 77, 82, 85, 86, 87, 88, 89,
+        ],
+        &[
+            21, 30, 31, 32, 33, 36, 45, 49, 50, 52, 54, 60, 61, 72, 76, 77, 82, 85, 86, 87, 88, 89,
+            93, 100, 101, 103, 105,
+        ],
+        &[
+            21, 30, 31, 32, 33, 36, 45, 49, 50, 52, 54, 60, 61, 72, 76, 77, 82, 85, 86, 87, 88, 89,
+            93, 100, 101, 103, 105, 106,
+        ],
     ];
-    for (skips, wanted) in walks {
+    for (n, &skips) in skips.iter().enumerate() {
         let w = Walk { skips, ..WHOLE };
+        let wanted = ahead(&beats, &w);
+        match n {
+            0 => {
+                for f in [
+                    (31, Femur),
+                    (36, LongCount),
+                    (49, HeartShield),
+                    (89, SisterBlades),
+                    (101, Charisma),
+                    (105, Gauntlets),
+                ] {
+                    assert!(wanted.contains(&f), "{f:?}");
+                }
+            }
+            1 => assert!(MEDIEVAL.iter().all(|&r| wanted.contains(&(77, r)))),
+            2 => assert!(LONDON.iter().all(|&r| wanted.contains(&(93, r)))),
+            _ => {
+                let last = if n == 3 { 106 } else { 108 };
+                assert_eq!(
+                    wanted,
+                    sorted(NEW_YORK.iter().map(|&r| (last, r)).collect())
+                );
+            }
+        }
         assert_eq!(walk(w), wanted, "{skips:?}");
-        assert_eq!(ahead(&beats, &w), wanted, "{skips:?}");
     }
 }

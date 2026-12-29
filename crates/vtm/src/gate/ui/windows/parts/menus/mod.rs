@@ -9,7 +9,7 @@ mod pause;
 mod rows;
 mod title;
 
-pub(in crate::gate) use ask::{asks, holds};
+pub(in crate::gate) use ask::{asks, holds, question};
 pub(in crate::gate) use end::{end, ends};
 pub(in crate::gate) use pause::pause;
 pub(in crate::gate) use title::title;
@@ -43,6 +43,8 @@ pub enum Deed {
     Load(usize),
     /// Goes on after a chapter.
     Stay,
+    /// Dismiss the results before setting the route out of the crypt.
+    ReturnToPrague,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Visit {
@@ -59,6 +61,10 @@ pub(in crate::gate) fn run(g: &mut Gate, h: &Handle, d: Deed) {
             Err(e) => g.ui.screen.windows.menus.failed = e,
         },
         Deed::Stay => end::stay(g),
+        Deed::ReturnToPrague => {
+            end::stay(g);
+            g.act(h, Action::Route);
+        }
     }
 }
 
@@ -128,6 +134,19 @@ impl Page for Own {
 }
 
 /// The rows of the menu that was drawn last.
+/// Script readout must use the menu currently painted. The same row IDs
+/// serve the title, pause, defeat and chapter-end screens.
+pub(in crate::gate) fn displayed_row(g: &Gate, id: Id) -> Option<Does> {
+    let n = rows::index(id)?;
+    let menu = &g.ui.screen.windows.menus;
+    let r = rows_of(g, menu).into_iter().nth(n)?;
+    Some(if r.off.is_none() {
+        r.does
+    } else {
+        Does::Act(Action::Block)
+    })
+}
+
 fn rows_of(g: &Gate, s: &State) -> Vec<rows::Row> {
     match s.mark.which {
         rows::Which::Title => title::rows(g),

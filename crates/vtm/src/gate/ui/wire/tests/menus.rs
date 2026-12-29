@@ -654,6 +654,21 @@ fn the_end_of_a_chapter_keeps_exploring() {
 }
 
 #[test]
+fn returning_to_prague_releases_the_paused_results_sheet() {
+    let mut t = plain("victory", |g| {
+        g.campaign.floors[2].defeated = vec![43];
+        g.campaign.journey.oath = Some(true);
+    });
+    t.wait(600);
+    assert!(t.g.campaign.returning());
+    assert_eq!(t.front(), Some(Win::End));
+    t.click(row(1));
+    t.wait(500);
+    assert_eq!(t.front(), None);
+    assert!(t.g.world_runs());
+}
+
+#[test]
 fn the_end_of_a_chapter_opens_the_menu() {
     let mut t = won();
     t.click(row(0));

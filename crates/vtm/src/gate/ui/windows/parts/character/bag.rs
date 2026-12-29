@@ -126,10 +126,15 @@ impl Deed {
 pub(in crate::gate) fn run(g: &mut Gate, h: &Handle, d: Deed) {
     match d {
         Deed::Open(slot) => {
+            // Both clicks can land before the next paint. Remember the
+            // occupied slot here, before the second press takes it off.
+            let who = g.ui.screen.windows.frame.who;
+            let wore = g.items_worn(who, slot).is_some();
             let mine = &mut g.ui.screen.windows.bag;
             let same = mine.open == Some(slot);
             mine.fold();
             mine.open = (!same).then_some(slot);
+            mine.wore = wore;
         }
         // Why it was refused stands in the line of the game.
         Deed::Wear(owner, pick, who, slot) => {

@@ -19,6 +19,8 @@ enum Form {
     Thing,
     /// A container of the game. The relic lies on top of what it holds.
     Chest,
+    /// A story chest pays out through the chapter's own interaction.
+    Cache,
     /// Scenery that opens. Nothing was in it before, and it stays.
     Case(&'static str),
     /// It hangs on scenery that stays.
@@ -77,6 +79,53 @@ const MEDIEVAL: &[Item] = &[
     LongCount,
     GiantsBlood,
     EvilAxe,
+    Finger,
+    Pelt,
+    IvoryBow,
+    Nail,
+    ThiefHand,
+    BerserkerHammer,
+    BloodPearl,
+];
+const LONDON: &[Item] = &[
+    HeartShield,
+    Manipulation,
+    Femur,
+    Wraps,
+    LongCount,
+    GiantsBlood,
+    EvilAxe,
+    Finger,
+    Pelt,
+    IvoryBow,
+    Nail,
+    ThiefHand,
+    BerserkerHammer,
+    BloodPearl,
+    SisterBlades,
+    SixthBullet,
+    Soles,
+];
+const NEW_YORK: &[Item] = &[
+    HeartShield,
+    Manipulation,
+    Femur,
+    Wraps,
+    LongCount,
+    GiantsBlood,
+    EvilAxe,
+    Finger,
+    Pelt,
+    IvoryBow,
+    Nail,
+    ThiefHand,
+    BerserkerHammer,
+    BloodPearl,
+    SisterBlades,
+    SixthBullet,
+    Soles,
+    Charisma,
+    Gauntlets,
 ];
 
 /// Each relic has two places on the way, and the axe one. Unorna, Josef and
@@ -84,6 +133,21 @@ const MEDIEVAL: &[Item] = &[
 /// carries the axe in the original game, but nobody gets past him, and he comes
 /// long before the Red Knight. With a row here the knight would never have it.
 const SPOTS: &[Spot] = &[
+    first(32, 397, "arc1_17_1#4", Thing, &[IvoryBow]),
+    first(45, 94, "ste3_21_1#10", Chest, &[Nail]),
+    first(60, 155, "hhx2_23_1#17", Chest, &[Nail]),
+    first(52, 378, "teu4_22_1#15", Chest, &[ThiefHand]),
+    first(60, 154, "hhx2_23_1#16", Chest, &[ThiefHand]),
+    first(72, 192, "vyc2_25_1#5", Thing, &[BerserkerHammer]),
+    first(72, 197, "vyc2_25_1#10", Thing, &[BloodPearl]),
+    first(82, 148, "tol3_30_1#2", Cache, &[SixthBullet]),
+    first(88, 286, "set3_29_2#74", Chest, &[SixthBullet]),
+    first(86, 233, "set1_29_2#5", Chest, &[Soles]),
+    first(87, 274, "set2_29_2#1", Chest, &[Soles]),
+    first(100, 228, "sew2_35_1#3", Chest, &[Charisma]),
+    first(101, 291, "sew3_35_1#0", Chest, &[Charisma]),
+    first(103, 234, "war1_36_1#5", Cache, &[Gauntlets]),
+    first(105, 76, "war3_36_1#1", Cache, &[Gauntlets]),
     first(14, 45, "p1_inn4#45", Trophy, &[Wraps]),
     first(30, 194, "mon2_8_2#8", Thing, &[Femur]),
     first(31, 230, "mon3_8_3#56", Body, &[Femur]),
@@ -113,9 +177,9 @@ const SPOTS: &[Spot] = &[
         MEDIEVAL,
     ),
     again(76, 228, "soc2_27_2#81", Chest, MEDIEVAL),
-    again(93, 6, "n1_dock#6", Case("Cases from London"), Item::RELICS),
-    again(106, 89, "fls1_40_1#0", Case("Book stand"), Item::RELICS),
-    again(108, 54, "fls3_40_1#33", Chest, Item::RELICS),
+    again(93, 6, "n1_dock#6", Case("Cases from London"), LONDON),
+    again(106, 89, "fls1_40_1#0", Case("Book stand"), NEW_YORK),
+    again(108, 54, "fls3_40_1#33", Chest, NEW_YORK),
 ];
 
 impl Spot {
@@ -174,7 +238,7 @@ impl Spot {
 pub(in crate::gate) fn stays(id: &str) -> bool {
     SPOTS
         .iter()
-        .any(|s| s.id == id && !matches!(s.form, Thing | Chest))
+        .any(|s| s.id == id && !matches!(s.form, Thing | Chest | Cache))
 }
 /// This label is the name of a relic. A line about the find says it once.
 pub(in crate::gate) fn labelled(name: &str) -> bool {
@@ -182,6 +246,14 @@ pub(in crate::gate) fn labelled(name: &str) -> bool {
 }
 
 impl Campaign {
+    pub(in crate::gate) fn cache_relic(&self, key: usize) -> Option<Item> {
+        SPOTS
+            .iter()
+            .find(|s| s.form == Cache && s.key == key && s.open(self))?
+            .due(self)
+            .first()
+            .copied()
+    }
     /// Puts what is due into a find of the game and says how to label it. A
     /// find that gave its relic before is empty now, not what it once was.
     pub(in crate::gate) fn relic_at(

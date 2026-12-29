@@ -228,6 +228,10 @@ fn same_blow(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4])
     }
     let mut a = g.offense(who, k, to);
     let mut v = g.defending(who, to, Defense::None);
+    // This arena has no scenery. The protection of held charms still
+    // applies just as it does in Gate::shelter, before the dice are cast.
+    g.charm_protection(to, k.ranged(), &mut v);
+    g.charm_protection(who, false, &mut a);
     if !k.legal_roll(a, v) {
         return;
     }

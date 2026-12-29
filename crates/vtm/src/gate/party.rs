@@ -4,6 +4,8 @@ use super::*;
 use choice::{Ask, Pick, Why};
 use serde::{Deserialize, Serialize};
 use std::mem::swap;
+mod formation;
+pub(super) use formation::{Formation, March};
 use vtm_game::world::{
     World,
     thing::{Key, Origin},
@@ -362,6 +364,7 @@ impl Campaign {
         {
             self.journey.story.ny.samuel = true;
             self.party.others.push(Partner::samuel());
+            self.bring_heirlooms();
         }
     }
     pub(super) fn recruit_lily(&mut self) {
@@ -371,12 +374,14 @@ impl Campaign {
         {
             self.journey.story.temple.lily = true;
             self.party.others.push(Partner::lily());
+            self.bring_heirlooms();
         }
     }
     pub(super) fn recruit_pink(&mut self) {
         if !self.party.has(Person::Pink) && self.party.others.len() < 3 {
             self.journey.story.london.pink = true;
             self.party.others.push(Partner::pink());
+            self.bring_heirlooms();
         }
     }
     pub(super) fn recruit_erik(&mut self) {
@@ -386,6 +391,7 @@ impl Campaign {
             && self.party.others.len() < 3
         {
             self.party.others.push(Partner::erik());
+            self.bring_heirlooms();
         }
     }
     pub(super) fn recruit_serena(&mut self) {
@@ -394,11 +400,13 @@ impl Campaign {
             && self.party.others.len() < 3
         {
             self.party.others.push(Partner::serena());
+            self.bring_heirlooms();
         }
     }
     pub(super) fn recruit_wilhem(&mut self) {
         if !self.party.has(Person::Wilhem) {
             self.party.others.push(Partner::wilhem());
+            self.bring_heirlooms();
             self.journey.story.joined = true;
         }
     }
@@ -593,7 +601,6 @@ impl Gate {
         let (old, at) = (self.campaign.party.lead, self.hero().at);
         self.focus_person(h, p);
         if self.campaign.party.lead != old {
-            self.campaign.one_purse();
             self.hud.anchor.get_or_insert(at);
         }
     }
@@ -691,6 +698,11 @@ impl Gate {
             self.halt_followers(h);
             self.formation_held = true;
             self.take_control(i);
+            // A reload must find the same spendable coins in the new
+            // leader's bag as the live party, including after a haven.
+            if self.new_screen() {
+                self.campaign.one_purse();
+            }
             // The lit card tells it on the new screen, and the goal has a place.
             self.note = if self.new_screen() {
                 String::new()
@@ -1095,8 +1107,8 @@ impl Gate {
 }
 
 /// How a target ranks for a foe, lowest first: not in a grapple with it, not
-/// covering it with arrows, sheltered, distance.
-type Rank = (bool, bool, bool, i32);
+/// covering it with arrows, sheltered, slipped away, distance.
+type Rank = (bool, bool, bool, bool, i32);
 
 /// The first difference decides. Why the winner won and the other lost.
 fn edge(won: Rank, lost: Rank) -> (Why, Why) {
@@ -1107,6 +1119,8 @@ fn edge(won: Rank, lost: Rank) -> (Why, Why) {
     } else if won.2 != lost.2 {
         (Why::Open, Why::Sheltered)
     } else if won.3 != lost.3 {
+        (Why::Open, Why::Slipped)
+    } else if won.4 != lost.4 {
         (Why::Nearest, Why::Farther)
     } else {
         (Why::Nearest, Why::AsNear)
@@ -1241,6 +1255,7 @@ impl Gate {
                     !r.grip.is_some_and(|g| g.foe == n),
                     r.suppression != Some(n),
                     self.units[i].wild().shelter.is_some() || self.units[i].thought().shelter(),
+                    self.passes_over(n, i),
                     distance(self.units[i].at, enemy) as i32,
                 );
                 (key, i)
@@ -1276,6 +1291,8 @@ impl Gate {
             self.halt_followers(h);
             return;
         }
+        let places = self.march_slots(h);
+        let mut rank = 0;
         let mut ahead = HERO;
         for i in 1..self.team() {
             let member = &mut self.campaign.party.others[i - 1];
@@ -1292,17 +1309,24 @@ impl Gate {
                 self.stop_follower(h, i);
                 continue;
             }
-            let leader = self.units[ahead].at;
+            let (leader, start_gap, stop_gap, repath) = match places {
+                Some(slots) => (slots[rank], 0.35 * METRE, 0.08 * METRE, 0.5 * METRE),
+                None => (self.units[ahead].at, FOLLOW_START, FOLLOW_GAP, 86.),
+            };
+            rank += 1;
             ahead = i;
             let from = self.units[i].at;
             let gap = distance(leader, from);
             let path = &mut self.turns[i - 1].follow;
             let start = path.is_empty();
-            if gap < if start { FOLLOW_START } else { FOLLOW_GAP + 1. } {
+            if gap < if start { start_gap } else { stop_gap + 1. } {
                 self.stop_follower(h, i);
                 continue;
             }
-            if path.back().is_none_or(|&pos| distance(pos, leader) > 86.) {
+            if path
+                .back()
+                .is_none_or(|&pos| distance(pos, leader) > repath)
+            {
                 let tree = self.map.tree(from);
                 let Some(route) = self.map.route(&tree, from, leader) else {
                     self.stop_follower(h, i);
@@ -1322,7 +1346,7 @@ impl Gate {
             } else {
                 0.405
             };
-            let travel = (dt as f32 * pace).min(gap - FOLLOW_GAP);
+            let travel = (dt as f32 * pace).min(gap - stop_gap);
             let at = follow_step(path, from, travel);
             let u = &mut self.units[i];
             let id = u.id;
@@ -1331,7 +1355,7 @@ impl Gate {
             u.cell = self.map.locate(at).0;
             CombatWorld::face(h, id, at);
             h.on(id, |r, p, _| world::place(r, p, at));
-            if distance(leader, at) <= FOLLOW_GAP + 1. {
+            if distance(leader, at) <= stop_gap + 1. {
                 path.clear();
             }
             if start != path.is_empty() {
@@ -1375,13 +1399,15 @@ mod tests {
     #[test]
     fn armoury_pass_a_rolled_spare_without_copying_the_worn_blade() {
         let mut c = pair();
+        let mut expected = c.party.others[0].bag.pieces.0.clone();
         c.bag.add(Item::Sword, 1);
         let p = inventory::Piece::example(Item::Sword, 98, Item::Thorn);
         c.bag.pieces.0.push(p);
         assert!(c.give(Person::Wilhem, Item::Sword).is_ok());
         assert!(c.bag.pieces.is_empty());
         c.swap_sheet(1);
-        assert_eq!(c.bag.pieces.0, [p]);
+        expected.push(p);
+        assert_eq!(c.bag.pieces.0, expected);
         c.swap_sheet(1);
         assert!(c.bag.valid() && c.unique_pieces());
     }

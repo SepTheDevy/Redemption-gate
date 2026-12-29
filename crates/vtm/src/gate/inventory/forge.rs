@@ -23,8 +23,8 @@ impl Item {
     /// same coverage and encumbrance bands. Modern firearms retain V20.
     pub(in crate::gate) fn class(self) -> u8 {
         match self {
-            Jerkin | Pilgrim | Oilskin => 1,
-            Cloth | Quilted | Acolyte | Riding | SoftVest => 2,
+            Jerkin | Pilgrim | Oilskin | Pelt => 1,
+            Cloth | Quilted | Acolyte | Riding | SoftVest | Jacket => 2,
             Mail | Brigandine | Splint | BoneMail | Flak | Carrier => 3,
             Cuirass | Harness | Tactical => 4,
             Plate | Siege => 5,
@@ -34,7 +34,7 @@ impl Item {
     pub(in crate::gate) fn two_hands(self) -> bool {
         matches!(
             self,
-            Hammer | Halberd | Axe | Staff | Claymore | Scythe | EvilAxe
+            Hammer | Halberd | Axe | Staff | Claymore | Scythe | EvilAxe | BerserkerHammer
         )
     }
 }
@@ -93,6 +93,17 @@ impl District {
             Self::Castle => "Vysehrad",
             Self::London => "London",
             Self::NewYork => "New York",
+        }
+    }
+    /// Gifts of these two spheres come up three times as often on gear from here.
+    pub(in crate::gate) fn spheres(self) -> [&'static str; 2] {
+        match self {
+            Self::Mines => ["Matter", "Entropy"],
+            Self::Prague => ["Spirit", "Prime"],
+            Self::Vienna => ["Forces", "Mind"],
+            Self::Castle => ["Life", "Entropy"],
+            Self::London => ["Correspondence", "Mind"],
+            Self::NewYork => ["Time", "Forces"],
         }
     }
     pub(in crate::gate) fn modern(self) -> bool {
@@ -166,7 +177,34 @@ impl District {
         )
     }
 }
+/// Of a hundred common pieces with a socket, so many carry a line as well.
+const LINED: u64 = 38;
+
+/// How much is written on a piece, one line or two that work together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::gate) enum Writing {
+    Nothing,
+    Line { wonder: bool },
+    Pair { wonder: bool },
+}
+
 impl Piece {
+    /// Only a common piece with a socket can go without a line, so no find is
+    /// blank. The first chest and the heirloom change what was rolled, so this
+    /// reads the finished piece.
+    pub(in crate::gate) fn writing(self) -> Writing {
+        let luck = mix(self.mark ^ 0x11_4e5c_21be);
+        match self.quality {
+            Quality::Common if self.slots > 0 && luck % 100 >= LINED => Writing::Nothing,
+            Quality::Common | Quality::Fine => Writing::Line { wonder: false },
+            Quality::Rare => Writing::Line {
+                wonder: luck.is_multiple_of(3),
+            },
+            Quality::Epic => Writing::Pair { wonder: false },
+            Quality::Relic => Writing::Pair { wonder: true },
+        }
+    }
+
     pub(in crate::gate) fn roll(item: Item, district: District, roll: u64) -> Self {
         let mark = mix(roll ^ (item as u64).wrapping_mul(0x1201_cd93)).max(1);
         // A named relic is the same in every campaign. Only its mark differs.
@@ -272,7 +310,7 @@ mod tests {
                 assert_eq!(i.capacity(), 0);
             }
             if i.slot() == Some(Slot::Body) {
-                assert!(rolled.contains(&i) && (1..=5).contains(&i.class()));
+                assert!((rolled.contains(&i) || i.relic()) && (1..=5).contains(&i.class()));
             }
             let story = matches!(i, Blessed | Ainkurn) || i.relic();
             if i.slot() == Some(Slot::Main) && !story || i.gun().is_some() {

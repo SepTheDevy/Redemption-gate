@@ -10,7 +10,13 @@ impl JourneyAudit {
         t: u32,
         i: Item,
     ) -> Result<(), String> {
-        let (x, y) = position(g, Action::Item(i))?;
+        let (x, y) = if g.new_screen() {
+            let p = script::place(g, &visible_item(g, i, false)?)?;
+            let (x, y) = g.layout().virtual_point(p);
+            (x.round() as i32, y.round() as i32)
+        } else {
+            position(g, Action::Item(i))?
+        };
         input.inject(Injection::MouseMove { x, y }, t);
         for down in [true, false] {
             input.inject(
@@ -23,6 +29,47 @@ impl JourneyAudit {
         }
         Ok(())
     }
+    /// Open the Give submenu with the pointer. A separate frame has to
+    /// paint the people before one of them can be clicked.
+    pub(super) fn giving(
+        &self,
+        g: &Gate,
+        input: &mut Input,
+        t: u32,
+        who: Person,
+        item: Item,
+    ) -> Result<bool, String> {
+        if !g.new_screen() {
+            click_action(g, input, Action::Give(who, item), t)?;
+            return Ok(true);
+        }
+        let menu = g.ui.menu.as_ref().ok_or("Missing item menu")?;
+        let (n, line) = menu
+            .rows
+            .iter()
+            .enumerate()
+            .find(|(_, r)| r.text == "Give to")
+            .ok_or("Missing Give to")?;
+        let sub = line
+            .sub
+            .iter()
+            .position(|r| r.text == who.name())
+            .ok_or_else(|| format!("Cannot give {item:?} to {who:?}"))?;
+        if menu.hot == Some(n as u8) && menu.sub.is_some() {
+            click_spot(g, input, &format!("Menu(1,{sub})"), t)?;
+            return Ok(true);
+        }
+        let at = script::place(g, &format!("Menu(0,{n})"))?;
+        let (x, y) = g.layout().virtual_point(at);
+        input.inject(
+            Injection::MouseMove {
+                x: x.round() as i32,
+                y: y.round() as i32,
+            },
+            t,
+        );
+        Ok(false)
+    }
     pub(super) fn door(
         &mut self,
         g: &Gate,
@@ -30,14 +77,14 @@ impl JourneyAudit {
         t: u32,
         at: u8,
     ) -> Result<Option<String>, String> {
-        if g.panel == Panel::World {
+        if g.shown_panel() == Panel::World {
             keypress(g, input, Bind::Map, t);
             return Ok(self.frame(&format!("route-{}-{at}", self.routes)));
         }
-        if g.panel != Panel::Map {
+        if g.shown_panel() != Panel::Map {
             return Err(format!(
                 "Unexpected {:?} in {}",
-                g.panel,
+                g.shown_panel(),
                 g.campaign.title()
             ));
         }
@@ -46,8 +93,9 @@ impl JourneyAudit {
             .iter()
             .position(|s| s.kind == SiteKind::Prague(prague::Visit::Door(P(at))))
             .ok_or_else(|| format!("Missing route to {at}"))?;
-        click_action(g, input, Action::Site(n), t)?;
-        self.routes += 1;
+        if map_site(g, input, n, t)? {
+            self.routes += 1;
+        }
         Ok(None)
     }
     pub(super) fn guide(
@@ -134,7 +182,7 @@ impl JourneyAudit {
                 if n != from {
                     return Err(format!("Expected {from}. Reached {n}"));
                 }
-                if g.panel == Panel::Map {
+                if g.shown_panel() == Panel::Map {
                     self.detour += 1;
                 }
                 return self.door(g, input, t, to);
@@ -178,7 +226,9 @@ impl JourneyAudit {
                         if let Some(frame) = self.frame("give") {
                             return Ok(Some(frame));
                         }
-                        click_action(g, input, Action::Give(Christof, Item::Halberd), t)?;
+                        if !self.giving(g, input, t, Christof, Item::Halberd)? {
+                            return Ok(None);
+                        }
                     }
                     5 => {
                         if c.bag.count(Item::Halberd) != 0
@@ -215,7 +265,7 @@ impl JourneyAudit {
                 self.detour += 1;
                 return Ok(None);
             }
-            P(17) if g.panel == Panel::Training => {
+            P(17) if g.shown_panel() == Panel::Training => {
                 if !s.coffin || !s.haven {
                     return Err("Wrong sarcophagus".into());
                 }
@@ -231,7 +281,17 @@ impl JourneyAudit {
                     if !c.training[0] || c.spent_xp() != spent {
                         return Err(format!("Advance failed {} {}", g.note, c.available_xp()));
                     }
-                    click_action(g, input, Action::Train(0), t)?;
+                    if g.new_screen() {
+                        // The learned dot no longer has a plus. Nothing is
+                        // marked and the Learn button must be gone as well.
+                        if script::place(g, "Button(Other(5200))").is_ok()
+                            || script::place(g, "Button(Other(5301))").is_ok()
+                        {
+                            return Err("The same lesson is still for sale".into());
+                        }
+                    } else {
+                        click_action(g, input, Action::Train(0), t)?;
+                    }
                     self.detour = 10;
                 } else {
                     if c.spent_xp() != spent {

@@ -582,7 +582,11 @@ impl Watch {
                 "Grappled",
                 "Bite",
             ];
-            let missed = ["Miss", "Botch", "Counter", "Dodged", "Blocked", "Parried"];
+            // A boss ward can turn a counter against the attacker. The
+            // original blow missed even though the log names the ward.
+            let missed = [
+                "Miss", "Botch", "Counter", "Dodged", "Blocked", "Parried", "Turned",
+            ];
             landed
                 .contains(&w)
                 .then(|| (true, w == "Staked" || rest.contains(" suffers ")))
@@ -595,7 +599,17 @@ impl Watch {
                 self.f.connected += u32::from(landed);
                 self.f.hurt += u32::from(hurt);
             }
-            None => self.f.unread += 1,
+            None => {
+                self.f.unread += 1;
+                if std::env::var_os("VTM_AI_TRACE").is_some() {
+                    println!(
+                        "Unread {:?} in {}: {:?}",
+                        self.was.blow,
+                        g.campaign.title(),
+                        &g.history[..new]
+                    );
+                }
+            }
         }
     }
 
@@ -2623,6 +2637,7 @@ pub(super) mod tests {
         let hurt = "Hit   /   Christof suffers 2 lethal";
         assert_eq!(burst(&[hurt, "Miss", "Soaked"]), (1, 1, 0));
         assert_eq!(burst(&["Miss", hurt]), (0, 0, 0));
+        assert_eq!(burst(&["Turned"]), (0, 0, 0));
         assert_eq!(burst(&["Soaked", hurt, "Botch"]), (1, 0, 0));
     }
 

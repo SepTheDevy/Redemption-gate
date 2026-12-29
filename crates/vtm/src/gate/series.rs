@@ -180,6 +180,8 @@ pub(super) struct Moment {
     /// An earlier roll has taken the Willpower.
     pub rolled: bool,
     pub used: wonders::Used,
+    /// The kind of the last attack before it.
+    pub manner: Option<relics::styles::Manner>,
 }
 
 pub(super) fn counted(defense: Defense, prior: u8) -> Defense {
@@ -237,6 +239,7 @@ impl Gate {
                         .map(|j| (j, self.profile(j)));
                     m.rolled |= foe.is_none_or(|(_, v)| !v.mods.immobile);
                     m.used.attack(k, striker, foe);
+                    m.manner = Some(relics::styles::Manner::of(k));
                 }
             }
         }
@@ -295,6 +298,7 @@ impl Gate {
         if !self.unhindered(k) {
             f.outnumbered = self.outnumbered(None);
         }
+        self.numbed(HERO, &mut f);
         self.charm_attack(HERO, None, k, now.used, &mut f);
         f
     }

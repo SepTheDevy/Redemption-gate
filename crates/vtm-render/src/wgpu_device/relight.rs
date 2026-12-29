@@ -166,3 +166,56 @@ impl Relight {
         .chain(self.shadows.bindings())
     }
 }
+
+#[test]
+#[ignore = "Requires a graphics adapter"]
+fn materials_in_front_and_back_light() {
+    use crate::surface::SurfaceKind::*;
+    let device = super::WgpuDevice::new_offscreen(32, 32, Default::default()).unwrap();
+    let shader = format!(
+        "{}{}
+        fn answer(p:vec4f)->vec4f {{
+            let kind=u32(p.x);
+            let traits=surface_traits(kind);
+            let n=vec3f(0.,0.,1.);
+            let through=transmission(kind,traits.w,p.y);
+            let grain=surface_grain(traits,true,p.w);
+            if traits.y>0. {{return vec4f(metal_colour(kind,vec3f(p.y)),grain);}}
+            return vec4f(scattered(n,n,n*p.z,through),grain);
+        }}",
+        crate::surface::wgsl(),
+        include_str!("../shaders/materials.wgsl"),
+    );
+    let mut points = Vec::new();
+    for kind in [
+        Skin, Flesh, Wax, Paper, Foliage, Cloth, Leather, Stone, Glass, Gold, Steel,
+    ] {
+        let k = kind as u8 as f32;
+        points.extend([[k, 0.8, 1., 0.], [k, 0.8, -1., 1.], [k, 0.1, -1., 0.]]);
+    }
+    let samples = super::ask::ask(&device, &shader, &points, &[]);
+    assert!(samples.iter().flatten().all(|v| v.is_finite()));
+    for (i, chunk) in samples.chunks_exact(3).enumerate() {
+        let [front, back, dark] = chunk else {
+            unreachable!()
+        };
+        // Painted parts of a figure stay matte, even on an armour texture.
+        assert!(front[3] > 0.9);
+        if i < 9 {
+            assert_eq!(front[..3], [0.; 3]);
+            if i < 6 {
+                assert!(back[0] > dark[0] && dark[0] > 0.);
+            } else {
+                assert_eq!(back[..3], [0.; 3]);
+            }
+        } else {
+            assert!(back[3] < 0.5);
+        }
+    }
+    let skin = samples[1];
+    let gold = samples[27];
+    let steel = samples[30];
+    assert!(skin[0] > 2. * skin[1]);
+    assert!(gold[0] > gold[1] && gold[1] > 2. * gold[2]);
+    assert!(steel[2] >= steel[0] && steel[2] < 1.);
+}

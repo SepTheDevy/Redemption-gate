@@ -134,7 +134,14 @@ impl Gate {
     }
     /// How many of them may press the attack at once in this fight.
     pub(super) fn crowd(&self) -> usize {
-        self.level().crowd(self.alone())
+        // The revenant patrol is fought alone, before Christof has either
+        // powers or a companion to interrupt a hold. Keep the Ruthless choice
+        // of attack, but make the others wait for an opening in this street.
+        if self.alone() && self.campaign.journey.room == super::prague::Room::Patrol {
+            1
+        } else {
+            self.level().crowd(self.alone())
+        }
     }
     /// Is it time for the powers they usually keep back?
     pub(super) fn settled(&self) -> bool {

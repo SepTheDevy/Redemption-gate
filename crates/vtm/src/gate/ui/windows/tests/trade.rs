@@ -64,7 +64,8 @@ fn a_purse_without_coins_is_told_before_the_drop() {
     }
     t.picture();
     t.lift(Id::Cell(Grid::Trader, 0));
-    t.hover(Id::Cell(BAG, VOID));
+    // A full bag has no bare ground left. Its cells take things as well.
+    t.hover(Id::Cell(BAG, 0));
     let why = t.word().expect_err("no coins");
     assert!(why.starts_with("Not enough "), "{why}");
     t.release();

@@ -69,6 +69,10 @@ impl JourneyAudit {
             ));
         }
         let step = self.detour;
+        if g.new_screen() && (1..=5).contains(&step) && g.settings.tab != bar::POWERS {
+            click_spot(g, input, "Button(Other(713))", t)?;
+            return Ok(None);
+        }
         let healing = before.wounds > 0;
         match step {
             0 | 1 => {

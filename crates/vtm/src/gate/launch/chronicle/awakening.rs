@@ -91,7 +91,8 @@ impl JourneyAudit {
             || legacy.pack != before.bag
             || legacy.stash != before.stash
             || legacy.first
-            || forecast.bag != inventory::Bag::empty()
+            || forecast.bag.order != [Item::Knot]
+            || forecast.bag.count(Item::Knot) != 1
             || forecast.stash.iter().any(|n| *n != 0)
         {
             return Err("Lost equipment in transit".into());
@@ -100,6 +101,7 @@ impl JourneyAudit {
         forecast.at = c.at;
         // The first save in London has numbered what is left in the pack.
         forecast.number_goods();
+        Self::discovered(g, &mut forecast, &c);
         let v = c.vitae().unwrap();
         let prev = before.vitae().unwrap();
         if !self.gate

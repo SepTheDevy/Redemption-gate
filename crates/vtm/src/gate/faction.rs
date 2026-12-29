@@ -419,7 +419,12 @@ impl Gate {
             return 0;
         }
         let u = &self.units[to];
-        u.condition.flank(self.units[who].at, u.at)
+        let dice = u.condition.flank(self.units[who].at, u.at);
+        // Emeralds close it as well, the wearer's or those of a neighbour.
+        if dice > 0 && self.hedged(who, to).is_some() {
+            return 0;
+        }
+        dice
     }
 
     /// Out for blood after a death in the family.

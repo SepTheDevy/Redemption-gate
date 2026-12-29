@@ -174,7 +174,7 @@ const SHADERS: [(&str, &str); 7] = [
 ];
 /// Those for places with a look of their own. There every lamp has a map of the walls it sees, and the lanterns with
 /// six maps for everything give way to one sheet for what moves.
-pub(super) const DRESSED: [(&str, &str); 15] = [
+pub(super) const DRESSED: [(&str, &str); 16] = [
     SHADERS[0],
     ("movers", movers::WGSL),
     SHADERS[2],
@@ -186,6 +186,7 @@ pub(super) const DRESSED: [(&str, &str); 15] = [
     ("sight", sight::WGSL),
     ("bounce", bounce::WGSL),
     ("windows", include_str!("../shaders/windows.wgsl")),
+    ("materials", include_str!("../shaders/materials.wgsl")),
     ("relight", include_str!("../shaders/relight.wgsl")),
     ("air", include_str!("../shaders/air.wgsl")),
     ("weather", include_str!("../shaders/weather.wgsl")),
@@ -698,7 +699,7 @@ impl AirGpu {
             cover(&mut enc, name, target, clear, part, pipe, &bindings);
             crate::marks::mark(&mut enc, mark);
         }
-        let dressed = relight.map(|_| air);
+        let dressed = relight.map(|(_, surfaces)| (air, surfaces));
         self.picture
             .grade(dev, &mut enc, stage, (&self.params, &self.streets), dressed);
         if let (Some(past), Some(st)) = (&past, &dev.dlss) {
@@ -904,6 +905,7 @@ fn window_shadow_and_depth() {
     let mut frame = Frame {
         room: Arc::new(room),
         actors: vec![],
+        contacts: vec![],
         moving_flame: None,
         sight: [0.; 4],
         horizon: [4096.; 256],

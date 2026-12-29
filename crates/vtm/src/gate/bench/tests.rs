@@ -22,6 +22,8 @@ fn copy(item: Item, mark: u64, slots: u8) -> Piece {
     let mut p = Piece::example(item, mark, Thorn);
     p.slots = slots;
     p.stones = [None; 4];
+    // Such a mark has no line of its own by the old rules.
+    p.edition = 0;
     p
 }
 
@@ -42,12 +44,27 @@ fn search(g: &mut Gate, query: &str) -> Vec<u64> {
     listed(g)
 }
 
-/// The first copy without sockets that rolls what a test needs.
+/// The first old copy without sockets that rolls what a test needs.
 fn rolled(item: Item, wanted: impl Fn(&Piece) -> bool) -> Piece {
+    let old = |k| Piece {
+        edition: 0,
+        ..Piece::roll(item, District::Prague, k)
+    };
     (1..100_000)
-        .map(|k| Piece::roll(item, District::Prague, k))
+        .map(old)
         .find(|p| p.slots == 0 && wanted(p))
         .unwrap()
+}
+
+#[test]
+fn a_bargain_is_found_by_its_kind_its_name_and_its_words() {
+    let (mut g, _) = armoury();
+    own(&mut g, copy(Mail, 11, 1));
+    let p = relics::Bargain::Muzzle.piece();
+    own(&mut g, p);
+    for query in ["bargain", "bargains", "red muzzle", "first wound"] {
+        assert_eq!(search(&mut g, query), [p.mark], "{query}");
+    }
 }
 
 #[test]
@@ -190,14 +207,17 @@ fn a_named_relic_shows_its_rule_and_takes_gems_like_any_piece() {
     for (n, &item) in Item::RELICS.iter().enumerate() {
         own(&mut g, copy(item, 1 + n as u64, item.capacity()));
     }
-    let coat = 9;
+    let coat = Item::RELICS.len() as u64 + 1;
     own(&mut g, copy(Mail, coat, 4));
     for (n, &item) in Item::RELICS.iter().enumerate() {
         let mark = 1 + n as u64;
         let (p, card) = (g.campaign.bag.by_mark(mark).unwrap(), item.card().unwrap());
         assert!(p.summary().starts_with("Named relic"), "{}", p.summary());
         assert!(!p.summary().contains("stat"), "{}", p.summary());
-        for text in [card.rule, card.price] {
+        for text in [card.rule, card.price]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+        {
             assert!(p.lines().iter().any(|l| l == text), "{text}");
         }
         for query in [item.name(), card.cue, card.result] {
@@ -207,11 +227,11 @@ fn a_named_relic_shows_its_rule_and_takes_gems_like_any_piece() {
         }
     }
     for query in ["named relic", "trigger"] {
-        assert_eq!(search(&mut g, query).len(), 8, "{query}");
+        assert_eq!(search(&mut g, query).len(), Item::RELICS.len(), "{query}");
     }
     search(&mut g, "");
     for _ in 0..5 {
-        assert_eq!(listed(&g).len(), 9);
+        assert_eq!(listed(&g).len(), Item::RELICS.len() + 1);
         g.edit_bench(&h, E::Sort);
     }
     // Into every socket, and out of it again.
@@ -283,6 +303,97 @@ fn a_single_word_of_the_search_keeps_its_own_meaning() {
         "cursed weapon",
     ] {
         assert!(search(&mut g, query).is_empty(), "{query}");
+    }
+}
+
+/// A new find of Prague. Edition 0 of the same copy is an old one.
+fn found(item: Item, wanted: impl Fn(&Piece) -> bool) -> Piece {
+    (1..=100_000)
+        .map(|k| Piece::roll(item, District::Prague, k))
+        .find(|p| wanted(p))
+        .unwrap()
+}
+
+#[test]
+fn a_search_finds_a_bargain_and_both_lines_of_a_pair() {
+    let bargain = found(Boots, |p| p.bargain().is_some());
+    let judas = bargain.bargain().unwrap();
+    assert_eq!(judas.name(), "Judas Hand");
+    let card = judas.card();
+    let pair = found(Mail, |p| {
+        p.paired() && p.inscriptions().nth(1).is_some_and(|r| r.gift.rare())
+    });
+    let [first, last] = [0, 1].map(|n| pair.inscriptions().nth(n).unwrap());
+    // Beside them an old sword with one line, and a new one without any.
+    let old = rolled(Sword, |p| {
+        p.inscription()
+            .is_some_and(|r| r.cue == Cue::Eye && !r.gift.rare())
+    });
+    let plain = found(Sword, |p| {
+        p.rules().next().is_none() && p.bargain().is_none()
+    });
+    let (mut g, _) = armoury();
+    for p in [bargain, pair, old, plain] {
+        own(&mut g, p);
+    }
+    for query in ["bargain", "bargains", "judas hand", card.cue, card.result] {
+        assert_eq!(search(&mut g, query), [bargain.mark], "{query}");
+    }
+    for query in ["pair", "pairs", "wonder"] {
+        assert_eq!(search(&mut g, query), [pair.mark], "{query}");
+    }
+    for r in [first, last] {
+        for query in [r.gift.name(), r.cue.label(), r.gift.effect()] {
+            assert!(search(&mut g, query).contains(&pair.mark), "{query}");
+        }
+    }
+    assert_eq!(search(&mut g, "trigger").len(), 3);
+    assert_eq!(search(&mut g, "hit an eye"), [old.mark]);
+}
+
+/// Old and new gear in one bag. Every order of the list holds all of it, and
+/// what was owned before reads as it always did.
+#[test]
+fn old_and_new_gear_lie_in_one_bag() {
+    let (mut g, h) = armoury();
+    let single = found(Mail, |p| {
+        p.writing() == inventory::forge::Writing::Line { wonder: false }
+    });
+    let line = rolled(Gloves, |p| p.inscription().is_some());
+    let blank = rolled(Gloves, |p| p.rules().next().is_none());
+    let gear = [
+        single,
+        found(Boots, |p| p.bargain().is_some()),
+        found(Mail, |p| p.paired()),
+        Piece::roll(Femur, District::Prague, 7),
+        line,
+        blank,
+    ];
+    for p in gear {
+        own(&mut g, p);
+    }
+    assert!(g.campaign.bag.valid());
+    let mut all = gear.map(|p| p.mark);
+    all.sort_unstable();
+    for _ in 0..5 {
+        let mut shown = listed(&g);
+        shown.sort_unstable();
+        assert_eq!(shown, all, "{}", g.hud.bench.sort_label());
+        g.edit_bench(&h, E::Sort);
+    }
+    let r = line.inscription().unwrap();
+    let text = format!("{} / {}", r.kind(), r.text());
+    assert_eq!(line.lines().iter().filter(|l| **l == text).count(), 1);
+    let motto = format!("{}  /  {}", r.kind(), r.text());
+    assert_eq!(line.motto(), Some(motto));
+    assert_eq!((blank.motto(), blank.inscription()), (None, None));
+    // The same copies come back from a save, each with its own rules.
+    let text = serde_json::to_string(&g.campaign.bag).unwrap();
+    let bag: Bag = serde_json::from_str(&text).unwrap();
+    for p in gear {
+        let q = bag.by_mark(p.mark).unwrap();
+        assert_eq!(q.edition, p.edition);
+        assert!(q.rules().eq(p.rules()) && q.bargain() == p.bargain());
     }
 }
 
