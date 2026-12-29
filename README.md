@@ -213,7 +213,7 @@ Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads fol
 <summary><b>Updating, saves and uninstalling</b></summary>
 <br>
 
-- **From 1.1**, download and run the new ZIP's EXE once it is released. Play once to refresh your shortcuts.
+- **From 1.1**, download the new ZIP, unpack it and run the EXE. Press Play once to refresh your shortcuts.
 - **From 1.2**, open **Updates** to read the changelog. Press **Update** to install a newer public Windows build. You can play offline if GitHub is unavailable.
 - **Repair** rebuilds the campaign files and keeps your saves.
 - **Open saves** takes you to `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
