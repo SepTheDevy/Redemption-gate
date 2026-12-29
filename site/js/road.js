@@ -153,7 +153,7 @@ export default function road(app) {
   );
 
   return {
-    title: () => $("[data-panel=preview].on", page) ? "1.2 preview" : "Roadmap",
+    title: () => $("[data-panel=preview].on", page) ? "New in 1.2" : "Roadmap",
     leave: () => viewer.close(),
     enter(sub) {
       if (sub !== "preview") viewer.close();

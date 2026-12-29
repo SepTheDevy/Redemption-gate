@@ -5,20 +5,20 @@
 // phases: [name, "done" | "part" | "todo", optional note]
 window.ROADMAP = {
   updated: "29 December 2026",
-  // The public download and bug form stay on 1.1.0 until the 1.2.0 draft is published.
-  version: "1.1.0",
+  // The version of the public download. The bug form uses it too.
+  version: "1.2.0",
 
   summary: {
-    release: "Version 1.1.0 is the public Windows download.",
-    now: "Party formations, companion heirlooms and boss rewards joined the 1.2 preview.",
-    next: "Check the new windows through the campaign and try the installer on more Windows PCs.",
+    release: "Version 1.2.0 is the public Windows download.",
+    now: "New game windows, a desktop launcher, party formations and boss rewards.",
+    next: "Play the whole campaign with the new windows and try the installer on more Windows PCs.",
   },
 
   now: [
-    "Review the Windows 1.2.0 draft. The launcher, game windows, party controls and new gear are together in one build.",
+    "Collect reports from people playing 1.2.0 and fix what gets in their way first.",
     "Play the campaign from the first sword in the convent to the last fights in New York with new and existing saves.",
     "Check the new materials, contact shadows and restored Prague scenes in play.",
-    "Keep collecting reports from people playing 1.1.0.",
+    "Try the upgrade from 1.1 on more Windows PCs.",
   ],
   next: [
     "Watch first-time players use the new interface and check its sounds and readability at different sizes.",
@@ -37,20 +37,20 @@ window.ROADMAP = {
       id: "screen",
       title: "Screen and controls",
       status: "testing",
-      label: "1.2 in review",
+      label: "Out in 1.2, needs playtesting",
       goal: "Keep the fight in sight while you choose a move, compare gear or read the dice.",
-      why: "The 1.1 download has the new main screen. The 1.2 preview extends its marble and silver design to the bag, party, trade, map, journal, dialogue and menus.",
+      why: "Version 1.1 brought the new main screen. Version 1.2 extends its marble and silver design to the bag, party, trade, map, journal, dialogue and menus.",
       phases: [
         ["Measure first", "done"],
         ["Quick right away", "done"],
         ["Sharp and in your size", "done"],
         ["The new screen", "part", "The old screen is still available for comparison."],
         ["The world answers", "done"],
-        ["Bag and gestures", "done", "In the 1.2 preview"],
-        ["Party, loot, storage and trade", "done", "In the 1.2 preview"],
-        ["Powers, character, journal, map and talks", "done", "In the 1.2 preview"],
-        ["Menus, settings, saves and help", "done", "In the 1.2 preview"],
-        ["Formations, group selection and camera", "done", "In the 1.2 preview"],
+        ["Bag and gestures", "done", "New in 1.2"],
+        ["Party, loot, storage and trade", "done", "New in 1.2"],
+        ["Powers, character, journal, map and talks", "done", "New in 1.2"],
+        ["Menus, settings, saves and help", "done", "New in 1.2"],
+        ["Formations, group selection and camera", "done", "New in 1.2"],
         ["Final playthrough", "todo"],
       ],
       done: [
@@ -76,17 +76,17 @@ window.ROADMAP = {
       id: "items",
       title: "Items and armoury",
       status: "testing",
-      label: "1.2 in review",
+      label: "Out in 1.2, needs playtesting",
       goal: "First make every item do what it says. Then make every drop worth a look.",
       why: "Strong new things carry a real drawback, what you already own stays yours, and no run finds quite the same gear.",
       phases: [
         ["Fix everything", "done"],
         ["The first eight relics", "done"],
         ["Old gear wakes up", "done"],
-        ["Every drop is worth a look", "done", "In the 1.2 preview"],
-        ["Gem colours become fighting styles", "done", "In the 1.2 preview"],
-        ["Something for every companion", "done", "In the 1.2 preview"],
-        ["Boss rewards", "done", "In the 1.2 preview"],
+        ["Every drop is worth a look", "done", "New in 1.2"],
+        ["Gem colours become fighting styles", "done", "New in 1.2"],
+        ["Something for every companion", "done", "New in 1.2"],
+        ["Boss rewards", "done", "New in 1.2"],
         ["Shops, outfits and final balance", "todo"],
       ],
       done: [
@@ -155,7 +155,7 @@ window.ROADMAP = {
         ["The picture", "done"],
         ["The air", "done"],
         ["The lights", "done", "with lit rooms behind windows and spell light"],
-        ["Bounce and surfaces", "part", "materials in the 1.2 preview"],
+        ["Bounce and surfaces", "part", "new materials in 1.2"],
         ["Weather", "done"],
         ["Prague 1141 by hand", "part", "about half"],
         ["Vienna", "part", "base looks only"],
@@ -206,7 +206,7 @@ window.ROADMAP = {
         "Three floors of mines, turn combat, the convent opening, menu, sound and launcher.",
         "Every city through to the three endings, with firearms from London on.",
         "Playtest repairs, the Armoury, animations, voices, bodies and gear that shows.",
-        "Anezka’s second window scene plays again in the 1.2 preview.",
+        "Anezka’s second window scene plays again in 1.2.",
       ],
       left: [
         "Replay the whole route from start to end and check that old saves still open.",
@@ -218,26 +218,26 @@ window.ROADMAP = {
       id: "release",
       title: "Installer, saves and website",
       status: "testing",
-      label: "1.2 in review",
+      label: "1.2 is out",
       goal: "Anyone with their own copy of the game can set it up with one program.",
-      why: "The 1.1 installer is public. The 1.2 launcher is in review. Both read your own copy of the game and keep the campaign separate.",
+      why: "Version 1.2 sets up the game and looks for updates on GitHub. It reads your own copy of the game and keeps the campaign separate.",
       phases: [
         ["One-EXE installer", "done"],
         ["Version 1.1.0 on GitHub", "done"],
         ["Website", "done"],
         ["Roadmap and bug reports", "done"],
-        ["Desktop launcher and changelog", "done", "In the 1.2 preview"],
+        ["Desktop launcher and changelog", "done", "New in 1.2"],
         ["Check and install Windows updates", "done", "Uses published GitHub releases"],
-        ["Windows 1.2.0 release", "part", "Draft awaiting review"],
+        ["Version 1.2.0 on GitHub", "done"],
       ],
       done: [
-        "1.1.0 ships as one Windows ZIP with a separate SHA-256 checksum.",
+        "1.2.0 ships as one Windows ZIP with a separate SHA-256 checksum.",
         "The 1.2 launcher includes the world tour, turn practice, searchable controls, roadmap and changelog. These work offline.",
         "The launcher checks for a newer public Windows release on startup. Press Update to download it. The launcher checks the ZIP against GitHub’s SHA-256 digest before installing it.",
         "Tested setup and repair on a separate game copy, then loaded a save and made a fresh one.",
       ],
       left: [
-        "Review the Windows package and test the upgrade on more PCs before making 1.2.0 public.",
+        "Test the upgrade from 1.1 on more PCs.",
         "Check the latest changes in the underlying engine.",
       ],
       known: [
@@ -266,18 +266,23 @@ window.ROADMAP = {
   ],
 
   updates: [
+    ["29 December 2026", "Version 1.2.0 is out", [
+      "The new game windows, the desktop launcher, party formations, heirlooms, gem styles and boss rewards are in the public Windows download.",
+      "If you play 1.1, download the new ZIP, open Redemption Gate.exe and press Play once. Your saves stay in place.",
+      "From now on the launcher checks GitHub when it opens. Press Update to download, verify and install the next version.",
+      "Nobody has played the whole campaign with the new windows yet. If something breaks, please report it.",
+    ]],
     ["29 December 2026", "Party, heirlooms and boss rewards", [
       "Choose a formation, select a group with Ctrl-drag, walk the leader with WASD and tilt the camera.",
       "Find nine more relics, earn seven heirlooms, combine gems into six styles or accept one of five bargains.",
       "Ten bosses let you choose one of three rewards.",
       "Shot forecasts use the cover of the person who fires. The camera stays inside the map and Escape no longer skips two scenes.",
-      "All of this is in the 1.2.0 draft. The public download is still 1.1.0.",
     ]],
     ["27 December 2026", "Version 1.2.0 in review", [
-      "The public download is still 1.1.0. The Windows 1.2.0 draft brings the new game windows and launcher together.",
+      "The first Windows draft of 1.2.0 brought the new game windows and launcher together.",
       "Explore five locations, practice a turn or search 98 commands and 67 gestures in the launcher. Each works offline.",
       "Open Updates to read the changelog. When a newer public release is available, press Update to download, verify and install it.",
-      "Players on 1.1 will need to download the new launcher once after release. Existing saves stay in place.",
+      "Players on 1.1 download the new launcher once. Existing saves stay in place.",
     ]],
     ["26 December 2026", "Gear, maps and saves", [
       "Select a range of items without picking up equipped gear. Inspect sockets with T and undo the last trade with Ctrl+Z.",

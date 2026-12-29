@@ -42,7 +42,7 @@
 
 <p align="center"><sub>All of it is the released mod, with the optional HD textures and DLSS turned on.</sub></p>
 
-**Version 1.2.0 is in review.** The pictures above show [1.1.0, the latest public download](https://github.com/SepTheDevy/Redemption-gate/releases/latest). The source includes the redesigned game windows and Windows launcher. See the [1.2 preview](https://septhedevy.github.io/Redemption-gate/#roadmap/preview) or [read the changelog](CHANGELOG.md).
+**[Version 1.2.0 is out.](https://github.com/SepTheDevy/Redemption-gate/releases/latest)** It brings redesigned game windows, a Windows launcher, party formations, heirlooms and boss rewards. The pictures above were taken in 1.1.0. [See the new windows](https://septhedevy.github.io/Redemption-gate/#roadmap/preview) or [read the changelog](CHANGELOG.md).
 
 The new launcher brings five locations, a practice fight, searchable controls and the roadmap to the desktop. **Updates** shows the changelog. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
 
@@ -103,8 +103,8 @@ The new launcher brings five locations, a practice fight, searchable controls an
 - Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
 - Gems to fit, pair, recut and be cursed by. **Examine** shows each item's sockets and how often a bonus applies over five rounds.
 - Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
-- Named relics, eight in 1.1 and seventeen in 1.2. Each exists once in a campaign and changes how one move works.
-- In 1.2, seven heirlooms that grow with a deed, six gem styles, five bargains with a price and a choice of three rewards from ten bosses.
+- Seventeen named relics. Each exists once in a campaign and changes how one move works.
+- Seven heirlooms that grow with a deed, six gem styles, five bargains with a price and a choice of three rewards from ten bosses.
 - Old finds and plain weapons have habits of their own. Weapons and armour do not stack, and you can drop things and come back for them.
 - What you find differs from one campaign to the next.
 
