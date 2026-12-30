@@ -926,6 +926,8 @@ pub struct WgpuDevice {
     aa: AntiAlias,
     quality: vtm_formats::config::ImageQuality,
     world_image: Option<quality::WorldImage>,
+    world_resolution: Option<(u32, u32)>,
+    fast_lighting: bool,
     atmosphere: Option<atmosphere::AirGpu>,
     /// The interface lists, from the first one on.
     ui: Option<Box<ui2d::UiGpu>>,
@@ -1589,6 +1591,8 @@ impl WgpuDevice {
             aa: AntiAlias::OFF,
             quality: Default::default(),
             world_image: None,
+            world_resolution: None,
+            fast_lighting: false,
             atmosphere: None,
             ui: None,
             outline: Default::default(),
@@ -2310,7 +2314,7 @@ impl WgpuDevice {
         if let Some(mode) = self.dlss.as_ref().map(|st| st.mode)
             && !self.make_dlss(mode)
         {
-            let samples = if self.rt_step.is_on() || self.quality.supersampling > 0 {
+            let samples = if self.rt_step.is_on() || self.scaled_world() {
                 1
             } else {
                 clamp_samples(self.aa.samples(), &self.aa_counts)
@@ -3432,7 +3436,7 @@ impl WgpuDevice {
         self.rt_in_world = false;
         self.rt_surface = RtSurface::None;
         self.drop_traced_surfaces();
-        let samples = if self.dlss.is_some() || self.quality.supersampling > 0 {
+        let samples = if self.dlss.is_some() || self.scaled_world() {
             1
         } else {
             clamp_samples(self.aa.samples(), &self.aa_counts)
@@ -4353,6 +4357,26 @@ impl RenderDevice for WgpuDevice {
         self.configure_image(settings);
     }
 
+    fn set_world_resolution(&mut self, size: Option<(u32, u32)>) {
+        let size = size.filter(|&(w, h)| {
+            w > 0 && h > 0 && w <= self.width && h <= self.height && (w, h) != self.size()
+        });
+        if self.world_resolution != size {
+            self.flush_all();
+            self.world_resolution = size;
+            self.world_image = None;
+            self.set_anti_alias(self.aa);
+        }
+    }
+
+    fn set_fast_lighting(&mut self, enabled: bool) {
+        if self.fast_lighting != enabled {
+            self.flush_all();
+            self.fast_lighting = enabled;
+            self.atmosphere = None;
+        }
+    }
+
     fn begin_world_image(&mut self) {
         self.begin_image();
     }
@@ -4394,12 +4418,11 @@ impl RenderDevice for WgpuDevice {
     fn set_anti_alias(&mut self, aa: AntiAlias) -> u32 {
         let want = aa.samples();
         // DLSS on: the step is kept (its anisotropic filtering applies) but the scene is not multisampled.
-        let samples =
-            if self.dlss.is_some() || self.rt_step.is_on() || self.quality.supersampling > 0 {
-                1
-            } else {
-                clamp_samples(want, &self.aa_counts)
-            };
+        let samples = if self.dlss.is_some() || self.rt_step.is_on() || self.scaled_world() {
+            1
+        } else {
+            clamp_samples(want, &self.aa_counts)
+        };
         if samples != want {
             log::warn!(
                 "vtm-render: anti-aliasing {}: {want} samples asked, the adapter allows {:?} with the formats in use \
@@ -4456,7 +4479,7 @@ impl RenderDevice for WgpuDevice {
             self.drop_dlss();
             // The anti-aliasing step's sample count again (1 while ray tracing is on, `raytracing`
             // §8.10).
-            let samples = if self.rt_step.is_on() || self.quality.supersampling > 0 {
+            let samples = if self.rt_step.is_on() || self.scaled_world() {
                 1
             } else {
                 clamp_samples(self.aa.samples(), &self.aa_counts)
@@ -4546,7 +4569,7 @@ impl RenderDevice for WgpuDevice {
             self.drop_traced_surfaces();
         }
         // §8.10: the scene is not multisampled while ray tracing is on (the anti-aliasing step is kept).
-        let samples = if self.dlss.is_some() || rt.is_on() || self.quality.supersampling > 0 {
+        let samples = if self.dlss.is_some() || rt.is_on() || self.scaled_world() {
             1
         } else {
             clamp_samples(self.aa.samples(), &self.aa_counts)
@@ -5013,8 +5036,11 @@ impl RenderDevice for WgpuDevice {
 
     fn await_picture(&mut self) {
         let Some(s) = &mut self.surface else { return };
-        if s.config.desired_maximum_frame_latency != 1 {
-            s.config.desired_maximum_frame_latency = 1;
+        // Metal uses latency + 1 drawables. With only two, waiting for the
+        // display can stall the next turn of the camera for another refresh.
+        let latency = if cfg!(target_os = "macos") { 2 } else { 1 };
+        if s.config.desired_maximum_frame_latency != latency {
+            s.config.desired_maximum_frame_latency = latency;
             s.configure(&self.device);
         }
         if s.held.is_none() {

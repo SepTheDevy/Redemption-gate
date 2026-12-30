@@ -118,7 +118,7 @@ fn polished_floor(i:Fragment,light:vec3f)->vec3f {
     let nothing=surround(i.uv,open_sky(i.uv));
     if nothing && room.calm.x<=0. {return vec4f(matte(i.uv)+(moving_noise(i.pos.xy)-.5)*.005,1.);}
     var light=textureLoad(radiance,vec2i(i.pos.xy),0).rgb;
-    if !nothing {light=polished_floor(i,light);}
+    if !FAST_LIGHTING && !nothing {light=polished_floor(i,light);}
     if finish.glow.w>0. {
         let at=i.pos.xy*.5/vec2f(textureDimensions(spilled));
         light+=textureSampleLevel(spilled,glow_smooth,at,0.).rgb*finish.tint.rgb;

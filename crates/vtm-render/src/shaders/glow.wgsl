@@ -38,6 +38,10 @@ fn calmed(a:vec4f,b:vec4f,c:vec4f,d:vec4f,part:f32)->array<vec4f,2> {
 @fragment fn glow_first(@builtin(position) pos:vec4f)->@location(0) vec4f {
     let unit=1./vec2f(textureDimensions(before_step));
     let uv=pos.xy*2.*unit;
+    if FAST_LIGHTING {
+        let u=unit*vec2f(1.,-1.);
+        return .25*(beaming(uv+unit)+beaming(uv-unit)+beaming(uv+u)+beaming(uv-u));
+    }
     var outer:array<vec4f,9>;
     for(var i=0;i<9;i++) {outer[i]=beaming(uv+unit*2.*vec2f(f32(i%3-1),f32(i/3-1)));}
     let middle=calmed(beaming(uv+unit*vec2f(-1.,-1.)),beaming(uv+unit*vec2f(1.,-1.)),

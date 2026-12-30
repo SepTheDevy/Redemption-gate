@@ -195,9 +195,9 @@ pub(super) const DRESSED: [(&str, &str); 16] = [
 
 /// The text of light passes for one kind of depth. Files in the folder that the variable `VTM_SHADERS` names take
 /// the place of the built-in ones, which saves a build for every step of tuning.
-pub(super) fn shader(depth: Depth, files: &[(&str, &str)]) -> String {
+pub(super) fn shader(depth: Depth, files: &[(&str, &str)], fast: bool) -> String {
     let folder = std::env::var_os("VTM_SHADERS").map(std::path::PathBuf::from);
-    let mut wgsl = String::new();
+    let mut wgsl = format!("const FAST_LIGHTING = {fast};\n");
     for (name, built_in) in files {
         let file = folder.as_ref().map(|f| f.join(name).with_extension("wgsl"));
         match file.and_then(|f| std::fs::read_to_string(f).ok()) {
@@ -221,7 +221,7 @@ pub(super) fn shader(depth: Depth, files: &[(&str, &str)]) -> String {
 }
 
 impl AirGpu {
-    fn new(dev: &wgpu::Device, queue: &wgpu::Queue, depth: Depth) -> Self {
+    fn new(dev: &wgpu::Device, queue: &wgpu::Queue, depth: Depth, fast: bool) -> Self {
         // A counter that ends every loop after a while would cost the light pass a tenth of its time.
         let checks = wgpu::ShaderRuntimeChecks {
             force_loop_bounding: false,
@@ -230,7 +230,7 @@ impl AirGpu {
         let module = |label, files: &[_]| {
             let shader = wgpu::ShaderModuleDescriptor {
                 label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(shader(depth, files).into()),
+                source: wgpu::ShaderSource::Wgsl(shader(depth, files, fast).into()),
             };
             // SAFETY: all loops in these files end. They count up to a fixed number or to one that
             // this program wrote. All other checks stay.
@@ -301,7 +301,12 @@ impl AirGpu {
                 let own = module("Light of a look", &DRESSED);
                 let pipe = |vert, frag, fmt| pipe_from(&own, vert, Some(frag), fmt, None);
                 let pipes = Pipes {
-                    light: pipe("screen", "relit", RADIANCE),
+                    lamp_contacts: fast.then(|| pipe("screen", "lamp_contacts", VOLUME)),
+                    light: pipe(
+                        "screen",
+                        if fast { "fast_relit" } else { "relit" },
+                        RADIANCE,
+                    ),
                     dust: pipe("mote", "dust", TARGET_FORMAT),
                 };
                 (Relight::new(dev, queue, &own, pipes), Air::new(dev, &own))
@@ -634,8 +639,8 @@ impl AirGpu {
         }
         crate::marks::mark(&mut enc, "lamp shadows");
         let tex = self.targets.as_ref().unwrap();
-        // Every pass takes the first slots it needs. Only the light pass reads
-        // the additional surface inputs. Off never samples the previous image.
+        // The fast interior pass shares the half-size contact image with local lights.
+        // Keep it populated even when the player turns ambient occlusion off.
         let inputs = [
             self.params.as_entire_binding(),
             Binding::TextureView(stage.depth),
@@ -676,10 +681,14 @@ impl AirGpu {
                 Some(stage.scissor),
             ),
         ] {
-            if air.occlusion <= 0. && std::ptr::eq(pipe, &self.contacts) {
-                continue;
-            }
             let (pipe, bindings) = match relight {
+                Some(((own, _), surfaces))
+                    if std::ptr::eq(pipe, &self.contacts) && own.pipes.lamp_contacts.is_some() =>
+                {
+                    let lamps = own.pipes.lamp_contacts.as_ref().unwrap();
+                    (lamps, own.lamp_bindings(gpu, lamps, &inputs, surfaces))
+                }
+                _ if air.occlusion <= 0. && std::ptr::eq(pipe, &self.contacts) => continue,
                 Some(((own, mist), _)) if std::ptr::eq(pipe, &self.march) => {
                     mist.draw(gpu, &mut enc, &inputs, own, target);
                     crate::marks::mark(&mut enc, mark);
@@ -806,8 +815,12 @@ impl WgpuDevice {
             .atmosphere
             .take()
             .filter(|a| a.depth == depth)
-            .unwrap_or_else(|| AirGpu::new(&self.device, &self.queue, depth));
-        let stage = self.stage(view, air.quality, small);
+            .unwrap_or_else(|| AirGpu::new(&self.device, &self.queue, depth, self.fast_lighting));
+        let mut stage = self.stage(view, air.quality, small);
+        if self.fast_lighting {
+            // Only volume integration uses this grid. Geometry and direct light stay full size.
+            stage.cell = stage.cell.max(5);
+        }
         let mut enc = gpu.light(self, air, view, &stage, (surfaces, past));
         if small {
             enc = self.dlss_evaluate(enc);
@@ -825,7 +838,7 @@ fn the_light_passes_are_valid() {
     use wgpu::naga::{front::wgsl, valid};
     for depth in [Depth::Drawn, Depth::Samples, Depth::Fine] {
         for files in [&SHADERS[..], &DRESSED[..]] {
-            let text = shader(depth, files);
+            let text = shader(depth, files, false);
             let module =
                 wgsl::parse_str(&text).unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
             let checked =
@@ -844,7 +857,7 @@ fn room_pipeline_variants() {
     let d = WgpuDevice::new_offscreen(127, 75, Default::default()).unwrap();
     for depth in [Depth::Drawn, Depth::Samples, Depth::Fine] {
         let scope = d.device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let _gpu = AirGpu::new(&d.device, &d.queue, depth);
+        let _gpu = AirGpu::new(&d.device, &d.queue, depth, false);
         if let Some(error) = super::block_on(scope.pop()) {
             panic!("Window pipeline ({depth:?} depth): {error}");
         }

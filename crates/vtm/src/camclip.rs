@@ -17,7 +17,9 @@ pub const REGION_CAMERACLIP: i32 = 2;
 pub fn camera_clip_regions(run: &Running) -> Vec<Region> {
     let mut out = Vec::new();
     for (r, t) in run.world.things.iter().enumerate() {
-        if run.gone.get(r).copied().unwrap_or(true) {
+        // Most things cannot clip a camera. Avoid searching every sector for them.
+        if run.gone.get(r).copied().unwrap_or(true) || run.region_flags(r) & REGION_CAMERACLIP == 0
+        {
             continue;
         }
         let sectors: Vec<u32> = run
@@ -28,7 +30,7 @@ pub fn camera_clip_regions(run: &Running) -> Vec<Region> {
             .filter(|(_, s)| s.regions.contains(&r))
             .map(|(i, _)| i as u32)
             .collect();
-        if sectors.is_empty() || run.region_flags(r) & REGION_CAMERACLIP == 0 {
+        if sectors.is_empty() {
             continue;
         }
         let Some(mesh) = scene_record(&run.world, t).and_then(|rec| rec.mesh.as_ref()) else {

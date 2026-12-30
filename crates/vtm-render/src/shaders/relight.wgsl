@@ -514,3 +514,92 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
     if magic.count.x>0. {return spellbound(light,mist,p,someone);}
     return finished(light,mist);
 }
+
+// Native Fast. Keep surfaces, the sun and the final shading at full resolution.
+fn fast_normal(px:vec2i,uv:vec2f,water:bool)->vec3f {
+    let stored=textureLoad(surface_normal,px,0).xyz;
+    let raw=select(vec3f(0.,0.,1.),stored,dot(stored,stored)>.25 && !water);
+    return select(raw,-raw,dot(raw,ray(uv))>0.);
+}
+
+// The filtered contact image needs only its first component for occlusion in this
+// mode. Share the other three between every 2 by 2 pixels for the nearby lamps.
+@fragment fn lamp_contacts(i:Fragment)->@location(0) vec4f {
+    let px=vec2i(i.uv*vec2f(textureDimensions(surface_normal)));
+    let seen=shown(i.uv,depth(i.uv));
+    let p=seen.xyz;
+    let n=fast_normal(px,i.uv,seen.w>0.);
+    var occlusion=0.;
+    if room.contact.x>0. {occlusion=contact_occlusion(i).x;}
+    // Use the shadow maps already sampled by the moving fog for each nearby lamp.
+    var lamps_here=vec3f(0.);
+    var walk=lamps_near(p);
+    for(var j=lamp_next(&walk);j>=0;j=lamp_next(&walk)){
+        let to=lamps.list[j].at-p;
+        let d2=dot(to,to);
+        let fade=lamp_fade(j,d2);
+        if fade<=.002 {continue;}
+        let l=to*inverseSqrt(d2+.01);
+        let facing=max(0.,.16+.84*dot(n,l));
+        let strength=facing*fade*lamp_aim(j,-l);
+        if strength>0.002 {lamps_here+=strength*lamps.list[j].light*lamp_open_air(j,p+n*1.6);}
+    }
+    return vec4f(occlusion,lamps_here);
+}
+
+@fragment fn fast_relit(i:Fragment)->@location(0) vec4f {
+    let px=vec2i(i.pos.xy);
+    let nothing=surround(i.uv,open_sky(i.uv));
+    let dark=matte(i.uv);
+    if nothing && room.calm.x<=0. {return vec4f(dark*dark,1.);}
+    let z=depth(i.uv);
+    let mist=upsample(i.uv,z);
+    let key=incoming();
+    let moon=select(sun()*room.upper.w*select(1.80,.86,courtyard()),manner.key*manner.key_power,manner.has_key>0.);
+    if nothing {return vec4f(mix(dark*dark,bare_ground(i.uv,z,mist,moon),room.calm.x),0.);}
+    let seen=shown(i.uv,z);
+    let p=seen.xyz;
+    let q=window(p);
+    let source=textureLoad(backdrop,px,0).rgb;
+    let s=source*source;
+    if courtyard() && !inside(q) {return finished(mix(s,weigh(s)*manner.tint,manner.lean),mist);}
+    let made=textureLoad(surface_colour,px,0);
+    let actor=surface_figure(made.a);
+    let n=fast_normal(px,i.uv,seen.w>0.);
+    let a=max(made.rgb*made.rgb,vec3f(DARKEST));
+    let pigment=select(a,s,min(made.r,min(made.g,made.b))>.998);
+    let amount=clamp(weigh(s)/max(weigh(pigment),.01),.02,1.2);
+    let through=select(mix(s,manner.tint*amount*pigment,manner.lean)*manner.keep,s*1.14,actor);
+    let contact=textureSampleLevel(nearby,soft,i.uv,0.);
+    let ao=1.-min(.82,room.contact.x*contact.x);
+    var sunlit=vec3f(0.);
+    if room.control.w>0. && inside(q) {
+        let v=sunlight(p);
+        sunlit=moon*v*max(0.,.20+.80*dot(n,key))*glazing(q.xy);
+    }
+    let lamps_here=contact.yzw+air_falls(p,n);
+    var light=(through+pigment*(manner.fill*(.6+.4*n.z)))*ao;
+    let body=pigment*inverseSqrt(.5+4.8*weigh(pigment));
+    light+=body*(sunlit+lamps_here*manner.lamp_power)*select(1.,.26,actor);
+    if !actor {
+        aside=in_the_way(p,z);
+        if n.z>.7 && room.contact.x>0. {light*=1.-min(.7,.62*room.contact.x*footing(p));}
+    }
+    if room.tint.y>0. {
+        let wp=wall(p);
+        if abs(wp.y-room.plane.x)<2.1 {
+            let win=window(world(vec3f(wp.x,room.plane.x,wp.z)));
+            if inside(win) {
+                beacon=moon*(.045+s*1.74)*glazing(win.xy)*visibility(win.xy,.0005);
+                light+=beacon;
+            }
+        }
+    }
+    if seen.w>0. {
+        let sheen=1.-abs(dot(normalize(ray(i.uv)),n));
+        light=mix(light,vec3f(.033,.07,.092)+moon*.13,.43+.39*sheen);
+    }
+    if surface_glows(made.a) {beacon=s;light+=beacon;}
+    if magic.count.x>0. {return spellbound(light,mist,p,actor);}
+    return finished(light,mist);
+}

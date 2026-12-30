@@ -395,6 +395,8 @@ pub struct Presenter2d {
     /// Whether the device presents on the vertical blank, while the presenter follows the display state's vsync
     /// (`vtm play`, `vsync` §3); `None`: the device keeps the present mode it was made with (test mode).
     vsync: Option<bool>,
+    /// Next input sample for a paced Gate window. Headless checks never sleep.
+    next_camera_frame: Option<std::time::Instant>,
     /// The window's drawable size and the rectangle of it that shows the game picture, as last set on the device.
     out_rect: Option<((u32, u32), [u32; 4])>,
     /// The performance overlay of F12.
@@ -565,6 +567,7 @@ impl Presenter2d {
             dlss: 0,
             rt: 0,
             vsync: None,
+            next_camera_frame: None,
             out_rect: None,
             perf_hud: None,
             gpu_timing: false,
@@ -1412,6 +1415,27 @@ impl Presenter2d {
 
 impl Presenter for Presenter2d {
     fn await_picture(&mut self) {
+        // Wait before sampling the mouse. Compensate for small timer overshoots,
+        // but restart the cadence after a slow frame or an inactive window.
+        if let Some(deadline) = self.next_camera_frame {
+            use std::time::{Duration, Instant};
+            // macOS can coalesce a long sleep with the next timer and add several
+            // milliseconds to every turn. Approach the deadline in shorter sleeps.
+            while let Some(left) = deadline.checked_duration_since(Instant::now()) {
+                std::thread::sleep(if left > Duration::from_millis(1) {
+                    left * 3 / 4
+                } else {
+                    left
+                });
+            }
+            let now = Instant::now();
+            let start = if now.duration_since(deadline) > Duration::from_millis(4) {
+                now
+            } else {
+                deadline
+            };
+            self.next_camera_frame = Some(start + Duration::from_nanos(16_666_667));
+        }
         self.dev.await_picture();
     }
 
@@ -1427,6 +1451,17 @@ impl Presenter for Presenter2d {
     ) -> Option<Capture> {
         self.follow_display();
         self.follow_window(ctx);
+        let gate = ctx.gate.as_deref();
+        let scene = gate.and_then(|g| g.world_resolution());
+        self.dev.set_world_resolution(scene);
+        self.dev
+            .set_fast_lighting(gate.is_some_and(|g| g.fast_lighting()));
+        if self.output.is_some() && gate.is_some_and(|g| g.pace_camera(scene.is_some())) {
+            self.next_camera_frame
+                .get_or_insert_with(std::time::Instant::now);
+        } else {
+            self.next_camera_frame = None;
+        }
         let entering = self.last_mode != Some(ctx.mode);
         match picture {
             Some(p) => {

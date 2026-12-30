@@ -1,20 +1,10 @@
 //! A copy of the picture that is read in a later frame, so no frame waits for
 //! the graphics card. A save takes the picture beside it this way.
 use super::{RgbImage, WgpuDevice};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::mpsc::{self, TryRecvError};
 
-const ON_ITS_WAY: u8 = 0;
-const THERE: u8 = 1;
-const LOST: u8 = 2;
-
-/// A copy the card still works on.
-pub(super) struct Waiting {
-    buffer: wgpu::Buffer,
-    row: u32,
-    size: (u32, u32),
-    state: Arc<AtomicU8>,
-}
+/// At most one save preview may be in flight, including the pixel conversion.
+pub(super) struct Waiting(mpsc::Receiver<RgbImage>);
 
 impl WgpuDevice {
     /// Orders a copy of the back buffer. False while one is on its way.
@@ -49,49 +39,52 @@ impl WgpuDevice {
             },
         );
         self.submit(enc);
-        let state = Arc::new(AtomicU8::new(ON_ITS_WAY));
-        let told = state.clone();
-        buffer.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-            told.store(if r.is_ok() { THERE } else { LOST }, Ordering::Release);
-        });
-        self.later = Some(Waiting {
-            buffer,
-            row,
-            size: (width, height),
-            state,
-        });
+        let (ready, waiting) = mpsc::channel();
+        let mapped = buffer.clone();
+        buffer
+            .slice(..)
+            .map_async(wgpu::MapMode::Read, move |result| {
+                if result.is_err() {
+                    return;
+                }
+                // Map callbacks can run inside poll on the render thread. Packing a Retina
+                // image into RGB there takes longer than a frame. Keep the mapping alive
+                // until the worker has copied the last row, excluding GPU padding.
+                let _ = std::thread::Builder::new()
+                    .name("Gate save preview".into())
+                    .spawn(move || {
+                        let Ok(data) = mapped.slice(..).get_mapped_range() else {
+                            return;
+                        };
+                        let mut rgb = vec![0; width as usize * height as usize * 3];
+                        for (line, dst) in data
+                            .chunks_exact(row as usize)
+                            .zip(rgb.chunks_exact_mut(width as usize * 3))
+                        {
+                            for (pixel, out) in line.chunks_exact(4).zip(dst.chunks_exact_mut(3)) {
+                                out.copy_from_slice(&pixel[..3]);
+                            }
+                        }
+                        drop(data);
+                        mapped.unmap();
+                        let _ = ready.send(RgbImage { width, height, rgb });
+                    });
+            });
+        self.later = Some(Waiting(waiting));
         true
     }
 
-    /// The ordered copy once it has arrived. Returns at once.
+    /// Return at once, including while the preview is being packed.
     pub(super) fn copied(&mut self) -> Option<RgbImage> {
         let waiting = self.later.as_ref()?;
-        // Looks what the card has finished, without waiting for more.
         let _ = self.device.poll(wgpu::PollType::Poll);
-        match waiting.state.load(Ordering::Acquire) {
-            ON_ITS_WAY => return None,
-            THERE => {}
-            _ => {
-                self.later = None;
-                return None;
-            }
-        }
-        let Waiting {
-            buffer,
-            row,
-            size: (width, height),
-            ..
-        } = self.later.take()?;
-        let data = buffer.slice(..).get_mapped_range().ok()?;
-        let mut rgb = Vec::with_capacity((width * height * 3) as usize);
-        for line in data.chunks_exact(row as usize) {
-            for pixel in line[..(width * 4) as usize].chunks_exact(4) {
-                rgb.extend_from_slice(&pixel[..3]);
-            }
-        }
-        drop(data);
-        buffer.unmap();
-        Some(RgbImage { width, height, rgb })
+        let result = match waiting.0.try_recv() {
+            Ok(image) => Some(image),
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => None,
+        };
+        self.later = None;
+        result
     }
 }
 

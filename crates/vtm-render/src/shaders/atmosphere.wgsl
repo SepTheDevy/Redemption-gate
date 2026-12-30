@@ -567,6 +567,7 @@ fn mist_depths(mid:vec2f,size:vec2f)->vec4f {
 // bleeding over Christof, enemies, and foreground walls. A compact Gaussian
 // footprint of sixteen samples smooths interleaved march jitter.
 fn upsample(uv:vec2f,z:f32)->vec4f {
+    if FAST_LIGHTING {return textureSampleLevel(air,soft,uv,0.);}
     let size=vec2f(textureDimensions(air));
     let at=uv*size;
     let first=floor(at-.5);
@@ -599,6 +600,12 @@ fn sunlight(p:vec3f)->f32{
     if room.control.w==0. {return 0.;}
     let q=window(p);
     if !inside(q){return 0.;}
+    if FAST_LIGHTING {
+        let step=room.slope.zw*room.lower.w*.62;
+        let s=vec2f(step.x,-step.y);
+        let d=q.z-(1.15+.68*room.lower.w)/room.plane.w;
+        return .25*(visibility(q.xy+step,d)+visibility(q.xy-step,d)+visibility(q.xy+s,d)+visibility(q.xy-s,d));
+    }
     let span=room.lower.w*select((0.32+q.z*4.2),1.25,courtyard());
     var light=0.;
     let bias=(1.15+span*0.54)/room.plane.w;
@@ -648,6 +655,9 @@ fn in_view(pixel:vec2f)->bool {
 // the actual precision of the perspective depth buffer. Constant screen-space
 // offsets or one fixed depth bias would draw stripes on distant sloping paths.
 @fragment fn contacts(i:Fragment)->@location(0) vec4f {
+    return contact_occlusion(i);
+}
+fn contact_occlusion(i:Fragment)->vec4f {
     let pixel=i.uv*room.image.zw;
     let p=contact_sample(pixel);
     let z=p.z;
@@ -669,14 +679,16 @@ fn in_view(pixel:vec2f)->bool {
     // Fixed interleaving avoids idle shimmer. The taps are denser near the
     // centre, where moving feet and the base of furniture touch the floor.
     let phase=noise(i.pos.xy);
-    let angle=phase*.78539816;
+    let directions=select(8,4,FAST_LIGHTING);
+    let steps=select(5,3,FAST_LIGHTING);
+    let angle=phase*select(.78539816,1.57079633,FAST_LIGHTING);
     var dir=vec2f(cos(angle),sin(angle));
     var total=0.;
-    for(var k=0;k<8;k++){
+    for(var k=0;k<directions;k++){
         var horizon=0.;
         let jitter=fract(phase*3.13+f32(k)*.618034);
-        for(var s=0;s<5;s++){
-            let t=(f32(s)+.25+.65*jitter)*.2;
+        for(var s=0;s<steps;s++){
+            let t=(f32(s)+.25+.65*jitter)/f32(steps);
             let at=pixel+dir*(1.15+reach*t*t);
             if !in_view(at){break;}
             let delta=contact_sample(at)-p;
@@ -686,15 +698,18 @@ fn in_view(pixel:vec2f)->bool {
             horizon=max(horizon,(slope-.065)*falloff*falloff);
         }
         total+=horizon;
-        dir=vec2f(dir.x-dir.y,dir.x+dir.y)*.70710678;
+        dir=select(vec2f(dir.x-dir.y,dir.x+dir.y)*.70710678,vec2f(-dir.y,dir.x),FAST_LIGHTING);
     }
     // Store depth and the slope of the local tangent plane for the
     // edge-preserving filter. Limit the extrapolation at grazing angles.
     let slope=clamp(n.xy/max(.14,facing),vec2f(-4.),vec2f(4.));
-    return vec4f(total*(1.55/8.)*fade,z,slope);
+    return vec4f(total*select(1.55/8.,1.84/4.,FAST_LIGHTING)*fade,z,slope);
 }
 fn ambient_visibility(uv:vec2f,z:f32)->f32{
     if room.contact.x<=0. || z>=room.contact.w*.999 {return 1.;}
+    if FAST_LIGHTING && room.contact.z<=0. {
+        return 1.-min(.82,room.contact.x*textureSampleLevel(nearby,soft,uv,0.).x);
+    }
     let res=vec2f(textureDimensions(nearby));
     let at=uv*res-.5;
     let base=floor(at+.5);

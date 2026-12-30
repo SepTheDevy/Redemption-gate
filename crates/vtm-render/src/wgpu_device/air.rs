@@ -790,7 +790,7 @@ mod tests {
     #[test]
     fn the_shader_has_the_same_numbers_and_inputs() {
         use wgpu::naga::{front::wgsl, proc::Layouter, valid};
-        let module = wgsl::parse_str(&shader(Depth::Drawn, &DRESSED)).unwrap();
+        let module = wgsl::parse_str(&shader(Depth::Drawn, &DRESSED, false)).unwrap();
         let mut layout = Layouter::default();
         layout.update(module.to_ctx()).unwrap();
         let (block, _) = module

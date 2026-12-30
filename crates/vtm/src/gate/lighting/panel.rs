@@ -392,7 +392,7 @@ impl Gate {
         let night = place.night();
         let keys = input.take_key_events().events;
         let mouse = input.take_mouse_events().events;
-        let motion = input.take_mouse_delta();
+        let (motion, [drag_x, drag_y]) = input.take_mouse_and_drag();
         let _ = input.take_chars();
         self.lab.compare = input.key_down(Dik::SPACE);
         self.lab.bypass_occlusion = input.key_down(Dik::O);
@@ -491,11 +491,7 @@ impl Gate {
             }
         }
         if self.lab.dedicated {
-            let orbit = if input.button_down(MouseButton::Middle) {
-                [-0.26 * motion.dx as f32, 0.18 * motion.dy as f32]
-            } else {
-                [0.; 2]
-            };
+            let orbit = [-0.26 * drag_x, 0.18 * drag_y];
             let wheel = if hit.is_none() {
                 motion.dz as f32 / 120.
             } else {

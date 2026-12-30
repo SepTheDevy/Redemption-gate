@@ -1094,6 +1094,11 @@ pub trait RenderDevice {
     fn set_layer(&mut self, _layer: Layer) {}
     /// The world pass may use a larger target. Finish it before any UI draws.
     fn set_image_quality(&mut self, _settings: vtm_formats::config::ImageQuality) {}
+    /// Optional lower resolution of the 3D scene. The UI and output still use the back buffer.
+    fn set_world_resolution(&mut self, _size: Option<(u32, u32)>) {}
+
+    /// Use the cheaper light passes without resizing the world image.
+    fn set_fast_lighting(&mut self, _enabled: bool) {}
     fn begin_world_image(&mut self) {}
     /// Called right after [`RenderDevice::begin_world_image`]: whether [`RenderDevice::illuminate_room`] will light
     /// this frame's world. With DLSS on the lights are then worked out before the scene is enlarged.

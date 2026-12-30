@@ -65,6 +65,24 @@ pub(super) const SCALER: &[Choice] = &[
         "Use the lowest internal resolution for more speed.",
     ),
 ];
+const DETAIL: &[Choice] = &[
+    (
+        "Native",
+        "Draw the 3D world at the full display resolution.",
+    ),
+    (
+        "Balanced",
+        "Draw up to two million pixels for a more detailed world.",
+    ),
+    (
+        "Smooth",
+        "Draw up to 1.14 million pixels for faster camera turns.",
+    ),
+    (
+        "Native Fast",
+        "Keep full resolution with lighter shadows, reflections and fog.",
+    ),
+];
 const TEXTURES: &[Choice] = &[
     (
         "Original",
@@ -137,6 +155,19 @@ pub(super) const ITEMS: &[Item] = &[
         blocked: |g, _| (!g.display.dlss_available).then_some("DLSS unavailable in this session."),
     },
     Item {
+        id: "world_detail",
+        group: "Quality",
+        name: "3D resolution",
+        hint: "Keep text and controls sharp while changing the detail of the world.",
+        kind: Kind::Choice(DETAIL),
+        source: Source::Settings(|s| s.world_detail as i32),
+        write: |g, v| g.tune(|s| s.world_detail = v as usize),
+        blocked: |g, v| {
+            (v > 0 && (g.display.dlss_drawn != 0 || g.display.rt_drawn != 0))
+                .then_some("Turn off ray tracing and NVIDIA scaling first.")
+        },
+    },
+    Item {
         id: "textures",
         group: "Quality",
         name: "Textures",
@@ -164,13 +195,17 @@ impl Gate {
     pub(in crate::gate) fn picture_line(&self) -> String {
         let d = &self.display;
         let name = |list: &[Choice], n: u32| list.get(n as usize).map_or("", |c| c.0);
+        let scene = self.world_resolution();
         let scaler = match d.dlss_drawn {
+            0 if scene.is_some() || self.fast_lighting() => {
+                DETAIL[self.settings.world_detail].0.into()
+            }
             0 => "Native".into(),
             1 => "DLAA".into(),
             n => format!("DLSS {}", name(SCALER, n)),
         };
         let (w, h) = d.pixels;
-        let size = match d.dlss_input {
+        let size = match scene.or(d.dlss_input) {
             Some((a, b)) if (a, b) != (w, h) => format!("{a} x {b} to {w} x {h}"),
             _ => format!("{w} x {h}"),
         };

@@ -73,7 +73,10 @@ type Group = (&'static str, &'static [&'static str]);
 const LAYOUT: [&[Group]; 5] = [
     &[
         ("Screen", &["screen", "window", "sync"]),
-        ("Light and textures", &["rays", "dlss", "textures"]),
+        (
+            "Light and textures",
+            &["rays", "dlss", "world_detail", "textures"],
+        ),
     ],
     &[
         (
