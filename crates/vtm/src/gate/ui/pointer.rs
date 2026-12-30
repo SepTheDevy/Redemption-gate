@@ -81,6 +81,8 @@ pub struct Pointer {
     system: bool,
     /// A window can take pointer pictures.
     window: bool,
+    /// SDL cursor images use logical window units (points on Retina).
+    window_height: u32,
     /// The kind and size the window has, and a new picture on its way to it.
     given: Option<Drawn>,
     fresh: Option<PointerPicture>,
@@ -169,7 +171,7 @@ impl Gate {
             own,
             down: own && p.down,
         };
-        let size = pointer_size(self.display.pixels.1, self.layout().size.1);
+        let size = pointer_size(self.hud.pointer.window_height, self.layout().size.1);
         let p = &mut self.hud.pointer;
         if p.window && p.given != Some((shape, size)) {
             let known = p.made.iter().find(|m| m.0 == (shape, size));
@@ -205,6 +207,7 @@ impl Gate {
         let p = &mut self.hud.pointer;
         p.down = input.button_down(MouseButton::Left);
         p.window = real && !p.refused;
+        p.window_height = w.size().1;
         if let Some(picture) = p.fresh.take()
             && let Err(e) = w.set_pointer(&picture)
         {
@@ -230,12 +233,12 @@ impl Gate {
     }
 }
 
-/// The pointer in window pixels, as large as the painted one.
-fn pointer_size(pixels: u32, lines: u32) -> (i32, i32) {
-    let scale = if pixels == 0 {
+/// The system pointer at the same apparent size as the painted one.
+fn pointer_size(height: u32, lines: u32) -> (i32, i32) {
+    let scale = if height == 0 {
         1.
     } else {
-        pixels as f32 / lines.max(1) as f32
+        height as f32 / lines.max(1) as f32
     };
     let side = |n: i32| ((n as f32 * scale).round() as i32).clamp(12, 128);
     (side(SIZE.0), side(SIZE.1))
