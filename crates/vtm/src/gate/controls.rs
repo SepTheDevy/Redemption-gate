@@ -1740,7 +1740,7 @@ impl Gate {
         let chars = input.take_chars().events;
         let late = std::mem::take(&mut self.hud.late).into_iter();
         let mut mouse = late.chain(input.take_mouse_events().events).peekable();
-        let motion = input.take_mouse_delta();
+        let (motion, [drag_x, drag_y]) = input.take_mouse_and_drag();
         let cursor = input.cursor();
         self.hud.point(self.layout(), input.cursor_share());
         self.offer_trophy();
@@ -2005,11 +2005,7 @@ impl Gate {
                     offset = std::array::from_fn(|k| anchor[k] - pos[k]);
                 }
             }
-            let mut orbit = if input.button_down(MouseButton::Middle) {
-                [-0.26 * motion.dx as f32, 0.18 * motion.dy as f32]
-            } else {
-                [0.; 2]
-            };
+            let mut orbit = [-0.26 * drag_x, 0.18 * drag_y];
             orbit[0] += axis(Bind::RotateLeft, Bind::RotateRight) * 115. * dt_s;
             orbit[1] += axis(Bind::TiltUp, Bind::TiltDown) * 54. * dt_s;
             let zoom = wheel + axis(Bind::ZoomIn, Bind::ZoomOut) * 7. * dt_s;

@@ -306,11 +306,11 @@ fn begin<'a>(
 impl WgpuDevice {
     /// The depth of the world as it was drawn, and whether it is multisampled.
     fn world_depth(&self) -> (&wgpu::TextureView, bool) {
-        let large = self.world_image.as_ref().and_then(|i| i.large_depth());
+        let scaled = self.world_image.as_ref().and_then(|i| i.scaled_depth());
         match (&self.dlss, &self.msaa) {
             (Some(d), _) => (&d.targets.depth_view, false),
             (_, Some(ms)) => (&ms.depth, true),
-            _ => (large.unwrap_or(&self.depth_view), false),
+            _ => (scaled.unwrap_or(&self.depth_view), false),
         }
     }
 

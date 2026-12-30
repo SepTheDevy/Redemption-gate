@@ -1,11 +1,11 @@
 //! Optional world resolve. Keep the output back buffer and its UI depth
-//! separate from the supersampled world. The regular scene path, including
+//! separate from the scaled world. The regular scene path, including
 //! ray queries and motion, sees the actual scene dimensions throughout.
 use super::*;
 use vtm_formats::config::ImageQuality;
 
 pub(super) struct WorldImage {
-    large: Option<Targets>,
+    scaled: Option<Targets>,
     copy: Option<wgpu::Texture>,
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
@@ -27,26 +27,28 @@ fn extent((w, h): (u32, u32), step: u32, limit: u32) -> (u32, u32) {
 }
 
 impl WorldImage {
-    /// The depth of the world drawn larger than the output.
-    pub(super) fn large_depth(&self) -> Option<&wgpu::TextureView> {
-        self.large.as_ref().map(|t| &t.depth_view)
+    /// The depth of the world at the resolution used to draw it.
+    pub(super) fn scaled_depth(&self) -> Option<&wgpu::TextureView> {
+        self.scaled.as_ref().map(|t| &t.depth_view)
     }
 
     fn new(dev: &WgpuDevice) -> Self {
         let device = &dev.device;
         let size = dev.size();
-        let (w, h) = extent(
-            size,
-            if dev.dlss.is_some() {
-                0
-            } else {
-                dev.quality.supersampling
-            },
-            device.limits().max_texture_dimension_2d,
-        );
-        let large =
+        let (w, h) = if dev.dlss.is_some() {
+            size
+        } else {
+            dev.world_resolution.unwrap_or_else(|| {
+                extent(
+                    size,
+                    dev.quality.supersampling,
+                    device.limits().max_texture_dimension_2d,
+                )
+            })
+        };
+        let scaled =
             ((w, h) != size).then(|| Targets::new(device, w, h, dev.options.motion_vectors));
-        let copy = large.is_none().then(|| {
+        let copy = scaled.is_none().then(|| {
             Targets::texture(
                 device,
                 w,
@@ -56,7 +58,7 @@ impl WorldImage {
                 wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::TEXTURE_BINDING,
             )
         });
-        let source = large
+        let source = scaled
             .as_ref()
             .map(|t| t.target_view.clone())
             .unwrap_or_else(|| copy.as_ref().unwrap().create_view(&Default::default()));
@@ -115,7 +117,7 @@ impl WorldImage {
             ],
         });
         Self {
-            large,
+            scaled,
             copy,
             pipeline,
             group,
@@ -126,6 +128,10 @@ impl WorldImage {
 }
 
 impl WgpuDevice {
+    pub(super) fn scaled_world(&self) -> bool {
+        self.world_resolution.is_some() || self.quality.supersampling > 0
+    }
+
     pub(super) fn anisotropy(&self) -> u16 {
         self.quality.anisotropy(self.aa.anisotropic())
     }
@@ -147,14 +153,14 @@ impl WgpuDevice {
             self.set_anti_alias(self.aa);
         }
         if old.supersampling != settings.supersampling
-            || settings.sharpening == 0 && settings.supersampling == 0
+            || settings.sharpening == 0 && !self.scaled_world()
         {
             self.world_image = None;
         }
     }
 
     fn exchange_image(&mut self) {
-        let Some(t) = self.world_image.as_mut().and_then(|i| i.large.as_mut()) else {
+        let Some(t) = self.world_image.as_mut().and_then(|i| i.scaled.as_mut()) else {
             return;
         };
         debug_assert!(self.msaa.is_none() && self.dlss.is_none());
@@ -169,8 +175,7 @@ impl WgpuDevice {
     }
 
     pub(super) fn begin_image(&mut self) {
-        if self.quality.sharpening == 0 && (self.quality.supersampling == 0 || self.dlss.is_some())
-        {
+        if self.quality.sharpening == 0 && (!self.scaled_world() || self.dlss.is_some()) {
             self.world_image = None;
             return;
         }

@@ -93,6 +93,7 @@ pub(super) struct Settings {
     pub window: usize,
     pub ray_tracing: u32,
     pub dlss: u32,
+    pub world_detail: usize,
     pub hd_textures: bool,
     /// A place in `VSync::ALL`.
     pub sync: usize,
@@ -144,6 +145,7 @@ impl Default for Settings {
             window: 1,
             ray_tracing: 3,
             dlss: 2,
+            world_detail: 0,
             hd_textures: true,
             sync: 0,
             interface_size: 100,
@@ -209,6 +211,7 @@ impl Settings {
         self.audio.sanitize();
         self.ray_tracing = render::device::RayTracing::new(self.ray_tracing).step();
         self.dlss = vtm_formats::config::dlss_step(self.dlss);
+        self.world_detail = self.world_detail.min(3);
         self.sync = self.sync.min(VSync::ALL.len() - 1);
         self.foes = self.foes.min(pace::SPEEDS.len() - 1);
         self.taste.sanitize();
@@ -366,6 +369,37 @@ impl Gate {
         self.display.dlss_input = input;
         self.display.hd_available = hd_available;
         self.display.hd_drawn = hd;
+    }
+
+    /// Keep full-size colour, depth and picking. Change the light passes only.
+    pub(crate) fn fast_lighting(&self) -> bool {
+        self.settings.world_detail == 3
+            && self.display.dlss_drawn == 0
+            && self.display.rt_drawn == 0
+    }
+
+    /// The two speed presets target a regular 60 Hz even on ProMotion.
+    pub(crate) fn pace_camera(&self, scaled: bool) -> bool {
+        cfg!(target_os = "macos")
+            && self.settings.sync == VSync::On as usize
+            && (self.fast_lighting() || (self.settings.world_detail == 2 && scaled))
+    }
+
+    /// Limit expensive world lighting by pixel count. Keep the viewport, picking,
+    /// text and interface in the original coordinate system.
+    pub(crate) fn world_resolution(&self) -> Option<(u32, u32)> {
+        if self.display.dlss_drawn != 0 || self.display.rt_drawn != 0 {
+            return None;
+        }
+        let budget = match self.settings.world_detail {
+            1 => 2_073_600.,
+            2 => 1_140_000.,
+            _ => return None,
+        };
+        let (w, h) = self.target_size();
+        let scale = (budget / (f64::from(w) * f64::from(h))).sqrt();
+        let edge = |n| (f64::from(n) * scale).round().max(1.) as u32;
+        (scale < 1.).then(|| (edge(w), edge(h)))
     }
 
     pub(crate) fn target_size(&self) -> (u32, u32) {
@@ -552,6 +586,7 @@ impl Gate {
                     window: s.window,
                     ray_tracing: s.ray_tracing,
                     dlss: s.dlss,
+                    world_detail: s.world_detail,
                     hd_textures: s.hd_textures,
                     sync: s.sync,
                     foes: s.foes,

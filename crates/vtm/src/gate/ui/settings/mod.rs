@@ -235,6 +235,7 @@ fn also(id: &str) -> &'static str {
         "sync" => "vsync tearing fps frame rate",
         "rays" => "raytracing rt graphics performance fps shadows",
         "dlss" => "upscaling graphics performance fps",
+        "world_detail" => "upscaling retina camera graphics performance fps",
         "textures" => "graphics hd quality",
         "sound" => "audio mute volume loud",
         "music" | "effects" | "voice" | "voices" | "interface" => "audio volume loud quiet",

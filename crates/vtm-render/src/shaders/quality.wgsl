@@ -1,5 +1,4 @@
-// World only. Resolve four bilinear subpixel samples, then locally limit
-// high-frequency contrast so a strong edge cannot create a bright halo.
+// World only. The interface and tactical outlines are drawn after this pass.
 struct Settings {
     scale: vec2<f32>,
     strength: f32,
@@ -16,12 +15,34 @@ fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
     return vec4<f32>(f32((i << 1u) & 2u)*2.0-1.0, f32(i & 2u)*2.0-1.0, 0.0, 1.0);
 }
 
-fn sample_at(p: vec2<f32>) -> vec3<f32> {
-    let xy = clamp(p * settings.scale, settings.lo, settings.hi);
+fn texel(p: vec2<f32>) -> vec3<f32> {
+    let xy = clamp(p, settings.lo, settings.hi);
     return textureSampleLevel(src, linear_sampler, xy / vec2<f32>(textureDimensions(src)), 0.0).rgb;
 }
 
+// Five bilinear samples approximate a Catmull-Rom reconstruction. Fold the
+// two positive weights together and normalize after dropping the four corners.
+fn enlarge(p: vec2f) -> vec3f {
+    let base = floor(p - .5) + .5;
+    let f = p - base;
+    let left = -.5 * f * (1. - f) * (1. - f);
+    let right = -.5 * f * f * (1. - f);
+    let mid = 1. - left - right;
+    let at = base + f * (.5 + f * (2. - 1.5 * f)) / mid;
+    let row = texel(vec2f(base.x - 1., at.y)) * left.x
+            + texel(vec2f(base.x + 2., at.y)) * right.x;
+    let col = texel(vec2f(at.x, base.y - 1.)) * left.y
+            + texel(vec2f(at.x, base.y + 2.)) * right.y;
+    let colour = texel(at) * mid.x * mid.y + row * mid.y + col * mid.x;
+    return colour / (mid.x + mid.y - mid.x * mid.y);
+}
+
+fn sample_at(p: vec2<f32>) -> vec3<f32> {
+    return texel(p * settings.scale);
+}
+
 fn resolve(p: vec2<f32>) -> vec3<f32> {
+    if any(settings.scale < vec2f(1.)) { return enlarge(p * settings.scale); }
     if settings.scale.x == 1.0 { return sample_at(p); }
     let d = vec2<f32>(0.25, 0.25);
     let e = vec2<f32>(0.25, -0.25);

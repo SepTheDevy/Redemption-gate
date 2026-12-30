@@ -196,7 +196,7 @@ fn the_foe_wins_and_each_kind_has_its_color() {
     assert!((280..292).any(|x| matches!(at(&p, x, 180), [r, g, b] if g > 200 && r < 60 && b < 60)));
 }
 
-/// With several samples, and with a world drawn larger than the output.
+/// With several samples and with world depth both larger and smaller than the output.
 #[test]
 #[ignore = "Requires a graphics adapter"]
 fn every_kind_of_depth() {
@@ -219,6 +219,17 @@ fn every_kind_of_depth() {
     d.finish_world_image([0, 0, 640, 360]);
     let p = picture(&mut d, &frame(640, 360, OutlineKind::Foe));
     assert!(line(&p).is_empty(), "the large picture hides it");
+
+    // A scaled scene also needs its own depth. A stale UI depth would hide this foe.
+    d.set_image_quality(Default::default());
+    d.set_world_resolution(Some((320, 180)));
+    clear(&mut d, 200.);
+    d.begin_world_image();
+    assert_eq!(d.size(), (320, 180));
+    clear(&mut d, 3000.);
+    d.finish_world_image([0, 0, 640, 360]);
+    let p = picture(&mut d, &frame(640, 360, OutlineKind::Foe));
+    assert_eq!((p.width, p.height, line(&p).len()), (640, 360, 2));
 }
 
 /// A round body of 100 triangles a row, `wide` units across, `side` to the side.

@@ -386,7 +386,7 @@ fn daylight(i:Fragment,p:vec3f,face:vec3f,source:vec3f,ao:f32,light:f32,key:vec3
         return river(water,dir,key,source);
     }
     var n=face;
-    if !someone {n=daylight_normal(i.uv*room.image.zw,face);}
+    if !FAST_LIGHTING && !someone {n=daylight_normal(i.uv*room.image.zw,face);}
     let heights=map_cell(p.xy);
     let reach=1.-smoothstep(600.,2300.,dist);
     let level=abs(p.z-heights.x);
@@ -409,6 +409,25 @@ fn daylight(i:Fragment,p:vec3f,face:vec3f,source:vec3f,ao:f32,light:f32,key:vec3
     let ridge=room.right.xyz*detail.x-room.up.xyz*detail.y;
     if someone {
         sky=1.;
+    }else if FAST_LIGHTING {
+        // Keep the street anchored to its plane as the camera turns. One layer of
+        // leaves and a sky tint in damp patches replace the reflection march.
+        if floor_mask>.001 && floor_kind>0 {
+            let at=centre.xy+dir.xy*(heights.x-centre.z)/min(-.04,dir.z);
+            let xy=mix(p.xy,at,smoothstep(.70,.97,n.z)*smoothstep(.07,.24,-dir.z));
+            let patches=.62*field(xy*.009)+.38*field(xy*.037);
+            let wet=weather.y*(1.-smoothstep(.24,.74,patches));
+            let soil=select(0.,1.,floor_kind==1 || floor_kind==6);
+            let clay=vec3f(.84,.66,.49)*mix(.40,luma,.52);
+            var base=mix(ink,clay,soil*.84);
+            if floor_kind==4 {base=mix(base,vec3f(.61,.70,.41)*luma,.85);}
+            base*=(.73+.43*patches)*(1.-.52*wet);
+            let pixel=dist*room.right.w/max(aspect,.32);
+            let leaves=litter(xy,base,.12+.71*smoothstep(.39,.75,patches),19.,pixel);
+            ink=mix(ink,leaves,floor_mask);
+            warm=.26*soil*floor_mask;
+            specular=vec3f(.17,.22,.28)*wet*wet*(1.-.82*aspect)*floor_mask;
+        }
     }else if floor_mask>.001 && floor_kind>0 {
         // Anchor small features on the actual plane instead of quantised
         // depth bands. Distorted, overlapping scales break the grid of UVs.

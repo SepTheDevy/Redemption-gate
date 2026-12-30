@@ -266,6 +266,8 @@ pub struct Input {
     cursor: (i32, i32),
     buttons: [bool; 5],
     delta: MouseDelta,
+    /// Unrounded relative motion while the middle button was down.
+    middle_drag: [f32; 2],
     /// Injected relative movement not yet applied to the cursor.
     relative: (i32, i32),
     carry: (f32, f32, f32),
@@ -301,6 +303,7 @@ impl Input {
             cursor: (0, 0),
             buttons: [false; 5],
             delta: MouseDelta::default(),
+            middle_drag: [0.; 2],
             relative: (0, 0),
             carry: (0.0, 0.0, 0.0),
             focus_lost: false,
@@ -464,6 +467,7 @@ impl Input {
                     self.move_captured(xrel, yrel);
                 }
                 self.cursor_placed = true;
+                self.drag_motion(xrel, yrel);
                 let dx = take_whole(&mut self.carry.0, xrel);
                 let dy = take_whole(&mut self.carry.1, yrel);
                 self.push_motion(dx, dy, time_ms, "device");
@@ -495,6 +499,7 @@ impl Input {
                 self.cursor = to;
                 self.cursor_f = (to.0 as f32, to.1 as f32);
                 self.cursor_placed = true;
+                self.drag_motion(dx as f32, dy as f32);
                 self.push_motion(dx, dy, time_ms, "inject");
             }
             Injection::MouseButton { button, down } => {
@@ -504,6 +509,7 @@ impl Input {
                 self.push_wheel(notches.saturating_mul(WHEEL_DELTA), time_ms, "inject")
             }
             Injection::MouseMotion { dx, dy } => {
+                self.drag_motion(dx as f32, dy as f32);
                 self.push_motion(dx, dy, time_ms, "inject");
                 self.relative.0 = self.relative.0.saturating_add(dx);
                 self.relative.1 = self.relative.1.saturating_add(dy);
@@ -559,6 +565,13 @@ impl Input {
             self.cursor_f.0.floor() as i32,
             self.cursor_f.1.floor() as i32,
         );
+    }
+
+    fn drag_motion(&mut self, x: f32, y: f32) {
+        if self.button_down(MouseButton::Middle) && x.is_finite() && y.is_finite() {
+            self.middle_drag[0] += x;
+            self.middle_drag[1] += y;
+        }
     }
 
     fn push_motion(&mut self, dx: i32, dy: i32, time_ms: u32, src: &'static str) {
@@ -634,6 +647,7 @@ impl Input {
         self.chars.clear();
         self.mouse_events.clear();
         self.delta = MouseDelta::default();
+        self.middle_drag = [0.; 2];
         self.relative = (0, 0);
         self.carry = (0.0, 0.0, 0.0);
         self.look = false;
@@ -686,7 +700,16 @@ impl Input {
 
     /// The movement since the last call.
     pub fn take_mouse_delta(&mut self) -> MouseDelta {
-        std::mem::take(&mut self.delta)
+        self.take_mouse_and_drag().0
+    }
+
+    /// Return the ordinary whole counts plus only the part dragged with the
+    /// middle button. A frame can include movement on either side of a click.
+    pub fn take_mouse_and_drag(&mut self) -> (MouseDelta, [f32; 2]) {
+        (
+            std::mem::take(&mut self.delta),
+            std::mem::take(&mut self.middle_drag),
+        )
     }
 
     /// The movement since the last take, without taking it.
@@ -701,6 +724,7 @@ impl Input {
         let (dx, dy) = (self.delta.dx, self.delta.dy);
         self.delta.dx = 0;
         self.delta.dy = 0;
+        self.middle_drag = [0.; 2];
         self.relative = (0, 0);
         self.mouse_events
             .events
@@ -745,6 +769,33 @@ impl Input {
     pub fn take_focus_lost(&mut self) -> bool {
         std::mem::take(&mut self.focus_lost)
     }
+}
+
+#[test]
+fn drag_between_frames_excludes_motion_before_press_and_after_release() {
+    let mut input = Input::new(InputConfig::default());
+    let motion = |xrel| DeviceInput::MouseMotion {
+        x: 8.,
+        y: 1.,
+        xrel,
+        yrel: 0.,
+    };
+    let middle = |down| DeviceInput::MouseButton {
+        button: MouseButton::Middle,
+        down,
+    };
+    for event in [
+        motion(5.),
+        middle(true),
+        motion(0.5),
+        middle(false),
+        motion(3.),
+    ] {
+        input.device(event, 1);
+    }
+    let (counts, drag) = input.take_mouse_and_drag();
+    assert_eq!((counts.dx, drag), (8, [0.5, 0.]));
+    assert_eq!(input.take_mouse_and_drag(), Default::default());
 }
 
 /// The character a key press produces beyond the system's text input (the control characters a Windows window gets

@@ -22,6 +22,7 @@ pub(super) struct Relight {
 
 /// The passes that ask how far a lamp shines.
 pub(super) struct Pipes {
+    pub lamp_contacts: Option<wgpu::RenderPipeline>,
     pub light: wgpu::RenderPipeline,
     pub dust: wgpu::RenderPipeline,
 }
@@ -95,6 +96,34 @@ impl Relight {
         self.lamps.count(&air.moving)
     }
 
+    /// The local light and contact pass reads depth, water heights, normals and lamp shadows.
+    pub fn lamp_bindings(
+        &self,
+        dev: &wgpu::Device,
+        pipe: &wgpu::RenderPipeline,
+        inputs: &[Binding<'_>],
+        surfaces: &SurfaceViews,
+    ) -> wgpu::BindGroup {
+        let surface = [
+            (0, inputs[0].clone()),
+            (1, inputs[1].clone()),
+            (6, inputs[6].clone()),
+            (16, Binding::TextureView(&surfaces.normal)),
+        ];
+        let lamps = self
+            .own()
+            .into_iter()
+            .filter(|(k, _)| matches!(k, 13 | 14 | 18));
+        group_at(
+            dev,
+            pipe,
+            surface
+                .into_iter()
+                .chain(lamps)
+                .chain(self.shadows.bindings()),
+        )
+    }
+
     /// `inputs` are those of the other passes. The old lamp shadows and the heights under the
     /// mist are not among what this one reads. `surfaces` have one texel for each pixel of the
     /// light pass, and `mist` has the shafts and beams that fall on them.
@@ -120,7 +149,13 @@ impl Relight {
         ];
         let own = self.own().into_iter().chain(seen).chain(self.windows.own());
         let moving = self.shadows.bindings();
-        group_at(dev, &self.pipes.light, shared.chain(own).chain(moving))
+        // With local lighting in the contact image the final pass only needs the sun,
+        // fog, surfaces, colour grading, foot shadows and spells.
+        let bindings = shared.chain(own).chain(moving).filter(|(slot, _)| {
+            self.pipes.lamp_contacts.is_none()
+                || matches!(slot, 0..=3 | 6..=9 | 11 | 15..=17 | 22 | 26 | 29 | 44 | 52)
+        });
+        group_at(dev, &self.pipes.light, bindings)
     }
 
     /// The same for dust, which asks only for the lamps.
