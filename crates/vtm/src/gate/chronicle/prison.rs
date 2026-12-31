@@ -60,8 +60,8 @@ impl Gate {
         if self.campaign.journey.room == P(52) {
             r.gone[407] = s.orsi;
             r.gone[363] = false;
-            if s.free {
-                world::place(r, 363, [924.68, 86., 0.]);
+            if s.raised {
+                world::place(r, 363, [864., 32., 0.]);
             }
         }
     }
@@ -90,6 +90,7 @@ impl Gate {
                 if p.amulet {
                     self.message("The amulet broke the seal.")
                 } else {
+                    self.opening_sound("locked_large_02", self.hero().at, 0.3);
                     self.message("The Tremere carries the amulet.");
                     if let Some(at) = self
                         .units
@@ -137,10 +138,11 @@ impl Gate {
                 h.run(|r, _| {
                     r.discard_thing(407);
                 });
+                // Serena sees the dead guard as soon as Orsi has left.
+                self.story.queued = Some(Cue::SerenaCorpse);
             }
             Cue::SerenaCorpse => {
                 p.raised = true;
-
                 self.story.queued = Some(Cue::CellFreedom);
             }
             Cue::CellFreedom => {

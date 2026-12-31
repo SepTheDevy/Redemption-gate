@@ -68,6 +68,25 @@ fn command_checks_the_actual_leader_blood_and_eye_contact_and_cannot_cross_a_loc
     assert_ne!(g.rng, seed);
 }
 
+/// DA20 p. 357. Powers over the mind have it harder, the others do not.
+#[test]
+fn a_mind_in_frenzy_is_hard_to_command() {
+    use super::cast::Casting;
+    use crate::gate::frenzy::{Spur, tests::loose};
+    let hard = |g: &Gate, gift: Gift| match g.prepare_gift(1, gift) {
+        Some(Casting::Roll { difficulty, .. }) => difficulty,
+        _ => panic!("{gift:?} rolls"),
+    };
+    let (mut g, _h) = acting(GioFist);
+    let before = [Command, Fear, Awe, Rigor, Call].map(|x| hard(&g, x));
+    loose(&mut g, Spur::Wound, 1);
+    let wild = [Command, Fear, Awe, Rigor, Call].map(|x| hard(&g, x));
+    for n in 0..3 {
+        assert_eq!(wild[n], (before[n] + 2).min(10));
+    }
+    assert_eq!(wild[3..], before[3..]);
+}
+
 #[test]
 fn rigor_mortis_has_a_resist_roll_and_does_not_remove_stationary_options() {
     let mut cases = [false; 3];

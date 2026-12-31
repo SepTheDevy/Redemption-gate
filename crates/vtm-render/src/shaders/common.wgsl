@@ -118,6 +118,14 @@ fn ff_cmp(func: u32, l: u32, r: u32) -> bool {
     }
 }
 
+// The alpha test: whether a pixel of alpha `a` is cut away. Bit 8 of the reference asks for the alpha from before the
+// vertices' alpha `fade` thinned it, so a cut-out model keeps its outline while it fades.
+fn ff_cut(func: u32, a: f32, fade: f32, reference: u32) -> bool {
+    let whole = select(a, a / max(fade, 0.001), (reference & 256u) != 0u);
+    let a8 = u32(floor(clamp(whole, 0.0, 1.0) * 255.0 + 0.5));
+    return !ff_cmp(func, a8, reference & 255u);
+}
+
 // Table fog factor (modes: 1 EXP, 2 EXP2, 3 LINEAR), not clamped.
 fn ff_table_fog(mode: u32, d: f32, start: f32, end: f32, density: f32) -> f32 {
     switch (mode) {

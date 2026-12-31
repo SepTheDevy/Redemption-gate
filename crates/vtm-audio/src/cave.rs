@@ -18,6 +18,17 @@ pub struct Source {
     pub range: f32,
 }
 
+/// A spoken voice of a scene. It follows the picture, and every word stays clear.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Speech {
+    /// How far away the picture shows the speaker.
+    pub metres: f32,
+    /// The place in the picture, -1 at the left edge and 1 at the right one.
+    pub side: f32,
+    /// How much of the place answers, 0 in the open and 1 in a bare hall.
+    pub room: f32,
+}
+
 #[derive(Clone, Copy)]
 struct Filter {
     left: f32,
@@ -53,6 +64,30 @@ impl Source {
     }
 }
 
+impl Speech {
+    /// The quietest a voice gets, however far away the camera stands.
+    pub const FLOOR: f32 = 0.80;
+
+    fn filter(self, rate: f32) -> Filter {
+        let d = self.metres.max(0.);
+        // A voice across the whole picture still belongs to one person in
+        // front of the audience. Lines never jump from ear to ear.
+        let pan = self.side.clamp(-1., 1.) * 0.46;
+        let far = (d - 1.2).max(0.) / 3.2;
+        let direct = Self::FLOOR + (1. - Self::FLOOR) / (1. + far * far).sqrt();
+        let cut = 15_500. / (1. + 0.085 * d);
+        let room = self.room.clamp(0., 1.);
+        Filter {
+            left: direct * (1. - pan).sqrt(),
+            right: direct * (1. + pan).sqrt(),
+            // The hall grows around the words while the camera steps back.
+            send: room * (0.035 + 0.25 * (1. - (-d / 5.5).exp())),
+            alpha: 1. - (-std::f32::consts::TAU * cut.max(6200.) / rate).exp(),
+            delay: (pan * 0.00030 * rate).clamp(-30., 30.),
+        }
+    }
+}
+
 pub(crate) struct Emitter {
     current: Filter,
     target: Filter,
@@ -64,11 +99,18 @@ pub(crate) struct Emitter {
 
 impl Emitter {
     pub(crate) fn new(source: Source, rate: u32) -> Self {
-        let target = source.filter(rate as f32);
+        Self::with(source.filter(rate as f32), 0.023, rate)
+    }
+    /// A voice changes its place a little slower than a sound of the world, so
+    /// a cut in the middle of a word is felt and not heard.
+    pub(crate) fn speech(speech: Speech, rate: u32) -> Self {
+        Self::with(speech.filter(rate as f32), 0.070, rate)
+    }
+    fn with(target: Filter, seconds: f32, rate: u32) -> Self {
         Self {
             current: target,
             target,
-            smooth: 1. - (-1. / (0.023 * rate as f32)).exp(),
+            smooth: 1. - (-1. / (seconds * rate as f32)).exp(),
             lp: 0.,
             samples: [0.; 32],
             head: 0,
@@ -77,6 +119,10 @@ impl Emitter {
 
     pub(crate) fn aim(&mut self, source: Source, rate: u32) {
         self.target = source.filter(rate as f32);
+    }
+
+    pub(crate) fn aim_speech(&mut self, speech: Speech, rate: u32) {
+        self.target = speech.filter(rate as f32);
     }
 
     fn delayed(&self, n: f32) -> f32 {

@@ -81,7 +81,9 @@ fn listed(g: &Gate, m: &State) -> Vec<Line_> {
 /// Rows are grouped under headings, so their display order need not match
 /// the order in which the map found them.
 pub(in crate::gate) fn row_below(g: &Gate, row: u32, target: u32) -> bool {
-    let rows = listed(g, &g.ui.screen.windows.map);
+    below(&listed(g, &g.ui.screen.windows.map), row, target)
+}
+fn below(rows: &[Line_], row: u32, target: u32) -> bool {
     let index = |n: u32| {
         rows.iter()
             .position(|l| matches!(l,Line_::Spot(k) if *k == n as usize))
@@ -262,4 +264,26 @@ pub(super) fn show(g: &Gate, p: &mut Paint<'_, '_>, [x, y, w, h]: Rect) {
         marking(p, [x, y + area[3] + 46., w], &m);
     }
     p.ui.screen.windows.map = m;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_wheel_follows_the_headings_and_not_the_numbers() {
+        // The map found two ways before the chests and a mark in between.
+        let rows = [
+            Line_::Head("Places", None),
+            Line_::Spot(3),
+            Line_::Spot(5),
+            Line_::Head("Not seen yet", Some(2)),
+            Line_::Spot(0),
+            Line_::Spot(1),
+            Line_::Head("Your marks", Some(1)),
+            Line_::Spot(2),
+        ];
+        assert!(below(&rows, 3, 0) && below(&rows, 5, 1) && below(&rows, 1, 2));
+        assert!(!below(&rows, 0, 5) && !below(&rows, 2, 3) && !below(&rows, 1, 0));
+    }
 }

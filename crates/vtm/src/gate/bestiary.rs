@@ -1,5 +1,6 @@
 //! Combat traits for the mortal chapter. Each role comes from a placed actor,
 //! never from Christof's XP, loot seed or a die roll at spawn time.
+//! See BESTIARY.md for printed examples, local rulings and encounter counts.
 use super::*;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]

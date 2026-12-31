@@ -2,7 +2,7 @@
 use super::*;
 use crate::gate::{
     prague::{Room, dialogue::Talk},
-    story::talk::tests::commission,
+    story::talk::tests::{commission, heart},
 };
 
 pub(super) const NEXT: Id = Id::Button(Button::Other(6902));
@@ -17,6 +17,13 @@ pub(super) fn answer(n: u32) -> Id {
 }
 /// Anezka asks, as the story of the game holds it.
 pub(super) fn asking(t: &mut Table) {
+    ask(t, commission());
+}
+/// Christof holds the heart, and its price stands under the answer.
+pub(super) fn tempted(t: &mut Table) {
+    ask(t, heart());
+}
+fn ask(t: &mut Table, talk: Talk) {
     t.g.phase = Phase::Explore;
     t.g.campaign.journey.room = Room::Place(29);
     t.g.campaign.journey.story.chantry.done = true;
@@ -25,7 +32,7 @@ pub(super) fn asking(t: &mut Table) {
         (v.humanity, v.conscience) = (7, 3);
     }
     t.g.story.voices = Some(Default::default());
-    t.g.story.talk = Some(commission());
+    t.g.story.talk = Some(talk);
     for _ in 0..2 {
         t.g.scene_tick(&t.h, 0, Some(Action::Advance));
     }
@@ -260,6 +267,88 @@ fn a_pause_of_the_scene_shows_only_the_way_past_it() {
     t.frame();
     assert!(there(&t, SKIP));
     assert!(!there(&t, NEXT) && !there(&t, answer(0)));
+}
+/// The answers are given and somebody speaks under the picture of a film.
+fn speaking(t: &mut Table, who: &str, text: &str) {
+    if let Some(talk) = t.g.story.talk.as_mut() {
+        (talk.delay, talk.waiting) = (false, false);
+        talk.choices.clear();
+        (talk.speaker, talk.text) = (who.to_owned(), text.to_owned());
+        talk.timer = 60_000;
+    }
+}
+fn seen(t: &Table) -> Option<(String, String)> {
+    let (who, text, strength) = talk(t).test_film()?;
+    assert!(!text.is_empty() && strength > 0., "no strip is ever empty");
+    Some((who.to_owned(), text.to_owned()))
+}
+fn line(who: &str, text: &str) -> Option<(String, String)> {
+    Some((who.to_owned(), text.to_owned()))
+}
+#[test]
+fn a_spoken_line_rests_in_a_pause_and_what_is_called_out_follows_it() {
+    let mut t = table("world");
+    asking(&mut t);
+    assert_eq!(seen(&t), None, "answers stand in the band");
+    speaking(&mut t, "Anezka", "Stay with me.");
+    t.frame();
+    assert_eq!(
+        seen(&t),
+        line("Anezka", "Stay with me."),
+        "in the first picture"
+    );
+    if let Some(talk) = t.g.story.talk.as_mut() {
+        talk.delay = true;
+    }
+    t.frame();
+    assert_eq!(seen(&t), line("Anezka", "Stay with me."));
+    t.g.story
+        .originals
+        .test_say("Knight", "Make way! (shoves) Make way!");
+    t.frame();
+    assert_eq!(seen(&t), line("Knight", "Make way! Make way!"));
+    assert!(there(&t, SKIP));
+    speaking(&mut t, "Anezka", "Who are they?");
+    t.frame();
+    assert_eq!(
+        seen(&t),
+        line("Anezka", "Who are they?"),
+        "the talk comes first"
+    );
+}
+#[test]
+fn a_scene_without_a_talk_shows_who_calls_out() {
+    let mut t = table("world");
+    t.g.story.originals.test_say("Residents", "Praise God!");
+    t.frame();
+    assert_eq!(seen(&t), None, "in the game it is a message");
+    t.g.story.change_ms = 1000;
+    t.frame();
+    assert_eq!(seen(&t), line("Residents", "Praise God!"));
+    t.g.story.originals.test_hush();
+    t.frame();
+    assert_eq!(seen(&t), line("Residents", "Praise God!"), "it rests");
+    t.wait(800);
+    assert_eq!(seen(&t), None, "and leaves");
+    t.g.story.originals.test_say("Residents", "Praise God!");
+    t.frame();
+    assert_eq!(seen(&t), line("Residents", "Praise God!"));
+    t.g.story.change_ms = 0;
+    t.frame();
+    assert_eq!(seen(&t), None, "it ends with the scene");
+}
+#[test]
+fn the_last_line_goes_in_the_picture_in_which_a_shop_opens() {
+    let mut t = table("world");
+    asking(&mut t);
+    speaking(&mut t, "Hank", "I've seen worse in my day.");
+    t.frame();
+    assert!(seen(&t).is_some());
+    // The talk ends inside a tick, when the windows have already looked at it.
+    t.g.story.talk = None;
+    t.g.story.shop = Some(crate::gate::prague::Visit::Smith);
+    t.see();
+    assert_eq!(seen(&t), None);
 }
 #[test]
 fn a_journal_over_a_talk_lets_no_key_answer_it() {

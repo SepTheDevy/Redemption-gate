@@ -1,6 +1,11 @@
 //! CARG_32_1 uses flag 430 for the ambush. Interpol and the two
 //! stowaways fight first. Only the latter are rewarded as opponents.
 use super::*;
+use vtm_formats::ent::foley;
+use vtm_game::services::{
+    actor::ActorMovement,
+    thing::{Animation, Movement, ThingRegistry},
+};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -57,6 +62,34 @@ impl Story {
         }
     }
 }
+/// The vampires kill two of the agents before they turn on the company. The original lets them
+/// fight for three seconds, then a scratch is enough, and two seconds later the bodies are gone.
+const MASSACRE: u32 = 7_500;
+/// Where each of the vampires stands when he strikes, and how fast he comes.
+const STEPS: [(usize, Pos, f32); 2] = [
+    (40, [-1904., 202., -64.], 200.),
+    (45, [-1700., 132., -64.], 130.),
+];
+/// When somebody does something, who it is, the motion, and what is heard from them.
+const BLOWS: [(u32, usize, &str, &str); 9] = [
+    (350, 40, "claw", "vox_attack"),
+    (350 + LANDS, 41, "hurt", "vox_damage"),
+    (1_500, 41, "confused", ""),
+    (1_900, 45, "claw", "vox_attack"),
+    (1_900 + LANDS, 44, "hurt", "vox_damage"),
+    (3_600, 45, "claw", "vox_damage"),
+    (3_600 + LANDS, 44, "deathquick", "vox_death"),
+    (5_350, 40, "claw", "vox_attack"),
+    (5_350 + LANDS, 41, "deathquick", "vox_death_aggravated"),
+];
+/// How long a claw takes to reach the other one.
+const LANDS: u32 = 450;
+/// The pages of the fight in the shot book: when each begins, its name, whom it shows, how long.
+const PAGES: [(u32, &str, (usize, usize), u32); 3] = [
+    (1, "(they attack)", (40, 41), 2_100),
+    (2_100, "(the second falls)", (45, 44), 3_200),
+    (5_300, "(the first falls)", (40, 41), 2_200),
+];
 impl Campaign {
     pub(in crate::gate) fn land(self) -> Option<Self> {
         if self.journey.room != P(92) || !self.journey.story.voyage.dream || !self.valid() {
@@ -79,7 +112,7 @@ impl Gate {
                 r.gone[40] = !j.story.voyage.ambush;
                 r.gone[45] = !j.story.voyage.ambush;
             }
-            P(93) => self.docks_scene(r),
+            P(93) | P(109) => self.docks_scene(r),
             _ => (),
         }
     }
@@ -121,25 +154,53 @@ impl Gate {
                 });
             }
             Cue::LilyIdent => self.pose_company(h, Some(3)),
-            Cue::Nightmare => {
-                h.run(|r, _| r.gone[2] = false);
-            }
+            Cue::Nightmare => self.wake_pose(h),
             _ => (),
+        }
+    }
+    /// Lily holds Christof. The fixed camera looks at the second mark of the
+    /// sitting agent, and both bodies share the motion made for that spot.
+    fn wake_pose(&self, h: &Handle) {
+        const MARK: [f32; 3] = [-1984., -288., -56.];
+        h.run(|r, _| r.gone[2] = true);
+        for who in [Person::Christof, Person::Lily] {
+            if let Some(u) = self.units.iter().find(|u| u.person == Some(who)) {
+                Movement::set_position(h, u.id, MARK);
+                ThingRegistry::set_orientation(h, u.id, [0.; 3]);
+                Animation::stop_action(h, u.id);
+                Animation::play_script_motion(h, u.id, 255, false, 30.);
+            }
         }
     }
     pub(in crate::gate) fn stowaway_tick(&mut self, h: &Handle, dt: u32, skip: bool) {
         let before = self.story.ship_ms;
-        let now = if skip { 1800 } else { (before + dt).min(1800) };
+        let now = if skip {
+            MASSACRE
+        } else {
+            (before + dt).min(MASSACRE)
+        };
         self.story.ship_ms = now;
-        if before < 470 && now >= 470 {
-            for k in [41, 44] {
-                if let Some(id) = h.run(|r, _| r.guid(k)) {
-                    Self::cast_motion(h, id, "deathquick", false);
-                }
+        for (_, name, pair, ms) in PAGES.iter().filter(|p| before < p.0 && now >= p.0) {
+            if !skip {
+                self.film_page(h, (Cue::Stowaways, name), *pair, *ms);
             }
-            self.opening_sound("sword_armor_03", [-1785., 245., -64.], 0.19);
         }
-        if now >= 1800 {
+        for (_, who, motion, cry) in BLOWS.iter().filter(|b| before < b.0 && now >= b.0) {
+            let Some(id) = h.run(|r, _| r.guid(*who)) else {
+                continue;
+            };
+            Self::cast_motion(h, id, motion, false);
+            if skip {
+                continue;
+            }
+            if matches!(*motion, "hurt" | "deathquick") {
+                self.opening_sound("claw_flesh_01", Movement::position(h, id), 0.35);
+            }
+            if let Some(event) = foley::event_of(cry.as_bytes()) {
+                h.play_foley_event(id, i32::from(event.index()));
+            }
+        }
+        if now >= MASSACRE {
             self.release_shot(h);
             self.pose_company(h, None);
             self.story.ship_ms = 0;
@@ -179,12 +240,16 @@ impl Gate {
         let s = &mut self.campaign.journey.story;
         match cue {
             Cue::Stowaways if !s.voyage.ambush => {
-                self.story.ship_ms = 1;
-                self.frame_speaker(h, 40, 41);
-                for k in [40, 45] {
-                    if let Some(id) = h.run(|r, _| r.guid(k)) {
-                        Self::cast_motion(h, id, "punch", false);
+                let (at, name, pair, ms) = PAGES[0];
+                self.story.ship_ms = at;
+                self.film_page(h, (cue, name), pair, ms);
+                for (who, to, speed) in STEPS {
+                    if let Some(id) = h.run(|r, _| r.guid(who)) {
+                        h.send_to_pos(id, to, speed);
                     }
+                }
+                if let Some(id) = h.run(|r, _| r.guid(44)) {
+                    CombatWorld::face(h, id, STEPS[1].1);
                 }
                 return true;
             }
@@ -196,6 +261,7 @@ impl Gate {
             Cue::LilyIdent if s.voyage_entry() == Some(cue) => {
                 s.voyage.identified = true;
                 self.story.queued = Some(Cue::Nightmare);
+                self.story.introduce(Cue::Nightmare);
             }
             Cue::Nightmare if s.voyage_entry() == Some(cue) => {
                 s.voyage.dream = true;
@@ -215,6 +281,41 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_blow_of_the_stowaways_lands_in_the_picture() {
+        assert!(BLOWS.is_sorted_by_key(|b| b.0) && PAGES.is_sorted_by_key(|p| p.0));
+        for (at, who, motion, cry) in BLOWS {
+            assert!(vtm_game::rpg::combat::world::body_key(motion).is_some());
+            assert!(cry.is_empty() || foley::event_of(cry.as_bytes()).is_some());
+            let page = PAGES.iter().rfind(|p| p.0 <= at).unwrap();
+            if motion == "claw" {
+                let (key, to, speed) = STEPS.into_iter().find(|s| s.0 == who).unwrap();
+                assert!(key == who && to[2] == -64. && speed > 0.);
+            } else {
+                assert!([page.2.0, page.2.1].contains(&who), "{who} at {at}");
+            }
+            if matches!(motion, "hurt" | "deathquick") {
+                let claws = BLOWS.iter().filter(|b| b.2 == "claw" && b.0 + LANDS == at);
+                let from: Vec<usize> = claws.map(|b| b.1).collect();
+                assert_eq!(from, [page.2.0], "who strikes {who} at {at}");
+            }
+        }
+        for agent in [41, 44] {
+            let last = BLOWS.iter().rfind(|b| b.1 == agent).unwrap();
+            assert!(last.2 == "deathquick" && last.0 + 1_500 < MASSACRE);
+            // The fall itself takes a little more than a second.
+            let cut = PAGES.iter().map(|p| p.0).find(|at| *at > last.0);
+            assert!(
+                cut.is_none_or(|at| at >= last.0 + 1_200),
+                "{agent} falls unseen"
+            );
+        }
+        for (i, page) in PAGES.iter().enumerate() {
+            let next = PAGES.get(i + 1).map_or(MASSACRE, |p| p.0);
+            assert!(page.0 + page.3 >= next && page.0 + page.3 <= next + 1);
+            assert!(Gate::has_page(Cue::Stowaways, page.1), "{}", page.1);
+        }
+    }
     #[test]
     fn voyage_requires_both_stowaways_and_each_interlude() {
         let mut s = Story::default();

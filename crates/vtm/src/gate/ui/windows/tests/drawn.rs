@@ -193,7 +193,7 @@ const SCENES: [Scene; 9] = [
         t.wait(900);
     }),
     ("split", |t| {
-        let id = t.cell(LEFT, kind(Arrow));
+        let id = bring(t, LEFT, kind(Arrow));
         t.lift(id);
         t.mods = table::held("Shift");
         t.hover(Id::Cell(RIGHT, 2));
@@ -208,29 +208,45 @@ const SCENES: [Scene; 9] = [
         t.wait(400);
     }),
     ("jewel", |t| {
-        let id = exact(t, LEFT, 20_003);
+        let free = |p: &&crate::gate::inventory::pieces::Piece| {
+            p.slots > 0 && p.stones[0].is_none() && Rain.cut().is_some_and(|c| c.fits(p.item))
+        };
+        let own = t.g.campaign.bag.pieces.0.iter().find(free);
+        let mark = own.expect("an empty socket").mark;
+        let id = exact(t, LEFT, mark);
         t.click(id);
         t.key("T");
         t.wait(400);
-        t.lift(t.cell(LEFT, kind(Rain)));
+        let gem = bring(t, LEFT, kind(Rain));
+        // On a small screen the card lies over the whole bag.
+        if t.reach(gem).is_none() {
+            return;
+        }
+        t.lift(gem);
         t.hover(Id::Row(spot::List::Sockets, 0));
         t.wait(200);
     }),
 ];
-/// The cell of a piece, brought into view by the search for its name.
 fn exact(t: &mut Table, grid: Grid, mark: u64) -> Id {
-    let key = spot::Key::Exact(mark);
+    bring(t, grid, spot::Key::Exact(mark))
+}
+/// The cell of an item, brought into view with the wheel.
+fn bring(t: &mut Table, grid: Grid, key: spot::Key) -> Id {
     let all = t.g.items_order(grid);
-    let at = all.iter().position(|k| *k == key).expect("the piece");
+    let at = all.iter().position(|k| *k == key).expect("the item");
     let id = Id::Cell(grid, at as u16);
     let track = spot::Track::Grid(grid);
-    for _ in 0..60 {
+    // Down to the end, then back up: it may lie above what is shown.
+    for turn in 0..180 {
         if t.reach(id).is_some() {
             break;
         }
-        let ground = t.over(track);
+        // An open card may cover the middle of the bag.
+        let shown = (0..all.len() as u16).find_map(|n| t.reach(Id::Cell(grid, n)));
+        let ground = shown.unwrap_or_else(|| t.over(track));
         t.send(crate::gate::ui::gesture::Motion::Move, ground);
-        t.send(crate::gate::ui::gesture::Motion::Wheel(-1.), ground);
+        let way = if turn < 60 { -1. } else { 1. };
+        t.send(crate::gate::ui::gesture::Motion::Wheel(way), ground);
         t.wait(200);
     }
     id

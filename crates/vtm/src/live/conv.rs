@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use vtm_formats::archive::request::Resource;
 use vtm_formats::lipsync::Track;
@@ -10,7 +11,10 @@ use vtm_formats::text::read_lines_max;
 use vtm_formats::voice::Voice;
 use vtm_game::anim::motion::{self, MotionRequest};
 use vtm_game::anim::player::LayerId;
-use vtm_game::rpg::conversation::lips::{LipSync, mouth_additions};
+use vtm_game::rpg::conversation::lips::{
+    Addition, Coming, LipSync, Movement, Shown, mouth_additions,
+};
+use vtm_game::rpg::conversation::mouth;
 use vtm_game::rpg::conversation::{
     ConvData, ConvScreen, ConvScripts, ConvSound, ConvWorld, ConversationSystem, DialogueKind,
     DialogueRecord, LoadedSound, Ports,
@@ -20,6 +24,7 @@ use vtm_script::bridge::{Guid, InstanceId};
 use vtm_script::events::Event;
 use vtm_trace::dump::{Event as DumpEvent, Line, LineKind as DumpKind, Src, ThingKey};
 
+use super::mouths::{Lines, Unheard};
 use super::{Handle, UiCommand};
 
 /// The conversation pane operations the UI carries out (`ConvScreen`, §12).
@@ -38,26 +43,43 @@ pub enum ConvOp {
 /// Line pieces of a text resource are at most this long.
 const LINE_MAX: usize = 1023;
 
+/// A loaded conversation voice.
+#[derive(Clone, Debug, Default)]
+pub struct LoadedVoice {
+    /// The name it was loaded by.
+    pub name: Vec<u8>,
+    /// Its lip track (`None`: no lip file).
+    pub track: Option<Rc<Track>>,
+    /// Its duration in ms (the stream length, `lipsync` §3).
+    pub duration: u64,
+}
+
 /// The lip tracks of the loaded voices and the running lip synchronisations (`lipsync` §1, §3;
 /// `conversation` §10.2).
 #[derive(Default)]
 pub struct LipState {
-    /// Per loaded voice (sound handle): its lip track (`None`: no lip file) and its duration in ms (the stream
-    /// length, `lipsync` §3). The track stays with the sound until it is stopped or released.
-    pub tracks: HashMap<u32, (Option<Rc<Track>>, u64)>,
+    /// Per sound handle: the loaded voice. It stays with the sound until it is stopped or released.
+    pub loaded: HashMap<u32, LoadedVoice>,
     /// Per speaking thing: its lip synchronisation.
     pub active: HashMap<Guid, LipSync>,
     /// Per speaking thing whose lip synchronisation follows a sound started as a sample voice (a foley `voice` sound,
     /// a `CodexSound` start with flag 0x100): that voice's sound instance. The lip synchronisation ends with the
     /// voice.
     pub samples: HashMap<Guid, u64>,
+    /// Per thing: the mouth it showed last, until it is at rest.
+    shown: HashMap<Guid, Shown>,
+    /// The sample voices started since the last frame (their instances). The sound system is busy while they start,
+    /// so their recordings are fetched by [`Handle::end_stopped_lip_voices`].
+    unheard: Vec<(u64, Unheard)>,
+    /// The words of the voices, read at the first one.
+    lines: Option<Rc<Lines>>,
 }
 
 impl LipState {
     /// The sound is freed: its track goes, and every lip synchronisation following its voice ends (`lipsync` §3:
     /// it lasts while the voice exists).
     fn free(&mut self, sound: u32) {
-        self.tracks.remove(&sound);
+        self.loaded.remove(&sound);
         self.active.retain(|_, l| l.sound != sound);
     }
 
@@ -75,6 +97,29 @@ impl LipState {
             active.remove(g);
             false
         });
+    }
+
+    /// Every mouth goes back to its animation (the things are replaced by those of another game).
+    pub fn forget(&mut self) {
+        self.active.clear();
+        self.samples.clear();
+        self.shown.clear();
+        self.unheard.clear();
+    }
+
+    /// Starts a lip synchronisation. One that follows a sample voice (its instance in `sample`) without a lip track
+    /// does not take the mouth from a line that still runs.
+    fn start(&mut self, thing: Guid, l: LipSync, sample: Option<u64>, game_ms: u64) -> bool {
+        let speaks = self.active.get(&thing).is_some_and(|l| l.active(game_ms));
+        if sample.is_some() && l.track.is_none() && speaks {
+            return false;
+        }
+        self.active.insert(thing, l);
+        match sample {
+            Some(inst) => self.samples.insert(thing, inst),
+            None => self.samples.remove(&thing),
+        };
+        true
     }
 }
 
@@ -110,37 +155,66 @@ pub fn lip_file(
     Some(Rc::new(track))
 }
 
-/// The mouth rotations of the frame at the running location's clocks: per thing index, the
+/// The mouths of the frame at the running location's clocks: per thing index, the
 /// additions of its motion set's mouth shapes; per member index, those of its portrait head's own set (the player
 /// character's separate head model, §4). Lip synchronisations whose end has passed in game time, or whose thing is
-/// gone, are dropped.
+/// gone, are dropped; a mouth that was open then closes softly.
 pub fn lip_additions(lips: &mut LipState, run: &crate::game::Running) -> LipAdditions {
     let (real, game) = (run.scene.real_ms, run.scene.game_ms);
+    let there = |g: Guid| run.index_of(g).filter(|&ti| !run.gone[ti]);
     lips.active
-        .retain(|g, l| l.active(game) && run.index_of(*g).is_some_and(|ti| !run.gone[ti]));
+        .retain(|g, l| l.active(game) && there(*g).is_some());
+    for g in lips.active.keys() {
+        lips.shown.entry(*g).or_default();
+    }
     let mut out = LipAdditions::default();
-    for (g, l) in &lips.active {
-        let (Some(ti), Some(blend)) = (run.index_of(*g), l.blend(real)) else {
-            continue;
+    let active = &mut lips.active;
+    lips.shown.retain(|g, shown| {
+        let Some(ti) = there(*g) else {
+            return false;
         };
+        let line = active.get_mut(g);
         // `startup loop` rev 16 §5.7: an active lip synchronisation whose voice has lip rows
         // makes the speaker's lip-sync step, which sets the rounding toward minus infinity.
-        out.rounding.insert(ti);
-        if let Some(set) = run.anims[ti].as_ref().and_then(|a| a.set.as_ref()) {
-            out.things.insert(ti, mouth_additions(set, &blend));
+        if line.as_ref().is_some_and(|l| l.blend(real).is_some()) {
+            out.rounding.insert(ti);
         }
-        if let Some(set) = run.heads.get(&ti).and_then(|h| h.anim.set.as_ref()) {
-            out.heads.insert(ti, mouth_additions(set, &blend));
+        let speaks = line.is_some();
+        let (mut original, mut now) = (None, None);
+        if let Some(l) = line {
+            match l.movement(real) {
+                Some(Movement::Track(b)) => original = Some(b),
+                Some(Movement::Mouth(s)) => now = Some((l.line(), s)),
+                None => {}
+            }
         }
-    }
+        let shape = shown.next(now, real);
+        if original.is_none() && shape.is_none() {
+            return speaks;
+        }
+        let adds = |a: &crate::game::Animated| {
+            let set = a.set.as_ref()?;
+            let mut adds = original.map_or_else(Vec::new, |b| mouth_additions(set, &b));
+            let rest = |b: usize| a.model.bones.get(b).map(|b| b.rest_translation);
+            adds.extend(shape.and_then(|s| mouth::additions(set, s, rest)));
+            Some(adds)
+        };
+        if let Some(a) = run.anims[ti].as_ref().and_then(adds) {
+            out.things.insert(ti, a);
+        }
+        if let Some(a) = run.heads.get(&ti).and_then(|h| adds(&h.anim)) {
+            out.heads.insert(ti, a);
+        }
+        true
+    });
     out
 }
 
-/// The mouth rotations of one frame: (bone, degrees) per thing index and per portrait head (member index).
+/// The mouths of one frame per thing index and per portrait head (member index).
 #[derive(Default)]
 pub struct LipAdditions {
-    pub things: HashMap<usize, Vec<(usize, [f32; 3])>>,
-    pub heads: HashMap<usize, Vec<(usize, [f32; 3])>>,
+    pub things: HashMap<usize, Vec<Addition>>,
+    pub heads: HashMap<usize, Vec<Addition>>,
     /// The things that make a lip-sync step in this frame (an active lip synchronisation with lip rows,
     /// `startup loop` rev 16 §5.7): each sets the processor's rounding toward minus infinity in its update.
     pub rounding: std::collections::HashSet<usize>,
@@ -499,7 +573,14 @@ impl ConvSound for Handle {
         // lipsync §1: the lip file is read once, when the sound is created (the sound system's request of the
         // sound's resolved path with its extension replaced, `sounds/dialog/christof_3_2_34.mp3` → `.nlp`).
         let track = snd.borrow_mut().lip_track(&name, true);
-        self.st().sys.lips.tracks.insert(id, (track, length_ms));
+        self.st().sys.lips.loaded.insert(
+            id,
+            LoadedVoice {
+                name: sound.to_vec(),
+                track,
+                duration: length_ms,
+            },
+        );
         Some(LoadedSound {
             id,
             length_ms,
@@ -536,18 +617,17 @@ impl ConvSound for Handle {
         }
     }
 
-    /// `conversation` §10.2, `lipsync` §3, §4: the speaker (an actor or the player character) follows the voice's
-    /// lip track from now on: play time on the scene's real-time clock, end after the sound's duration in game time.
-    /// No lip synchronisation without a lip track; a new voice replaces the thing's previous lip synchronisation. The
-    /// line is the speaker's spoken line either way.
+    /// `conversation` §10.2, `lipsync` §3, §4: the speaker (an actor or the player character) follows the voice
+    /// from now on: play time on the scene's real-time clock, end after the sound's duration in game time.
+    /// A new voice replaces the thing's previous lip synchronisation. The line is the speaker's spoken line either way.
     fn start_lip_sync(&self, thing: Guid, sound: u32) {
-        let Some((track, duration)) = self.st().sys.lips.tracks.get(&sound).cloned() else {
+        let Some(voice) = self.st().sys.lips.loaded.get(&sound).cloned() else {
             return;
         };
         // `natives actor` rev 13 §4.3: a conversation line spoken by the actor with a sound is a spoken line (it
         // starts whatever line plays and sets the end time anew).
-        self.start_spoken_line(thing, duration);
-        self.start_lips(thing, track, sound, None, duration);
+        self.start_spoken_line(thing, voice.duration);
+        self.start_speech(thing, sound, &voice);
     }
 
     fn set_ducked(&self, _on: bool) {
@@ -819,11 +899,11 @@ impl Handle {
 }
 
 impl Handle {
-    /// `lipsync` §3, §4: the speaker (an actor or the player character) follows a voice's lip track from now on:
-    /// play time on the scene's real-time clock, end after the sound's duration in game time. Nothing without a lip
-    /// track (or one without rows) or for another kind of thing; a new voice replaces the thing's previous lip
-    /// synchronisation. `sound`: the voice handle (conversation, `PlayVoice`), or [`SAMPLE_VOICE`] with the sample
-    /// voice's instance in `sample` (a foley `voice` sound, a `CodexSound` start with flag 0x100).
+    /// `lipsync` §3, §4: the speaker (an actor or the player character) follows a voice from now on: play time on
+    /// the scene's real-time clock, end after the sound's duration in game time. Nothing for another kind of thing; a
+    /// new voice replaces the thing's previous lip synchronisation. `sound`: the voice handle (conversation,
+    /// `PlayVoice`), which follows its lip track alone, or [`SAMPLE_VOICE`] with the sample voice's instance in
+    /// `sample` (a foley `voice` sound, a `CodexSound` start with flag 0x100), which is listened to as well.
     pub(crate) fn start_lips(
         &self,
         thing: Guid,
@@ -832,9 +912,73 @@ impl Handle {
         sample: Option<u64>,
         duration: u64,
     ) {
-        let Some(track) = track else {
+        let coming = sample.map(|_| Coming::default());
+        let started = self.start_mouth(
+            thing,
+            track.clone(),
+            coming.clone(),
+            sound,
+            sample,
+            duration,
+        );
+        if let (true, Some(inst), Some(coming)) = (started, sample, coming) {
+            let unheard = Unheard {
+                coming,
+                track,
+                duration_ms: duration,
+            };
+            self.st().sys.lips.unheard.push((inst, unheard));
+        }
+    }
+
+    /// The speaker says the words of a loaded voice from now on (conversation, `PlayVoice`): as
+    /// [`Handle::start_lips`], with a mouth that is moved by them.
+    pub(crate) fn start_speech(&self, thing: Guid, sound: u32, voice: &LoadedVoice) {
+        let coming = Coming::default();
+        let (track, duration) = (voice.track.clone(), voice.duration);
+        if !self.start_mouth(
+            thing,
+            track.clone(),
+            Some(Arc::clone(&coming)),
+            sound,
+            None,
+            duration,
+        ) {
             return;
+        }
+        let recording = self
+            .0
+            .sound
+            .borrow()
+            .as_ref()
+            .and_then(|s| s.try_borrow().ok()?.voice_recording(sound));
+        let lines = self.spoken_lines();
+        let unheard = Unheard {
+            coming,
+            track,
+            duration_ms: duration,
         };
+        unheard.work_out(lines.of(&voice.name), recording);
+    }
+
+    /// The words of the voices, read once.
+    fn spoken_lines(&self) -> Rc<Lines> {
+        let mut st = self.st();
+        let st = &mut *st;
+        let read = || Rc::new(st.install.as_ref().map(Lines::read).unwrap_or_default());
+        Rc::clone(st.sys.lips.lines.get_or_insert_with(read))
+    }
+
+    /// Whether a lip synchronisation started.
+    fn start_mouth(
+        &self,
+        thing: Guid,
+        track: Option<Rc<Track>>,
+        mouth: Option<Coming>,
+        sound: u32,
+        sample: Option<u64>,
+        duration: u64,
+    ) -> bool {
         let clocks = self
             .on(thing, |r, ti, i| {
                 let ty = Some(r.world.things[ti].thing_type);
@@ -843,15 +987,11 @@ impl Handle {
                 speaks.then_some((r.scene.real_ms, r.scene.game_ms))
             })
             .flatten();
-        let Some((real, game)) = clocks else { return };
-        if let Some(l) = LipSync::start(track, sound, real, game, duration) {
-            let mut st = self.st();
-            st.sys.lips.active.insert(thing, l);
-            match sample {
-                Some(inst) => st.sys.lips.samples.insert(thing, inst),
-                None => st.sys.lips.samples.remove(&thing),
-            };
-        }
+        let Some((real, game)) = clocks else {
+            return false;
+        };
+        LipSync::start(track, mouth, sound, real, game, duration)
+            .is_some_and(|l| self.st().sys.lips.start(thing, l, sample, game))
     }
 
     /// The lip track of a sound effect started on a thing as a sample (its `Resource::Sound` lookup, `lipsync`
@@ -861,15 +1001,161 @@ impl Handle {
         snd.borrow_mut().lip_track(name, false)
     }
 
-    /// Ends the lip synchronisations whose sample voice has stopped (before the frame's mouth shapes).
+    /// Ends the lip synchronisations whose sample voice has stopped (before the frame's mouth shapes), and listens to
+    /// those that have just started.
     pub fn end_stopped_lip_voices(&self) {
-        let Some(snd) = self.0.sound.borrow().clone() else {
-            return;
-        };
+        let unheard = std::mem::take(&mut self.st().sys.lips.unheard);
+        let lines = (!unheard.is_empty()).then(|| self.spoken_lines());
+        let snd = self.0.sound.borrow().clone();
+        for (inst, voice) in unheard {
+            let found = snd.as_ref().and_then(|s| s.borrow().sample_recording(inst));
+            let (name, recording) = found.unzip();
+            let words = lines
+                .as_deref()
+                .zip(name.as_ref())
+                .map_or(&[][..], |(l, n)| l.of(n.as_bytes()));
+            voice.work_out(words, recording);
+        }
+        let Some(snd) = snd else { return };
         let snd = snd.borrow();
         self.st()
             .sys
             .lips
             .end_stopped_samples(|inst| snd.instance_playing(inst));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::live::Live;
+    use crate::{data::GameData, hooks::EventLog, sound::SoundSystem};
+    use std::time::{Duration, Instant};
+    use vtm_game::anim::pose::BonePose;
+    use vtm_game::rpg::conversation::lips;
+    use vtm_game::world::Install;
+
+    /// Real lines and a real cry from the sound to the turn of the player character's jaw.
+    #[test]
+    #[ignore = "uses the local game archives"]
+    fn the_player_speaks() {
+        const FRAME: u64 = 16;
+        let path = std::env::var_os("VTM_DATA").unwrap();
+        let path = std::path::Path::new(&path);
+        let mut install = Install::open(path).unwrap();
+        let world = install
+            .chronicle_location(b"p1_egnt.nil", None, 0, b"christof")
+            .unwrap();
+        let hero = world.party[0];
+        let run = crate::game::rehearsal_unseen(&install, world);
+        let guid = run.guid(hero);
+        let bones = run.anims[hero].as_ref().unwrap().model.bones.len();
+        let h = Handle(Live::new(Default::default()));
+        {
+            let mut st = h.st();
+            st.install = Some(install);
+            st.running = Some(run);
+        }
+        let data = GameData::open(path, None);
+        let sound = Rc::new(std::cell::RefCell::new(SoundSystem::new(
+            data,
+            Default::default(),
+            None,
+            None,
+        )));
+        *h.0.sound.borrow_mut() = Some(Rc::clone(&sound));
+
+        // The jaw of the next frame, in degrees.
+        let step = || {
+            h.end_stopped_lip_voices();
+            let mut st = h.st();
+            let st = &mut *st;
+            let run = st.running.as_mut().unwrap();
+            run.scene.advance(FRAME as u32, FRAME as u32);
+            let adds = lip_additions(&mut st.sys.lips, run);
+            let mut pose = vec![BonePose::default(); bones];
+            if let Some(adds) = adds.things.get(&hero) {
+                lips::add_to_pose(&mut pose, adds);
+            }
+            let turned: Vec<f32> = pose.iter().map(|b| b.rotation[0]).collect();
+            turned
+                .iter()
+                .copied()
+                .fold(0.0, |a: f32, b| if b.abs() > a.abs() { b } else { a })
+        };
+        // The curve is worked out within a frame or two; a debug build needs longer.
+        let ready = || {
+            let start = Instant::now();
+            while h
+                .st()
+                .sys
+                .lips
+                .active
+                .values()
+                .any(|l| l.mouth.as_ref().is_some_and(|m| m.get().is_none()))
+            {
+                assert!(start.elapsed() < Duration::from_secs(20));
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let fastest = |jaw: &[f32]| {
+            let steps = jaw.windows(2).map(|w| (w[1] - w[0]).abs());
+            steps.fold(0.0, f32::max) * 1000.0 / FRAME as f32
+        };
+
+        let lines = h.spoken_lines();
+        for name in ["christof_3_2_34", "Christof_37_3_1345"] {
+            assert!(!lines.of(name.as_bytes()).is_empty(), "no words for {name}");
+            let clip = ConvSound::load(&h, name.as_bytes()).unwrap();
+            let frames = clip.length_ms / FRAME;
+            ConvSound::play(&h, clip.id, 1.0);
+            ConvSound::start_lip_sync(&h, guid, clip.id);
+            ready();
+            let jaw: Vec<f32> = (0..frames + 20).map(|_| step()).collect();
+            let widest = jaw.iter().copied().fold(0.0, f32::min);
+            println!(
+                "{name}: {frames} frames, widest {widest:.1}, fastest {:.0}",
+                fastest(&jaw)
+            );
+            assert!((-17.0..-4.0).contains(&widest), "{widest}");
+            assert!(fastest(&jaw) < 230.0);
+            assert_eq!(jaw[jaw.len() - 5..], [0.0; 5], "at rest after the line");
+            assert!(h.st().sys.lips.shown.is_empty());
+
+            // The same line, cut off where the mouth is open.
+            ConvSound::start_lip_sync(&h, guid, clip.id);
+            ready();
+            let at = jaw.iter().position(|&x| x < widest * 0.7).unwrap();
+            let mut cut: Vec<f32> = (0..=at).map(|_| step()).collect();
+            ConvSound::stop(&h, clip.id);
+            cut.extend((0..12).map(|_| step()));
+            assert!(
+                cut[at] < widest * 0.6 && cut[at + 2] < 0.0,
+                "it lets go softly"
+            );
+            assert_eq!(cut[cut.len() - 1], 0.0);
+        }
+
+        // A cry without words, started as a sample.
+        let name = "Christof_Grunt_11";
+        let mut log = EventLog::default();
+        let (inst, ms) = {
+            let mut s = sound.borrow_mut();
+            let ms = s.sample_duration_ms(name).unwrap();
+            (s.request_2d(&mut log, 0, name, 1.0, 1).unwrap(), ms)
+        };
+        h.start_lips(guid, None, SAMPLE_VOICE, Some(inst), ms);
+        assert_eq!(h.st().sys.lips.unheard.len(), 1);
+        step();
+        ready();
+        let jaw: Vec<f32> = (0..ms / FRAME + 20).map(|_| step()).collect();
+        let widest = jaw.iter().copied().fold(0.0, f32::min);
+        println!(
+            "{name}: {ms} ms, widest {widest:.1}, fastest {:.0}",
+            fastest(&jaw)
+        );
+        assert!((-17.0..-4.0).contains(&widest), "{widest}");
+        assert_eq!(jaw[jaw.len() - 1], 0.0);
+        sound.borrow_mut().stop_instance(&mut log, 0, inst);
     }
 }

@@ -193,6 +193,7 @@ fn air_lamps(p:vec3f)->vec3f{
     var sum=vec3f(0.);
     var walk=lamps_near(p);
     for(var j=lamp_next(&walk);j>=0;j=lamp_next(&walk)){
+        if lamp_for_faces(j) {continue;}
         let d=p-lamps.list[j].at;
         let d2=dot(d,d);
         let came=lamp_fade(j,d2)*lamp_aim(j,d*inverseSqrt(d2+.01));

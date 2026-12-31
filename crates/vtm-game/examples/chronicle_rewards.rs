@@ -1,4 +1,5 @@
 //! Read-only, one-pass XP inventory for the original single-player campaign.
+//! See CHRONICLE-XP.md for the accounting assumptions and limitations.
 use std::{collections::BTreeSet, path::Path};
 use vtm_formats::{
     archive::{ResStream, Resource},

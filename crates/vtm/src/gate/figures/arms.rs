@@ -169,6 +169,13 @@ impl Gate {
         (f, v)
     }
 
+    /// Both sides of the blow that waits for an answer, with everything that
+    /// stands between them.
+    pub(in crate::gate) fn oncoming(&self) -> (Fighter, Fighter) {
+        let (who, k) = (self.current(), self.maneuver());
+        self.forecast_pair(who, k, HERO, self.offense(who, k, HERO))
+    }
+
     /// The name of what is in the hand for this attack.
     fn blade(&self, i: usize, k: Attack) -> Text {
         if i >= self.team() || k.unarmed(self.units[i].f.weapon) {

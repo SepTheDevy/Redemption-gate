@@ -518,7 +518,10 @@ mod tests {
             met += all.len();
             for (_, id, loot) in &fresh {
                 let find = later(seed, place(id).unwrap());
-                assert!(loot.contains(&(find, 1)), "{id} {loot:?}");
+                // A relic lies in a chest beside the find. A jewel or a tome
+                // gives way to it.
+                let relic = !c.relic_at(id, "", &mut Vec::new()).is_empty();
+                assert!(relic || loot.contains(&(find, 1)), "{id} {loot:?}");
             }
             let mut rest = Vec::new();
             for ((i, id, _), taken) in fresh.iter().zip([usize::MAX, 1, 0]) {
@@ -533,6 +536,11 @@ mod tests {
                     c.armoury.partial.push(id.clone());
                 }
                 rest.push(loot);
+            }
+            // A relic that came to the game later lies on top, also in a chest
+            // that was emptied before.
+            for ((_, id, _), loot) in fresh.iter().zip(&mut rest) {
+                c.relic_at(id, "", loot);
             }
             let (mut g, _) = enter(&mut install, &reloaded(&c));
             let now = full(&g, &here);

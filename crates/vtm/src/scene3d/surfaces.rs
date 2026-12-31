@@ -467,6 +467,24 @@ const WORDS: Names = &[
     (Stone, "stone rock statue"),
 ];
 
+/// Things that hang flat on a wall, by the beginning of their names.
+const HANGINGS: [&str; 5] = [
+    "tapestry",
+    "banner",
+    "flag",
+    "tatteredcurtain",
+    "coatofarms",
+];
+
+/// Whether a thing hangs on a wall. A tapestry's rack stands on the floor.
+pub(super) fn hangs_on_a_wall(name: &str) -> bool {
+    let begins = |part: &str| {
+        let head = name.get(..part.len());
+        head.is_some_and(|h| h.eq_ignore_ascii_case(part))
+    };
+    HANGINGS.into_iter().any(begins) && !begins("tapestryrack")
+}
+
 /// The surface of a material that a level or a model calls by this name.
 pub(super) fn of_material(name: &[u8], material: &Material) -> Surface {
     let kind = kind_of(&String::from_utf8_lossy(name), material.surface);
@@ -606,6 +624,31 @@ mod tests {
 
     fn sound(word: &str) -> u8 {
         SURFACES.iter().position(|s| *s == word).unwrap() as u8
+    }
+
+    /// What hangs on a wall opens with it. What stands before one doesn't.
+    #[test]
+    fn a_tapestry_hangs_and_its_rack_stands() {
+        for name in [
+            "Tapestry3",
+            "tapestryorderofhermes",
+            "FLAG_d",
+            "banner_b",
+            "tatteredcurtain",
+            "coatofarms1",
+        ] {
+            assert!(hangs_on_a_wall(name), "{name}");
+        }
+        for name in [
+            "tapestryrack",
+            "TapestryRack2",
+            "bed2a",
+            "wallflag",
+            "flat",
+            "",
+        ] {
+            assert!(!hangs_on_a_wall(name), "{name}");
+        }
     }
 
     #[test]

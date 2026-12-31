@@ -55,6 +55,9 @@ impl Report {
         println!("{s}");
         self.lines.push(s);
     }
+    pub fn film(&self, name: &str) -> PathBuf {
+        self.dir.join(format!("{name}.mp4"))
+    }
     pub fn picture(&mut self, name: &str, png: &[u8]) -> Result<(), String> {
         let file = match self.shape {
             Some((w, h)) => format!("{name}-{w}x{h}.png"),

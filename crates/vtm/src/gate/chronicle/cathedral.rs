@@ -1,6 +1,8 @@
 //! FLS1_Main, FLS2_Libussa and FLS2_MeetVuk. The pit is a scripted fall,
 //! never a two-way stair. The only exit from FLS3 goes to entrance 2 of FLS1.
 use super::*;
+mod midnight;
+mod wall;
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(in crate::gate) struct Cathedral {
@@ -150,7 +152,8 @@ impl Gate {
             P(107) => {
                 r.gone[93] = false;
                 r.gone[96] = false;
-                r.gone[97] = t.libussa || t.duel;
+                // After her last words she stays with him, crazed.
+                r.gone[97] = t.duel;
             }
             _ => (),
         }
@@ -161,14 +164,10 @@ impl Gate {
             Cue::FleshDrop => 2,
             Cue::BrokenLibussa | Cue::LibussaHelp | Cue::LibussaGo | Cue::FinalVuk => 0,
             _ if VOICES.contains(&cue) => {
-                let k = self.story.memory;
-                let Some(i) = face(k) else {
+                let Some(i) = face(self.story.memory) else {
                     return;
                 };
-                if let Some(id) = h.run(|r, _| r.guid(k)) {
-                    use vtm_game::services::thing::Animation;
-                    Animation::play_script_motion(h, id, 140, false, 30.);
-                }
+                self.face_wakes(h, i);
                 i as i32 + 1
             }
             _ => return,
@@ -234,9 +233,7 @@ impl Gate {
         let t = &s.cathedral;
         match (n, v) {
             (94, Door(P(106))) if s.factory.answer != 0 && !t.midnight => {
-                self.stop(h);
-                self.story.cathedral_ms = 1;
-                Self::story_path(h, b"UTWNExtCathedral.ncp", Some(2470));
+                self.midnight_start(h);
             }
             (107, Event(97)) if !t.libussa && !t.duel => self.start_talk(h, Cue::BrokenLibussa),
             (107, Event(95)) if !t.threshold => {
@@ -251,13 +248,6 @@ impl Gate {
             (108, Event(k)) if t.wall_key(k) => {
                 let cue = t.next_memory().unwrap();
                 self.story.memory = k;
-                if let Some(at) = h.run(|r, _| r.world.things[k].position) {
-                    self.opening_sound(
-                        ["wetFlesh_01", "wetFlesh_02", "wetFlesh_03", "wetFlesh_04"][k % 4],
-                        at,
-                        0.12,
-                    );
-                }
                 self.start_talk(h, cue);
             }
             (108, Event(33)) if t.memories == u8::MAX && !t.help => {
@@ -280,6 +270,11 @@ impl Gate {
             }
             Cue::FleshDrop => {
                 use vtm_game::services::thing::Animation;
+                if self.story.originals.staged {
+                    // The floor has given way already.
+                    self.finale_tick(h, 0, true);
+                    return true;
+                }
                 for key in
                     std::iter::once(74).chain(self.units[..self.team()].iter().map(|u| u.key))
                 {
@@ -309,52 +304,19 @@ impl Gate {
             _ => return false,
         };
         self.pose_company(h, None);
-        if self.campaign.journey.room == P(108) {
-            // No scene reload between voices. Preserve fallen foes, loot and camera position.
-            self.story.memory = 0;
-            self.sites
-                .retain(|s| !matches!(s.kind, SiteKind::Prague(_)));
-            h.run(|r, _| {
-                self.cathedral_scene(r);
-                self.prague_sites(r);
-            });
-            self.save(false);
+        if self.campaign.journey.room == P(108) || cue == Cue::BrokenLibussa {
+            self.cathedral_goes_on(h);
         } else {
             self.reload = Some(self.snapshot());
         }
         true
     }
     pub(in crate::gate) fn cathedral_tick(&mut self, h: &Handle, dt: u32, skip: bool) {
-        if self.campaign.journey.room != P(94) {
+        if self.campaign.journey.room == P(94) {
+            self.midnight_tick(h, dt, skip);
+        } else {
             self.finale_tick(h, dt, skip);
-            return;
         }
-        let last = self.story.cathedral_ms;
-        let now = if skip { 7400 } else { last.saturating_add(dt) };
-        if !skip && last < 2470 && now >= 2470 {
-            Self::story_path(h, b"UTWNClock2.ncp", Some(1760));
-        }
-        if !skip && last < 4230 && now >= 4230 {
-            h.run(|r, _| {
-                r.gone[149] = true;
-                r.gone[137] = false;
-                world::place(r, 137, [-2780., -4800., -30.]);
-            });
-            if let Some(id) = h.run(|r, _| r.guid(137)) {
-                use vtm_game::services::thing::Animation;
-                Animation::play_script_motion(h, id, 142, false, 56.);
-            }
-            Self::story_path(h, b"GetUpVuk.ncp", Some(3170));
-        }
-        if now < 7400 {
-            self.story.cathedral_ms = now;
-            return;
-        }
-        self.story.cathedral_ms = 0;
-        self.release_shot(h);
-        let mut c = self.snapshot().enter(P(106), 0);
-        c.journey.story.cathedral.midnight = true;
-        self.reload = Some(c);
     }
 }
 // FLS2_MeetVuk compares the 0..100 engine stat, not the current
@@ -394,16 +356,6 @@ const VOICES: [Cue; 8] = [
     Cue::Memory8,
     Cue::Memory10,
     Cue::Memory11,
-];
-const WALL_PATHS: [&[u8]; 8] = [
-    b"wall1.ncp",
-    b"wall2.ncp",
-    b"wall3.ncp",
-    b"wall4.ncp",
-    b"wall5.ncp",
-    b"wall6.ncp",
-    b"wall7.ncp",
-    b"wall8.ncp",
 ];
 fn face(k: usize) -> Option<usize> {
     HEADS.iter().position(|&n| n == k)
@@ -483,34 +435,19 @@ impl Cathedral {
 }
 
 impl Gate {
-    pub(in crate::gate) fn cathedral_camera(&self, h: &Handle, cue: Cue, line: usize) -> bool {
-        if VOICES.contains(&cue)
-            && let Some(i) = face(self.story.memory)
-        {
-            if line == 1 {
-                Self::story_path(h, WALL_PATHS[i], None);
-            }
-            return true;
-        }
-        if matches!(cue, Cue::DrainVuk | Cue::FightVuk | Cue::OfferVuk) && line == 1 {
-            Self::story_path(h, b"MeetVuk.ncp", None);
-            return true;
-        }
-        false
-    }
     fn finale_tick(&mut self, h: &Handle, dt: u32, skip: bool) {
         let last = self.story.cathedral_ms;
         let now = last.saturating_add(dt.max(1));
         let room = self.campaign.journey.room;
         let duration = match room {
             P(107) => 2_000,
-            P(108) => 3_000,
+            P(108) => wall::FALL,
             _ => 21_300,
         };
         if !skip {
             match room {
                 P(106) => self.transform_tick(h, last, now),
-                P(108) if last == 1 => Self::story_path(h, b"FLS3Fall.ncp", Some(duration)),
+                P(108) => self.fall_tick(h, last, now),
                 _ => (),
             }
             if now < duration {
@@ -523,6 +460,7 @@ impl Gate {
         self.release_shot(h);
         self.pose_company(h, None);
         if room == P(108) {
+            self.fall_ends(h);
             return;
         }
         let mut next = self.snapshot();
@@ -613,14 +551,14 @@ mod tests {
         c.recruit_samuel();
         c.swap_sheet(c.party.index(Person::Samuel).unwrap());
         let sam = c.vitae().unwrap().humanity;
-        c.christof_morality(-4);
+        c.vitae_mut_of(Person::Christof).unwrap().humanity -= 4;
         assert_eq!(c.final_humanity(), 30);
         assert_eq!(encounter(c.final_humanity()), Cue::OfferVuk);
         c.journey.story.cathedral.threshold = true;
         c.journey.story.cathedral.duel = true;
         c.level_mut().defeated.push(96);
         assert_eq!(c.cathedral_outcome(), Some(Cue::FleshDrop));
-        c.christof_morality(-1);
+        c.vitae_mut_of(Person::Christof).unwrap().humanity -= 1;
         assert_eq!(c.vitae().unwrap().humanity, sam);
         assert_eq!(encounter(c.final_humanity()), Cue::DrainVuk);
         assert_eq!(c.cathedral_outcome(), None);

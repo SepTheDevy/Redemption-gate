@@ -198,11 +198,24 @@ impl Gate {
             _ => (),
         }
     }
-    pub(in crate::gate) fn start_clock(&mut self, h: &Handle) {
+    pub(in crate::gate) fn start_clock(&mut self) {
         self.story.gear_ms = 1;
         self.opening_sound("churchbell_prague", [-543., 356., -141.], 0.13);
-        self.message("Sunrise   /   The clock has sealed the roof.");
-        self.move_gear(h, 1);
+    }
+    /// Turn the gear through its six steps. It also turns while it is shown.
+    pub(in crate::gate) fn turn_gear(&mut self, h: &Handle, dt: u32) {
+        if self.story.gear_ms == 0 {
+            return;
+        }
+        let last = gear_turns(self.story.gear_ms);
+        self.story.gear_ms = self.story.gear_ms.saturating_add(dt);
+        let now = gear_turns(self.story.gear_ms);
+        if now != last {
+            self.move_gear(h, now);
+        }
+        if now >= 6 {
+            self.story.gear_ms = 0;
+        }
     }
     fn move_gear(&self, h: &Handle, step: u32) {
         h.run(|r, _| {
@@ -215,16 +228,7 @@ impl Gate {
             return;
         }
         match self.campaign.journey.room {
-            P(43) if self.story.gear_ms > 0 => {
-                let last = self.story.gear_ms / 2000;
-                self.story.gear_ms = self.story.gear_ms.saturating_add(dt);
-                let now = self.story.gear_ms / 2000;
-                if now >= 6 {
-                    self.story.gear_ms = 0;
-                } else if now != last {
-                    self.move_gear(h, now + 1);
-                }
-            }
+            P(43) => self.turn_gear(h, dt),
             P(45)
                 if self.campaign.journey.story.tower.captured
                     && self.story.threshold_ms == 0
@@ -287,16 +291,27 @@ impl Gate {
             self.save(false);
         }
     }
-    fn skylight(&mut self, h: &Handle) {
+    /// The roof opens above Luther, and he burns. True when the original's script shows it.
+    pub(in crate::gate) fn dawn_breaks(&mut self, h: &Handle) -> bool {
+        let shown = self.room_answers(h, "STE3_LutherGlass", ("triggered", "(IIIFFFFI)V"), 115);
         h.run(|r, _| {
-            for k in [115, 118] {
-                r.sim.move_to_frame(k, 1, 50.);
-            }
             for k in [109, 110, 117] {
                 r.gone[k] = false;
             }
+            if !shown {
+                for k in [115, 118] {
+                    r.sim.move_to_frame(k, 1, 50.);
+                }
+            }
         });
-        self.story.queued = Some(Cue::LutherDawn);
+        if shown {
+            self.story.originals.then = Some(Then::Dawn);
+        }
+        shown
+    }
+    /// What remains when the light has done its work.
+    pub(in crate::gate) fn luther_burns(&mut self, h: &Handle) {
+        self.end_tower(h, Cue::LutherDawn, b"");
     }
     pub(super) fn tower_visit(&mut self, h: &Handle, n: u8, v: Visit) -> bool {
         let t = &mut self.campaign.journey.story.tower;
@@ -308,6 +323,8 @@ impl Gate {
                 h.run(|r, _| {
                     r.sim.move_to_frame(110, 1, 50.);
                 });
+                // The pendulum ends its swing and does not turn back again.
+                self.set_switches();
                 self.message("Pendulum stopped.");
                 self.save(false);
             }
@@ -336,7 +353,7 @@ impl Gate {
                     }
                 });
                 if open && n == 45 {
-                    self.skylight(h);
+                    self.story.queued = Some(Cue::LutherDawn);
                 }
                 self.message(if open {
                     "Open"
@@ -363,7 +380,10 @@ impl Gate {
                 self.message("Skylight door opened.");
                 self.save(false);
             }
-            (45, Event(107)) => self.message("Locked   /   Speak with Luther."),
+            (45, Event(107)) => {
+                self.opening_sound("locked_large_02", self.hero().at, 0.3);
+                self.message("Locked   /   Speak with Luther.");
+            }
             (45, Event(111)) if t.dead => self.start_talk(h, Cue::Captured),
             (45, Event(111)) => self.message("Luther is above the nave."),
             _ => return false,
@@ -495,22 +515,8 @@ impl Gate {
                     self.log("Skylight key".into());
                 } else {
                     t.open_glass();
-                    if let Some(i) = self
-                        .units
-                        .iter()
-                        .position(|u| u.person == Some(Person::Christof))
-                    {
-                        self.campaign.swap_sheet(i);
-                        let v = self.campaign.journey.vitae.as_mut().unwrap();
-                        let before = v.humanity;
-                        v.humanity = (v.humanity + 1).min(10);
-                        let gained = v.humanity - before;
-                        self.campaign.swap_sheet(i);
-                        if gained > 0 {
-                            self.log("You showed mercy. Humanity +1.".into());
-                        }
-                    }
-                    self.skylight(h);
+                    self.weigh(Person::Christof, humanity::Cause::Luther);
+                    self.story.queued = Some(Cue::LutherDawn);
                 }
             }
             Cue::LutherDawn if t.glass && !t.dead => {
@@ -534,9 +540,21 @@ impl Gate {
         true
     }
 }
+/// How often the great gear has begun to turn. A turn takes a second and a half, and the next one
+/// begins two seconds after it.
+fn gear_turns(ms: u32) -> u32 {
+    ms.checked_sub(2_000)
+        .map_or(0, |ms| (ms / 3_500 + 1).min(6))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_gear_turns_six_times_while_the_picture_stands() {
+        let turns = [0, 1_999, 2_000, 5_499, 5_500, 19_499, 19_500, 90_000].map(gear_turns);
+        assert_eq!(turns, [0, 0, 1, 1, 2, 5, 6, 6]);
+    }
     #[test]
     fn tower_devices_use_scene_order_and_reset_on_time() {
         let mut t = Tower::default();

@@ -456,6 +456,12 @@ fn mercy_changes_nothing_in_the_story() {
             differ("", &a, &b, &mut apart);
             // Nobody can raise what is not there.
             apart.retain(|x| !x.starts_with("/journey/story/mortis/dead"));
+            // An innocent death weighs on Humanity.
+            if !killed.road.is_empty() {
+                apart.retain(|x| {
+                    !x.starts_with("/road") && !x.starts_with("/journey/vitae/humanity")
+                });
+            }
             if !apart.is_empty() {
                 let what = format!("{} {way:?} {apart:#?}", e.id);
                 wrong.lock().unwrap().push(what);

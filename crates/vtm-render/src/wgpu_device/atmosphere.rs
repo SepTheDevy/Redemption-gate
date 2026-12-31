@@ -4,7 +4,7 @@
 use super::{
     SurfaceViews, TARGET_FORMAT, Targets, WgpuDevice,
     air::Air,
-    f32s_to_bytes, glow,
+    cinema, f32s_to_bytes, glow,
     picture::{Past, Picture, RADIANCE, Stage},
     relight::{Pipes, Relight},
 };
@@ -163,7 +163,7 @@ pub(super) fn cover(
 }
 
 /// The files of the light passes in their order.
-const SHADERS: [(&str, &str); 7] = [
+const SHADERS: [(&str, &str); 8] = [
     ("atmosphere", include_str!("../shaders/atmosphere.wgsl")),
     ("lanterns", include_str!("../shaders/lanterns.wgsl")),
     ("prague", include_str!("../shaders/prague.wgsl")),
@@ -171,6 +171,7 @@ const SHADERS: [(&str, &str); 7] = [
     ("glow", glow::WGSL),
     ("manner", manner::WGSL),
     ("people", include_str!("../shaders/people.wgsl")),
+    ("cinema", cinema::WGSL),
 ];
 /// Those for places with a look of their own. There every lamp has a map of the walls it sees, and the lanterns with
 /// six maps for everything give way to one sheet for what moves.
@@ -701,6 +702,8 @@ impl AirGpu {
         }
         let dressed = relight.map(|(_, surfaces)| (air, surfaces));
         self.picture
+            .refocus(dev, &mut enc, stage, &self.params, air);
+        self.picture
             .grade(dev, &mut enc, stage, (&self.params, &self.streets), dressed);
         if let (Some(past), Some(st)) = (&past, &dev.dlss) {
             self.picture.motion(
@@ -814,6 +817,7 @@ impl WgpuDevice {
             gpu.picture.smooth_darks(self, view, &mut enc);
         }
         gpu.particles(self, air, view, &mut enc);
+        gpu.picture.film(self, view, &gpu.screen, &mut enc);
         self.submit(enc);
         self.msaa_stale = self.msaa.is_some();
         self.atmosphere = Some(gpu);
@@ -935,6 +939,7 @@ fn window_shadow_and_depth() {
         quality: 1,
         finish: Default::default(),
         weather: Default::default(),
+        focus: None,
     };
     let mut red = |air: &Frame, distance: f32| {
         let d = lens.q() as f32 * (1. - lens.near / distance);

@@ -8,6 +8,7 @@
 
 pub mod clip;
 pub mod dump;
+pub mod gaze;
 pub mod motion;
 pub mod num;
 pub mod player;

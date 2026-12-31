@@ -375,13 +375,26 @@ pub(super) fn damage_extras(k: Attack, f: Fighter) -> String {
     damage_changes(&mut line, k, f);
     line
 }
+/// The damage dice of a hit that beats the defense by one success, and the
+/// wounds beside them that need no die. Nothing is rolled against somebody who
+/// cannot move: every die counts, and no success is left over to add one.
+pub(super) fn hit_dice(k: Attack, f: Fighter, v: Fighter) -> (u8, u8) {
+    if k == Attack::Jet {
+        return (0, 1);
+    }
+    if v.mods.immobile {
+        return (0, k.damage_pool(f, 0));
+    }
+    let sure = k.automatic_damage(f, 1);
+    (k.damage_pool(f, 1) - sure, sure)
+}
 /// The damage of a hit that beats the defense by one success.
 pub(super) fn one_hit(k: Attack, f: Fighter, v: Fighter) -> String {
     let damage = k.enchanted_damage(f, v, 1).label();
-    if k == Attack::Jet {
-        format!("1 {damage}, no roll")
-    } else {
-        format!("{}d {damage}", k.damage_pool(f, 1))
+    match hit_dice(k, f, v) {
+        (0, sure) => format!("{sure} {damage}, no roll"),
+        (n, 0) => format!("{n}d {damage}"),
+        (n, sure) => format!("{n}d + {sure} guaranteed {damage}"),
     }
 }
 /// A ward that is ready takes its share of the wound after the soak roll.
@@ -1076,7 +1089,12 @@ impl Gate {
         let mut lines = vec![roll];
         let reacting = self.phase == Phase::React && first;
         if reacting {
-            let attacker = self.offense(who, incoming, HERO);
+            // Cover and the gifts that are ready change the blow as in the
+            // real one.
+            let (attacker, struck) = self.oncoming();
+            let mut hero = f;
+            hero.mods.cover = struck.mods.cover;
+            self.charm_protection(HERO, incoming.ranged(), &mut hero);
             let name = self.units[who].name();
             let attack = incoming.label();
             if incoming == Attack::Crush || f.mods.immobile {
@@ -1085,13 +1103,10 @@ impl Gate {
                 lines.push(format!(
                     "{name}   /   {attack}   {}d10 at {}",
                     attacker.attack_pool(incoming),
-                    incoming.difficulty(attacker, f)
+                    incoming.difficulty(attacker, hero)
                 ));
             }
             if detail {
-                // Gifts that are ready change the wound as in the real blow.
-                let mut hero = f;
-                self.charm_protection(HERO, incoming.ranged(), &mut hero);
                 damage_hint(&mut lines, incoming, attacker, Some(hero), true);
             }
             if !f.can_defend(d, incoming, attacker) {
@@ -1645,6 +1660,29 @@ mod tests {
             short(Attack::Strike),
             format!("{}d lethal", KNIGHT.damage + 1)
         );
+    }
+
+    #[test]
+    fn a_victim_who_cannot_move_takes_the_damage_without_a_roll() {
+        let mut still = KNIGHT;
+        still.mods.immobile = true;
+        for k in [Attack::Strike, Attack::Great, Attack::Punch, Attack::Jet] {
+            let (mut a, mut v) = (KNIGHT, still);
+            let s = vtm_game::rpg::dark_ages::strike(&mut a, &mut v, Defense::None, k, || 2);
+            assert!(s.connected && s.damage.dice.is_empty(), "{k:?}");
+            let sure = s.damage.successes;
+            assert_eq!(hit_dice(k, KNIGHT, still), (0, sure), "{k:?}");
+            let kind = s.damage_type.label();
+            assert_eq!(one_hit(k, KNIGHT, still), format!("{sure} {kind}, no roll"));
+        }
+        // Strength that needs no die is not counted among the dice.
+        let mut strong = KNIGHT;
+        strong.potence = 2;
+        strong.mods.active_potence = true;
+        let (n, sure) = hit_dice(Attack::Strike, strong, KNIGHT);
+        assert!(n > 0 && sure > 0);
+        let text = one_hit(Attack::Strike, strong, KNIGHT);
+        assert_eq!(text, format!("{n}d + {sure} guaranteed lethal"));
     }
 
     #[test]

@@ -147,10 +147,16 @@ impl Gate {
             _ => self.hand(grid, self.items_taker()),
         };
         let buy = row("Buy", Verb::Buy).sign(Sign::Coin).main();
+        let why = self.against(to, picked);
+        // What cannot be bought once cannot be bought twice.
+        let several = match why {
+            Some(_) if picked.keys.len() == 1 => row("Buy several", Verb::Split).sign(Sign::Split),
+            _ => self.split_row("Buy several", picked, cell),
+        };
         vec![
-            unless(buy, self.against(to, picked)),
+            unless(buy, why.clone()),
             self.compare_row(picked, cell),
-            self.split_row("Buy several", picked, cell),
+            unless(several, why),
             self.people_row("Buy for", grid, picked),
             self.examine_row(picked),
         ]

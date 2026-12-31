@@ -573,7 +573,7 @@ pub(crate) fn facing_along(ux: f32, uy: f32) -> vtm_game::world::orient::Matrix 
 }
 
 /// The cast id of a thing (template modifier 81, lower case).
-fn cast_id(t: &Thing) -> Option<String> {
+pub(crate) fn cast_id(t: &Thing) -> Option<String> {
     let m = t.modifier(81)?;
     let n = String::from_utf8_lossy(m.name()).to_ascii_lowercase();
     (!n.is_empty()).then_some(n)

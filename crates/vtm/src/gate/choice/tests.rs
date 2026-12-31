@@ -1259,6 +1259,9 @@ fn bout(foes: &[Kind], seed: u64, drain: bool) -> Bout {
         if g.round > 25 || matches!(g.phase, Phase::Explore | Phase::Defeat) {
             break;
         }
+        if g.give_in(&h) {
+            continue;
+        }
         let parry = Defense::Parry(0);
         match g.phase {
             _ if g.walk.is_some() => g.advance(&h, 10_000),

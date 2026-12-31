@@ -251,11 +251,8 @@ fn fs_draw(in: VOut) -> FOut {
         rgb = f * rgb + (1.0 - f) * fc;
     }
     rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
-    if ((flags & 4u) != 0u) {
-        let a8 = u32(floor(clamp(a, 0.0, 1.0) * 255.0 + 0.5));
-        if (!ff_cmp(pu(d, P_ALPHAFUNC), a8, pu(d, P_ALPHAREF))) {
-            discard;
-        }
+    if ((flags & 4u) != 0u && ff_cut(pu(d, P_ALPHAFUNC), a, diffuse.a, pu(d, P_ALPHAREF))) {
+        discard;
     }
     var out: FOut;
     out.color = vec4<f32>(rgb, clamp(a, 0.0, 1.0));

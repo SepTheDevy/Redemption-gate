@@ -171,6 +171,9 @@ fn step(g: &mut Gate, h: &Handle) {
 /// The party's turn. Not clever, only fixed and varied enough to be attacked,
 /// held, wounded, charmed and to win now and then.
 fn act(g: &mut Gate, h: &Handle) {
+    if g.give_in(h) {
+        return;
+    }
     if g.hero().acted {
         return g.end_turn();
     }

@@ -152,3 +152,136 @@ fn installed_camera_clearance() {
     assert_eq!(errors, 0);
     assert_eq!(short, 0);
 }
+
+/// The doorways of a level in which a room is lost from sight while the camera glides through.
+fn lost_in_doorways(install: &mut Install, file: &[u8]) -> (usize, Vec<String>) {
+    use render::world3d::{
+        projection::{CameraFrame, CameraRect, Lens},
+        sectors::{WalkCamera, WalkPortal, sector_walk},
+    };
+    use vtm_game::world::sectors::{Link, containing_sector};
+    let (mut doors, mut lost) = (0, vec![]);
+    let Ok(world) = install.developer_start(file, None, 0) else {
+        return (doors, lost);
+    };
+    let portal = |l: &Link| WalkPortal {
+        target: l.target,
+        corners: l.corners,
+        normal: l.normal,
+        enabled: true,
+    };
+    let portals: Vec<Vec<_>> = (world.sectors.iter())
+        .map(|s| s.links.iter().map(portal).collect())
+        .collect();
+    let steps = [
+        1.6, 0.4, 0.05, 0.012, 0.008, 0.001, 0., -0.001, -0.008, -0.05, -0.4, -1.6,
+    ];
+    for (s, sector) in world.sectors.iter().enumerate() {
+        for l in &sector.links {
+            let centre = scale(l.corners.into_iter().fold([0.; 3], add), 0.25);
+            let across = sub(l.corners[1], l.corners[0]);
+            // Two rooms can share a mere edge. Nobody looks through that.
+            let tall = length(sub(l.corners[2], l.corners[1]));
+            if length(across) < 40. || tall < 1. || l.normal[2].abs() > 0.1 || across[2].abs() > 1.
+            {
+                continue;
+            }
+            doors += 1;
+            let along = scale(across, 1. / length(across));
+            let level = [l.normal[0], l.normal[1], 0.];
+            let back = scale(level, 1. / length(level));
+            let mut kept = Some(s);
+            for d in steps {
+                let eye = add(centre, scale(l.normal, d));
+                let held = containing_sector(&world.sectors, eye, kept);
+                // Solid ground lies right behind a few openings. No camera gets there.
+                if held.is_none() && d < -1. {
+                    continue;
+                }
+                kept = held.or(kept);
+                // A third room that reaches into the doorway is a matter of the level.
+                let Some(from) = kept.filter(|k| [s, l.target].contains(k)) else {
+                    continue;
+                };
+                // Ahead into the next room, back into the old one, and along the wall into both.
+                for (way, whole) in [
+                    (scale(back, -1.), Some(l.target)),
+                    (back, Some(s)),
+                    (along, None),
+                    (scale(along, -1.), None),
+                ] {
+                    let forward = way.map(f64::from);
+                    let cam = WalkCamera {
+                        frame: CameraFrame {
+                            pos: eye.map(f64::from),
+                            right: [forward[1], -forward[0], 0.],
+                            up: [0., 0., 1.],
+                            forward,
+                        },
+                        view: CameraRect::from_size(0, 0, 100, 100),
+                        lens: Lens {
+                            fov_deg: 40.,
+                            near: 1.,
+                            far: 5000.,
+                        },
+                    };
+                    let list = sector_walk(&portals, from, &cam);
+                    let wide = |room| {
+                        let seen = list.iter().find(|r| r.0 == room);
+                        seen.map_or(0., |(_, r)| r.x1 - r.x0)
+                    };
+                    let (least, width) = match whole {
+                        Some(room) => (95., wide(room)),
+                        None => (36., wide(s).min(wide(l.target))),
+                    };
+                    if width < least {
+                        let name = String::from_utf8_lossy(file);
+                        let to = l.target;
+                        lost.push(format!(
+                            "{name} {s}>{to} {d} from {from}, {whole:?}: {width:.0} at {eye:.0?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    (doors, lost)
+}
+
+/// A camera that glides through a doorway stands between two rooms for a picture or two. Both have to stay in sight.
+#[test]
+#[ignore = "Read campaign levels in VTM_DATA"]
+fn a_doorway_never_hides_the_next_room() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let data = std::env::var_os("VTM_DATA").unwrap();
+    let open = || Install::open(std::path::Path::new(&data)).unwrap();
+    let install = open();
+    let files = install.res.list(&install.fs, b"Levels", b"nil");
+    let next = AtomicUsize::new(0);
+    let read = || {
+        let (mut install, mut doors, mut lost) = (open(), 0, vec![]);
+        while let Some(file) = files.get(next.fetch_add(1, Ordering::Relaxed)) {
+            let (n, rooms) = lost_in_doorways(&mut install, file);
+            doors += n;
+            lost.extend(rooms);
+        }
+        (doors, lost)
+    };
+    let (mut doors, mut lost) = (0, vec![]);
+    std::thread::scope(|scope| {
+        let parts: Vec<_> = (0..8).map(|_| scope.spawn(read)).collect();
+        for part in parts {
+            let (n, rooms) = part.join().unwrap();
+            doors += n;
+            lost.extend(rooms);
+        }
+    });
+    lost.sort();
+    assert!(doors > 20_000, "{doors}");
+    assert!(
+        lost.is_empty(),
+        "{} looks through {doors} doorways\n{}",
+        lost.len(),
+        lost.join("\n")
+    );
+}

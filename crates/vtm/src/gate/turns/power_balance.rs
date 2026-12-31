@@ -55,6 +55,9 @@ fn trial(
             g.advance(h, 10000);
             continue;
         }
+        if g.give_in(h) {
+            continue;
+        }
         match g.phase {
             Phase::Explore | Phase::Defeat => {
                 stats.wins += u32::from(g.phase == Phase::Explore);

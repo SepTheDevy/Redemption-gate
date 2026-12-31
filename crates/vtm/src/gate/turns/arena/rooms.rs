@@ -293,13 +293,15 @@ impl Stage {
         let mut g = Gate::enter_campaign(seed, c, None);
         g.resume = turn;
         let mut r = game::rehearsal_unseen(&install, self.scene.clone());
+        // Weapons in hand have ids of their own, so the count of things is no free id.
+        let next_guid = r.world.start_ids(1).next;
         g.prepare_unseen(&mut r, &install);
         let mut rand = SharedRand::new(66);
         game::level_start_motions(&install, &mut r, &mut clips, &mut rand, false);
         let h = Handle(crate::live::Live::new(Default::default()));
         {
             let mut s = h.st();
-            s.next_guid = r.world.things.len() as i32 + 1;
+            s.next_guid = next_guid;
             s.install = Some(install);
             s.running = Some(r);
             s.clips = Some(clips);

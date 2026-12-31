@@ -2,12 +2,14 @@
 //! use entrance groups, including the script's changes to the initial NSC map.
 use super::*;
 use prague::{
-    Room::{self, Place as P, Refuge},
+    CLICKED,
+    Room::{self, Patrol, Place as P, Refuge, Thomas},
+    Then,
     Visit::{self, *},
-    dialogue::Cue,
+    dialogue::{Cue, pages},
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 // The Inner Stadt gates lead on to the Ringstrasse. Their reverse ends are different roads.
 pub(super) const DIRECTED: &[(Room, i32, Room, i32)] = &[
@@ -16,6 +18,8 @@ pub(super) const DIRECTED: &[(Room, i32, Room, i32)] = &[
     (P(42), 1, P(41), 1),
     (P(41), 0, P(46), 0),
     (P(41), 1, P(53), 1),
+    // Geza still prays in St. Thomas on the night of the raid.
+    (Patrol, 5, Thomas, 0),
 ];
 pub(super) const ROADS: &[(Room, i32, Room, i32)] = &[
     (P(94), 5, P(106), 0),
@@ -674,6 +678,11 @@ pub(super) fn visits(i: u8) -> &'static [Marker] {
             (200, "vitae", Event(200), "Vitae"),
             (217, "vitae", Event(217), "Vitae"),
             (209, "reliquary", Event(209), "Reliquary"),
+            (202, "tracker_thing", Event(202), "Tablet"),
+            (203, "tracker_thing", Event(203), "Tablet"),
+            (204, "tracker_thing", Event(204), "Tablet"),
+            (205, "tracker_thing", Event(205), "Tablet"),
+            (206, "tracker_thing", Event(206), "Tablet"),
             (31, "trigger_region", Event(31), "Labyrinth passage"),
             (32, "trigger_region", Event(32), "Labyrinth passage"),
             (33, "trigger_region", Event(33), "Labyrinth passage"),
@@ -718,6 +727,8 @@ pub(super) fn visits(i: u8) -> &'static [Marker] {
     }
 }
 // The Order is neutral until deliberately attacked. No XP for hunting guards.
+mod apartment;
+mod awaits;
 mod awakening;
 mod castle;
 mod cathedral;
@@ -726,6 +737,7 @@ mod chantry;
 mod departure;
 mod docks;
 mod factory;
+mod flags;
 mod heart;
 mod hex;
 mod home;
@@ -740,6 +752,7 @@ mod vials;
 mod vienna;
 mod voyage;
 mod warehouse;
+mod weather;
 pub(super) use vials::Commission;
 mod north;
 pub(super) use north::Shem;
@@ -756,6 +769,9 @@ pub(super) use encounters::{Resident, occupant, population, reward};
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(super) struct Story {
+    /// What the original scene scripts have marked as done.
+    #[serde(skip_serializing_if = "BTreeSet::is_empty")]
+    pub marks: BTreeSet<i32>,
     pub city: Return,
     pub society: society::Society,
     pub london: london::London,
@@ -799,7 +815,12 @@ impl Story {
     }
     pub fn valid(&self, room: Room, v: Option<vitae::Vitae>) -> bool {
         let P(i) = room else {
-            return self == &Self::default();
+            // The marks of the original's scripts begin with the first night.
+            return self
+                == &Self {
+                    marks: self.marks.clone(),
+                    ..Self::default()
+                };
         };
         v.is_some_and(|v| v.instructed)
             && !location(i).1.is_empty()
@@ -856,6 +877,7 @@ impl Story {
             .map(|(&n, f)| f.defeated.iter().map(|&id| reward(n, id)).sum::<u32>())
             .sum::<u32>()
             + self.payouts().iter().sum::<u32>()
+            + self.small_talk()
     }
     pub fn payouts(&self) -> [u32; 5] {
         [
@@ -1092,7 +1114,10 @@ impl Story {
             if !self.prison.orsi {
                 return Some(Cue::CellOrsi);
             }
-            if self.prison.raised && !self.prison.free {
+            if !self.prison.raised {
+                return Some(Cue::SerenaCorpse);
+            }
+            if !self.prison.free {
                 return Some(Cue::CellFreedom);
             }
         }
@@ -1120,6 +1145,8 @@ impl Story {
             return Some(c);
         }
         match i {
+            14 if !self.marks.contains(&60) => Some(Cue::BartenderReturn),
+            21 if self.city.delayed() && !self.marks.contains(&708) => Some(Cue::TooLateAgain),
             18 | 29..=31 => self.abbey.entry(i),
             20 if !self.city.visited => Some(Cue::VisitAnezka),
             6 if self.returning_nod() => Some(Cue::GolemCharge),
@@ -1305,7 +1332,8 @@ impl Gate {
                 },
             ),
             Scholar => self.start_talk(h, Cue::CosmasReturns),
-            Smith | Unorna => self.story.shop = Some(v),
+            Smith | Unorna => self.at_counter(h, v),
+            Event(107) if n == 12 => self.meet_libussa(h, i),
             Keeper => self.message("The Four Stags Inn. The door leads back to Old Town."),
             Vessel if n == 15 => {
                 if self.campaign.journey.story.fed {
@@ -1352,7 +1380,10 @@ impl Gate {
                 if let Some(l) = &mut s.legacy {
                     l.first = true;
                 }
-                h.run(|r, _| r.gone[223] = true);
+                // Whoever skipped the scene finds him on the floor as well.
+                if let Some(id) = h.run(|r, _| r.guid(223)) {
+                    aftermath::fell(h, id, true);
+                }
                 self.pose_company(h, None);
             }
             Cue::OldTownWalk => s.escorted = true,
@@ -1364,7 +1395,7 @@ impl Gate {
                 let ended = self.end_cathedral(h, cue, result)
                     || self.end_factory(h, cue, branch)
                     || self.end_warehouse(h, cue, result)
-                    || self.end_sewer(h, cue)
+                    || self.end_sewer(cue)
                     || self.end_docks(cue)
                     || self.end_voyage(h, cue)
                     || self.end_heart(h, cue, branch)

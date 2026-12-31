@@ -2,7 +2,7 @@
 //! the fangs. The existing opposed attack handles misses and parries.
 use super::*;
 use canvas::*;
-use prague::{Room, Visit, dialogue::Cue};
+use prague::{Room, Visit};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Source {
@@ -215,7 +215,7 @@ impl Gate {
                 self.message(format!("{who}   /   +{gain} blood"));
                 self.save(false);
                 if !sire {
-                    self.start_talk(h, Cue::AfterFeed);
+                    self.passer_bitten(h);
                 }
             }
             Source::Opponent(to) => {
@@ -251,6 +251,7 @@ impl Gate {
         gain
     }
 
+    /// How much was drunk, and nothing when the bite did not hold.
     pub(super) fn finish_drink(
         &mut self,
         h: &Handle,
@@ -258,7 +259,7 @@ impl Gate {
         to: usize,
         n: u8,
         connected: bool,
-    ) {
+    ) -> Option<u8> {
         // A mark on another foe stays when he drinks from an ally's catch.
         let shared = self.shares(who, to);
         let c = &mut self.units[who].condition;
@@ -269,7 +270,7 @@ impl Gate {
             rules.grip = None;
         }
         if !connected {
-            return;
+            return None;
         }
         if !kept
             || !self.units[who].alive()
@@ -277,7 +278,7 @@ impl Gate {
             || !self.can_hit(h, who, to, Attack::Feed(n))
         {
             self.message("Feeding interrupted / No blood taken.");
-            return;
+            return (!self.units[to].alive()).then_some(0);
         }
         if self.units[to].f.vampire {
             let control = self.units[to].kiss_control();
@@ -300,26 +301,27 @@ impl Gate {
                     "{} resisted / No blood taken.",
                     self.units[to].name()
                 ));
-                return;
+                return None;
             }
         }
+        let starved = self.famished(who);
         let gain = self.drink(who, to, n);
         if gain == 0 {
             self.message("No blood available.");
-            return;
+            return Some(0);
         }
+        self.pink_drank(who);
+        self.slake(who, starved, to);
         let Some(v) = self.vitae_mut(who) else {
-            return;
+            return Some(gain);
         };
         let (left, capacity) = (v.pool, v.limits().0);
         let donor = self.units[to].name();
         let end = if shared { "stays held" } else { "released" };
-        self.sound
-            .voices
-            .ask(&self.units[who], acoustics::Line::Fed);
         self.message(format!(
             "{donor} {end}   /   +{gain} blood   /   {left} of {capacity}"
         ));
+        Some(gain)
     }
 
     pub(super) fn feeding_panel(&self, c: &mut Canvas, src: Source) {
@@ -571,7 +573,7 @@ mod tests {
     fn feeding_restrains_mortals_and_never_uses_a_skeleton() {
         let (mut g, h) = held(20, Resident::WatchBlade);
         assert_eq!(g.drink_limit(Source::Opponent(1)), 2);
-        g.finish_drink(&h, HERO, 1, 2, true);
+        assert_eq!(g.finish_drink(&h, HERO, 1, 2, true), Some(2));
         assert_eq!(g.campaign.vitae().unwrap().pool, 7);
         let saved = serde_json::to_string(&g.units[1].condition).unwrap();
         g.units[1].condition = serde_json::from_str(&saved).unwrap();
@@ -614,8 +616,14 @@ mod tests {
         assert!(g.bite_ready(1));
         let old = g.units[1].blood;
         g.act(&h, Action::Blood(Power::Feed));
+        // A sword would come with a cry in such a round. The mouth has something else to do.
+        while !(g.round + g.units[0].key as u32).is_multiple_of(3) {
+            g.round += 1;
+        }
+        g.sound.voices = Default::default();
         g.act(&h, Action::WoundBite);
         assert_eq!(g.pending.as_ref().unwrap().kind, Attack::Bite);
+        assert_eq!(g.sound.voices.waits(), None);
         g.advance(&h, 1000);
         assert_eq!(g.units[1].blood, old);
         assert_eq!(g.campaign.vitae().unwrap().pool, 5);

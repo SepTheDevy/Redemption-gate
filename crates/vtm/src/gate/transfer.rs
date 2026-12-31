@@ -10,6 +10,7 @@ mod fitting;
 mod holder;
 mod jewels;
 mod loot;
+mod outfits;
 mod price;
 mod tags;
 #[cfg(test)]
@@ -26,6 +27,8 @@ pub(super) use holder::{Holder, Line, Moved, Pick, Refusal, holds_rounds, let_go
 pub(super) use jewels::refuses;
 #[allow(unused_imports)]
 pub(super) use loot::Place;
+#[allow(unused_imports)]
+pub(super) use outfits::{Lack, NUMERALS, OUTFITS, Outfit, Part, Spot, Wardrobe};
 #[allow(unused_imports)]
 pub(super) use price::{Price, Sale, Sold, of_piece, pay, plain};
 pub(super) use tags::{Key, Tags};

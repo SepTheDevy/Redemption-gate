@@ -629,7 +629,10 @@ impl Gate {
             );
             avoid.push(r);
         }
-        self.order_caption(c, (width, bottom), &avoid, &bodies);
+        // The new screen says it in its own words over the same head.
+        if !new {
+            self.order_caption(c, (width, bottom), &avoid, &bodies);
+        }
     }
 
     /// What the leader calls out, until its own turn has passed.

@@ -63,6 +63,13 @@ impl Fitting {
     pub fn now(&self, g: &Gate, s: Slot) -> Figures {
         self.with(g, self.bag.clone(), s)
     }
+    /// The figures of the weapon of this place with everything in another bag.
+    pub fn with_bag(&self, g: &Gate, b: &Bag, s: Slot) -> Tried {
+        Tried {
+            now: self.now(g, s),
+            then: self.with(g, b.clone(), s),
+        }
+    }
     fn with(&self, g: &Gate, mut b: Bag, s: Slot) -> Figures {
         ready_for(&mut b, s);
         figures(g.tried_on(self.who, &self.sheet, &b), &b)

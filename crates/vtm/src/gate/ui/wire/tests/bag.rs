@@ -4,6 +4,7 @@ use super::{
     *,
 };
 use crate::gate::{
+    acoustics::Line,
     canvas::{Canvas, View},
     inventory::{Item, Slot, forge::Quality},
     party::Person,
@@ -17,6 +18,8 @@ use crate::gate::{
     },
 };
 use std::time::Instant;
+
+mod outfits;
 
 const HERE: Win = Win::Character;
 const NICHE: Id = Id::Button(Button::Other(5101));
@@ -542,10 +545,12 @@ fn a_thing_is_dragged_on_and_off() {
     let key = t.g.items_order(grid)[usize::from(n)];
     // The wrong place refuses it and says why.
     let boots = t.middle(place(&t, Slot::Feet));
+    t.g.sound.voices = Default::default();
     t.carry(it, boots);
     t.release();
     assert!(!t.g.items_cell(grid, key).unwrap().worn);
     assert_eq!(t.g.note, "That does not fit there.");
+    assert_eq!(t.g.sound.voices.waits(), Some(Line::Misfit));
     let hand = t.middle(place(&t, Slot::Main));
     t.carry(it, hand);
     t.release();

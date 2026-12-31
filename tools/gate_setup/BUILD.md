@@ -1,10 +1,10 @@
 # Windows launcher
 
-Run `python tools/package.py 1.2.0 --gate` at the repository root. The Windows ZIP in `dist` contains the launcher and a short player guide. Its companion `.sha256` checks the whole archive. Both setup and play work offline.
+Run `python tools/package.py 1.3.0 --gate` at the repository root. The Windows ZIP in `dist` contains the launcher and a short player guide. Its companion `.sha256` checks the whole archive. Both setup and play work offline.
 
 ## Local Play button
 
-Run `python tools/package.py 1.2.0 --gate-play` to build `dist/Launcher/Redemption Gate.exe` for the local game. Keep `Gate.local` beside this EXE. The marker lets a future update reuse the local engine, Data and PragueSaves in the parent directory. Extract the shareable ZIP separately because its installer uses a different Windows profile.
+Run `python tools/package.py 1.3.0 --gate-play` to build `dist/Launcher/Redemption Gate.exe` for the local game. Keep `Gate.local` beside this EXE. The marker lets a future update reuse the local engine, Data and PragueSaves in the parent directory. Extract the shareable ZIP separately because its installer uses a different Windows profile.
 
 For a save check, build with `--dist` pointing to an isolated copy. Run its local launcher with `--verify-slot 2` and inspect VerifySlot.log. The game reads the copied slot and stages the load in a disposable profile.
 

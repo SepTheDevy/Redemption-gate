@@ -2,7 +2,7 @@
 //! Opening or editing the preview is free. Only confirmation spends an action.
 use super::{canvas::*, *};
 mod model;
-pub(super) use model::{AREA, BodyMap, bust};
+pub(super) use model::{AREA, BodyMap, bust, risen, speaker};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Origin {
@@ -453,11 +453,12 @@ impl Gate {
             [346, 620, 28, 30],
             1.28,
         );
-        let dmg = format!(
-            "{}d {}",
-            preview.damage_pool(f, 1),
-            preview.enchanted_damage(f, victim, 1).label()
-        );
+        let kind = preview.enchanted_damage(f, victim, 1).label();
+        let dmg = match dice::hit_dice(preview, f, victim) {
+            (0, sure) => format!("{sure} {kind}"),
+            (n, 0) => format!("{n}d {kind}"),
+            (n, sure) => format!("{n}d+{sure} {kind}"),
+        };
         c.txt(382, 640, &dmg, IVORY, BODY);
         c.icon("ShieldCrossIcon", [502, 621, 24, 28], 1.12);
         c.txt(534, 640, &format!("{protection}   /   {soak}"), tone, BODY);

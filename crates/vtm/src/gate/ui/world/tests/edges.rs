@@ -192,7 +192,10 @@ fn a_plain_press_spares_people_who_mean_no_harm() {
     };
     let strike = Action::Against(1, p.g.primary());
     assert_eq!((lines(Action::Approach(1)), lines(strike)), (1, 1));
-    assert_eq!(p.aim(FOE, CTRL).deed, Deed::Strike(p.g.primary()));
+    let aim = p.aim(FOE, CTRL);
+    assert_eq!(aim.deed, Deed::Strike(p.g.primary()));
+    let told = "An innocent. Killing them tests Humanity.";
+    assert!(aim.warn.iter().any(|w| w == told), "{:?}", aim.warn);
     p.press(FOE, CTRL);
     assert!(p.g.phase != Phase::Explore, "{}", p.g.note);
 }

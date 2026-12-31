@@ -124,10 +124,13 @@ fn nobody_runs_from_a_fight_they_are_winning() {
 }
 
 #[test]
-fn a_torch_frightens_beasts_and_vampires() {
-    for (kind, afraid) in [(Wolf, true), (Whisper, true), (WatchBlade, false)] {
+fn a_torch_frightens_animals_and_nobody_else() {
+    for (kind, afraid) in [(Wolf, true), (Whisper, false), (WatchBlade, false)] {
         let (mut g, _) = field(NEAR, &[(kind, [70., 0., 0.]), (kind, [600., 0., 0.])]);
         g.campaign.bag.lit = true;
+        // The Lure of Flames is on them all and changes nothing about it.
+        g.units[2].condition.powers.magic.rites.burn = 1;
+        g.units[3].condition.powers.magic.rites.burn = 1;
         next(&mut g);
         let near = g.units[2].condition.nerve.mood;
         assert_eq!(near == Mood::Steady, afraid, "{kind:?}");

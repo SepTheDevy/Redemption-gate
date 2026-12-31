@@ -237,6 +237,7 @@ pub(super) fn watched(g: &mut Gate, h: &Handle, me: &mut Habits) -> Vec<Input> {
         redraw(g, h);
         match g.phase {
             Phase::Explore | Phase::Defeat => break,
+            Phase::Player if g.beast_rides() => decide(g, h, me),
             Phase::Player | Phase::React if g.walk.is_none() => {
                 me.look(g);
                 let before = (shot(g), g.rng);

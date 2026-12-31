@@ -30,6 +30,7 @@ use vtm_trace::dump::{Channel, Event, SoundInst, SoundStart, Src, ThingKey};
 mod mines;
 use crate::data::GameData;
 use crate::hooks::{Audio, Ctx, EventLog, Mode};
+use crate::live::mouths::Recording;
 
 /// The shared mixer (also the video player's sound output, video §9.1).
 pub type SharedMixer = Arc<Mutex<Mixer>>;
@@ -445,6 +446,7 @@ impl SoundSystem {
     /// A 2D sound file by its name (`Resource::Sound`: the WAV in the sound effects, else the MP3). Its creation makes
     /// the sound's lip-file request.
     fn sound_file(&mut self, name: &str) -> Option<SoundFile> {
+        let name = true_name(name);
         let key = format!("sfx:{}", name.to_ascii_lowercase());
         if let Some(f) = self.files.get(&key) {
             return f.clone();
@@ -545,7 +547,7 @@ impl SoundSystem {
             format!("stream:{}", name.to_ascii_lowercase())
         } else {
             self.sound_file(name)?;
-            format!("sfx:{}", name.to_ascii_lowercase())
+            format!("sfx:{}", true_name(name).to_ascii_lowercase())
         };
         self.lips.get(&key).cloned().flatten()
     }
@@ -1132,6 +1134,19 @@ impl SoundSystem {
         })
     }
 
+    /// The file of a loaded conversation voice.
+    pub(crate) fn voice_recording(&self, h: u32) -> Option<Recording> {
+        let f = &self.conv_voices.get(&h)?.file;
+        Some((Arc::clone(&f.bytes), f.kind))
+    }
+
+    /// The name and the file of the sound that plays as the sample voice `inst`.
+    pub(crate) fn sample_recording(&self, inst: u64) -> Option<(String, Recording)> {
+        let v = self.voices.iter().flatten().find(|v| v.inst == inst)?;
+        let f = self.files.values().flatten().find(|f| f.name == v.name)?;
+        Some((f.name.clone(), (Arc::clone(&f.bytes), f.kind)))
+    }
+
     /// The busy sample voices as the request rule sees them, keyed by slot.
     fn busy_voices(&self) -> Vec<BusyVoice<usize>> {
         self.voices
@@ -1224,6 +1239,23 @@ impl SoundSystem {
             pos: None,
             by: None,
         }));
+    }
+
+    /// Gives a conversation voice its place in the picture of a scene. `answer` is how long the place rings, in ms.
+    pub(crate) fn place_voice(
+        &mut self,
+        h: u32,
+        speech: vtm_audio::cave::Speech,
+        answer: Option<f32>,
+    ) {
+        let Some(id) = self.conv_voices.get(&h).map(|v| v.id) else {
+            return;
+        };
+        let mut mixer = self.lock();
+        mixer.place_stream(id, speech);
+        if let Some(ms) = answer {
+            mixer.air_decay(ms);
+        }
     }
 
     /// Stops a conversation voice and frees it: a `stop` only while it still plays (a voice that ran out showed its
@@ -2239,4 +2271,15 @@ fn table_key(n: &str) -> String {
     let n = n.rsplit(['/', '\\']).next().unwrap_or(n);
     let n = n.rsplit_once('.').map_or(n, |(stem, _)| stem);
     n.to_ascii_lowercase()
+}
+
+/// The random screams of the Tremere laboratories ask for two files by names that the game never had.
+fn true_name(name: &str) -> &str {
+    if name.eq_ignore_ascii_case("Screams_Anezka_tk8.wav") {
+        "Anezka_Scream_8.wav"
+    } else if name.eq_ignore_ascii_case("Screams_Anezka_tk10.wav") {
+        "Anezka_Scream_10.wav"
+    } else {
+        name
+    }
 }

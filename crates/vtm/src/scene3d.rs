@@ -56,7 +56,7 @@ use render::world3d::scene::{
     PANEL_CLEAR, SKY_FAR, SceneDraw, SceneScratch, SkyView, TFACTOR_WHITE, WorldVertex, WorldView,
     render_panel_view, render_world_view_cleared,
 };
-use render::world3d::sectors::{WalkCamera, WalkPortal, narrowing, sector_walk_in};
+use render::world3d::sectors::{WalkCamera, WalkPortal, narrowing, sector_walk_in, show_people_in};
 use render::world3d::styles::{CDraws, StyleCurves};
 use vtm_formats::archive::Resource;
 use vtm_formats::nam::{ImageRef, LayerSource, LookupImages, MODE_NAMES, Material, MaterialCache};
@@ -149,6 +149,7 @@ fn count_world_draw<'a>(
 
 pub(crate) mod atmosphere;
 pub mod explights;
+pub mod filmed;
 // The lights it finds are only surveyed so far. Nothing in the game is lit by them yet.
 #[cfg_attr(not(test), allow(dead_code, unused_imports))]
 pub(crate) mod glow;
@@ -506,6 +507,8 @@ pub struct ThingLook {
     pub factor: f32,
     /// Whether the thing is a person or a beast. The build of a frame sets it.
     pub figure: bool,
+    /// Whether the thing hangs on a wall. The build of a frame sets it.
+    pub hangs: bool,
 }
 
 impl ThingLook {
@@ -583,6 +586,7 @@ impl Default for ThingLook {
             sorted: false,
             factor: 1.0,
             figure: false,
+            hangs: false,
         }
     }
 }
@@ -691,6 +695,8 @@ pub struct SceneState {
     /// The visible sectors of the last world frame drawn: the per-frame recompute of dynamic
     /// light intensities reaches only lights of things in these sectors.
     pub visible_sectors: Vec<usize>,
+    /// The rooms of the people in the running film take.
+    pub filmed: filmed::Filmed,
     /// The material names the location start loads for drawing, resolved
     /// by the renderer at the first frame it draws of the location.
     pub preload: Rc<Vec<Vec<u8>>>,
@@ -957,6 +963,8 @@ pub struct SceneFrame {
     pub view: View,
     /// The field of view of that view.
     pub fov: f32,
+    /// What the lens of a filmed conversation shows sharp.
+    pub focus: Option<render::atmosphere::Focus>,
     pub far: f32,
     pub fog: SceneFog,
     /// The level's lightmaps (uploaded once per location, keyed by `location`).
@@ -1152,7 +1160,7 @@ pub fn advancement_head_rect(width: u32, height: u32) -> CameraRect {
 }
 
 /// The object transform of a thing: its rotation rows as the model axes, its position as the translation.
-fn object_of(t: &vtm_game::world::Thing) -> Affine {
+pub(crate) fn object_of(t: &vtm_game::world::Thing) -> Affine {
     let rot = t.rotation;
     Affine {
         r: std::array::from_fn(|i| std::array::from_fn(|k| f64::from(rot[k][i]))),
@@ -2232,6 +2240,45 @@ fn character_view_lights() -> [LitLight; 2] {
     ]
 }
 
+/// The lamps before a figure that is shown by itself.
+#[derive(Clone, Copy)]
+pub(crate) enum Lamps {
+    /// The two of the character view.
+    Menu,
+    /// The same two before this face. Whoever stoops or sits would turn a dark face to the lamps of the menu.
+    Face([f64; 3]),
+    /// Further away, with some light of the room, for a look at the whole body.
+    Body,
+}
+
+/// The middle of the face of somebody upright, for whom the lamps of the character view stand right.
+const UPRIGHT: [f64; 3] = [2., 8., 109.];
+
+impl Lamps {
+    fn lit(self) -> ([LitLight; 2], [f64; 3]) {
+        let mut lights = character_view_lights();
+        match self {
+            Self::Menu => (lights, [0.; 3]),
+            Self::Face(at) => {
+                for l in &mut lights {
+                    for (i, v) in l.pos.iter_mut().enumerate() {
+                        *v += at[i] - UPRIGHT[i];
+                    }
+                }
+                (lights, [0.; 3])
+            }
+            // The key and the fill stay outside even a crouched war ghoul's head.
+            Self::Body => {
+                lights[0].pos = [-115., 215., 224.];
+                lights[0].intensity = 350.;
+                lights[1].pos = [126., 163., 50.];
+                lights[1].intensity = 175.;
+                (lights, [62., 64., 73.])
+            }
+        }
+    }
+}
+
 /// The character view of `model`: the body model at the origin of
 /// the view's space under the orientation `turn` (rows; no translation, no scale), in `pose` (its rest pose without
 /// one), at full detail (the camera's full-detail mark, `world` §8.1: d = 1), lit by the view's two lights
@@ -2243,7 +2290,7 @@ pub fn character_view(
     turn: &[[f32; 3]; 3],
     real_ms: u64,
 ) -> MenuView {
-    equipped_view(model, pose, turn, real_ms, None, &[], false)
+    equipped_view(model, pose, turn, real_ms, None, &[], Lamps::Menu)
 }
 
 /// Draw the same armour, shield and weapon variants as a world actor on its
@@ -2255,24 +2302,13 @@ pub(crate) fn equipped_view(
     real_ms: u64,
     variant: Option<&Nod>,
     parts: &[Rc<Nod>],
-    inspect: bool,
+    lamps: Lamps,
 ) -> MenuView {
     let object = Affine {
         r: turn.map(|row| row.map(f64::from)),
         t: [0.0; 3],
     };
-    let mut lights = character_view_lights();
-    // Keep the key and fill outside even a crouched war ghoul's head.
-    // Only the Mines inspection view needs this longer lighting rig.
-    let ambient = if inspect {
-        lights[0].pos = [-115., 215., 224.];
-        lights[0].intensity = 350.;
-        lights[1].pos = [126., 163., 50.];
-        lights[1].intensity = 175.;
-        [62., 64., 73.]
-    } else {
-        [0.; 3]
-    };
+    let (lights, ambient) = lamps.lit();
     let colour = |_: usize, p: [f64; 3], n: [f64; 3]| {
         colour_word(light_vertex(&lights, p, n, ambient), 255.0)
     };
@@ -3166,6 +3202,8 @@ fn build_world_frame(
         );
     } else if let Some(cs) = start {
         sector_walk_in(portals, cs, &cam, &mut sc.walk, &mut walks[0].list);
+        let filmed = run.scene.filmed.rooms();
+        show_people_in(portals, &cam, filmed, &mut sc.walk, &mut walks[0].list);
     } else {
         walks[0].list.clear();
     }
@@ -3394,6 +3432,7 @@ fn build_world_frame(
         let radius = run.sim.things[ti].path_radius();
         let thing_type = t.thing_type;
         look.figure = matches!(thing_type, 0 | 7);
+        look.hangs = surfaces::hangs_on_a_wall(&t.tmpl);
         let (posed, first_bone) = match run.anims[ti].as_mut() {
             Some(a) => {
                 sc.pose.clear();
@@ -4199,6 +4238,10 @@ fn build_world_frame(
         camera,
         view,
         fov: lens.fov_deg,
+        focus: run.camera.focus().map(|f| render::atmosphere::Focus {
+            distance: f.distance,
+            softness: f.softness,
+        }),
         far: run.world.settings.far_clip,
         fog,
         lightmaps: Rc::clone(&run.lightmaps),
@@ -4444,6 +4487,7 @@ fn covered_frame(
         camera,
         view,
         fov: view_fov(view, run.camera.fov()),
+        focus: None,
         far: run.world.settings.far_clip,
         fog,
         lightmaps: Rc::clone(&run.lightmaps),
@@ -6120,7 +6164,7 @@ impl World3d {
         )
     }
 
-    /// The passes of a model group or a sky layer: the base pass in the material's base mode (`rgba`
+    /// The passes of a model group or a sky layer: the base pass in the material's base mode (another one
     /// while the thing fades; left out under SHELLONLY), or the layers of a multi-layer material, then the shell pass
     /// with `shell` (its material, level alpha and SHELLONLY), then the tint pass.
     ///
@@ -6151,7 +6195,11 @@ impl World3d {
                 if visible {
                     out.push(SceneDraw::new(
                         if fading { Class::ModelTint } else { g.class },
-                        if fading { "rgba" } else { mode },
+                        if fading {
+                            render::world3d::modes::fading(mode)
+                        } else {
+                            mode
+                        },
                         [mat.texture(&self.anim), None],
                         polys,
                     ));
@@ -6201,10 +6249,15 @@ impl World3d {
             };
             if let Some(mode) = mode {
                 let shell_polys = shelled(arena, polys, sm.offset(&self.anim, 0), alpha);
-                out.push(
-                    SceneDraw::new(g.class, mode, [texture, None], shell_polys)
-                        .with_surface(sm.surface),
-                );
+                let draw = SceneDraw::new(g.class, mode, [texture, None], shell_polys);
+                // A glowing shell only adds its light. Were its pixels a lamp's, a fading body would show the
+                // picture of the wall behind it as if that shone.
+                let glows = sm.surface.kind == render::surface::SurfaceKind::Glow;
+                out.push(if glows {
+                    draw
+                } else {
+                    draw.with_surface(sm.surface)
+                });
                 polys = shell_polys;
             }
         }
@@ -6220,6 +6273,7 @@ impl World3d {
         let surface = (g.class != Class::Sky).then_some(mat.surface);
         for d in &mut out[first..] {
             d.object = object;
+            d.hangs = g.look.hangs;
             d.surface = d.surface.or(surface).map(|s| render::surface::Surface {
                 figure: s.figure || g.look.figure,
                 ..s

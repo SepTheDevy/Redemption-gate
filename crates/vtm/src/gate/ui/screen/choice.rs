@@ -68,7 +68,7 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, at: Place) {
 
 /// The camera makes room for the questions of a fight.
 fn covers(p: &mut Paint<'_, '_>, v: &ChoiceView, pixels: f32) {
-    if matches!(v.kind, Kind::React | Kind::Follow) {
+    if matches!(v.kind, Kind::React | Kind::Follow | Kind::Beast) {
         p.ui.screen.choice.tall = pixels / p.c.size().1.max(1) as f32;
     }
 }
@@ -86,7 +86,7 @@ fn head<'v>(p: &Paint<'_, '_>, v: &'v ChoiceView, w: f32) -> ([&'v str; 3], f32)
             HEADING + 8.
         };
     let long = p.wide(&v.name, ink) + p.wide(joint(v), ink) + p.wide(&v.head, ink);
-    let two = long > free || v.kind == Kind::React;
+    let two = long > free || matches!(v.kind, Kind::React | Kind::Beast);
     let Some(at) = v.head.find(". ").filter(|_| two) else {
         return ([&v.head, "", ""], 40.);
     };

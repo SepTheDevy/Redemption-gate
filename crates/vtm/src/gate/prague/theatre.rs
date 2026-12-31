@@ -3,7 +3,7 @@
 use super::super::canvas::*;
 use super::*;
 use crate::gate::ui::sounds::Sound as Heard;
-use inventory::Stall;
+use inventory::{Stall, shelves::Keeper};
 
 fn lines(c: &Canvas, text: &str, max: i32) -> Vec<String> {
     let mut result = vec![];
@@ -36,11 +36,44 @@ pub(in crate::gate) fn speaker(name: &str) -> &str {
         "Rev1" | "Rev2" | "Rev3" | "Rev4" => "Revenant",
         "DABart1" | "DABart2" => "Innkeeper",
         "MDBart1" => "Bartender",
+        "CappadocianFemaleConv1" | "CappadocianFemaleConv2" => "Cappadocian",
+        "DATrem2" => "Tremere",
+        "Prague2" => "Freed prisoner",
+        "Prague3" => "Young woman",
+        "Prague4" => "Milkmaid",
+
+        "PragueReb" => "Rebel",
+        "Ped" => "Passerby",
+        "Teutonic" => "Teutonic Knight",
+        "Society1" | "Society2" | "Society3" => "Society member",
+        "Prost1" => "Woman",
+        "Setite2" => "Setite guard",
+        "Interpol1" => "Interpol agent",
+        "MDNos1" => "Nosferatu",
+        "DevNull" => "Dev Null",
+        "MDVict1" => "The Wall of Memory",
         _ => name,
     }
 }
 
 impl Gate {
+    /// The black out of which a scene opens.
+    pub(in crate::gate) fn matte(&self, c: &mut Canvas) {
+        if let Some(veil) = self.story.lens.veil() {
+            c.rect(c.whole(), veil);
+        }
+    }
+    /// The way past a scene. In a film it leaves with the resting hand.
+    fn skip_button(&self, c: &mut Canvas) {
+        let [_, _, w, h] = c.whole();
+        let r = [w - 176, h - 57, 152, 34];
+        if self.subtitled() && self.ui.screen.windows.talk.awake() == 0. {
+            c.zone(r, Action::Skip);
+        } else {
+            c.button(r, "Skip    /    Esc", Action::Skip, false);
+        }
+    }
+
     pub(in crate::gate) fn show_scene(&mut self, c: &mut Canvas) {
         let [_, _, w, h] = c.whole();
         c.zone(c.whole(), Action::Block);
@@ -67,29 +100,19 @@ impl Gate {
                     c.center(w / 2, y, &c.fit(text, size, w - 80), ink, size);
                 }
             }
-            c.button(
-                [w - 176, h - 57, 152, 34],
-                "Skip / Esc",
-                Action::Skip,
-                false,
-            );
+            self.skip_button(c);
             return;
         }
-        if let Some(fade) = self.story.shot_fade() {
+        if let Some((fade, ink)) = self.story.shot_fade(self.gentle_flashes()) {
             if fade > 0 {
-                c.rect([0, 0, w, h], fade << 24);
+                c.rect([0, 0, w, h], (fade << 24) | ink);
             }
-            c.button(
-                [w - 176, h - 57, 152, 34],
-                "Skip    /    Esc",
-                Action::Skip,
-                false,
-            );
+            self.skip_button(c);
             return;
         }
         if self.story.window_ms > 0 {
             let t = self.story.window_ms;
-            let fade = 3000u32.saturating_sub(t) * 255 / 3000;
+            let fade = stage::dream_darkness(t);
             let flash = 1500u32.saturating_sub(t.abs_diff(21_500));
             let peak = if self.gentle_flashes() { 96 } else { 255 };
             if fade > 0 {
@@ -97,28 +120,18 @@ impl Gate {
             } else if flash > 0 {
                 c.rect([0, 0, w, h], ((flash * peak / 1500) << 24) | 0xffffff);
             }
-            c.button(
-                [w - 176, h - 57, 152, 34],
-                "Skip    /    Esc",
-                Action::Skip,
-                false,
-            );
+            self.skip_button(c);
             return;
         }
-        if self.story.castle_ms > 0 {
-            let t = self.story.castle_ms;
-            if self.campaign.journey.room == Place(74) {
-                let flash = 150u32.saturating_sub(t.abs_diff(840) / 2);
-                c.rect([0, 0, w, h], (flash << 24) | 0xffe6c6);
-                c.rect(
-                    [0, 0, w, h],
-                    ((t.saturating_sub(1040) * 255 / 1250).min(255) << 24) | 0x090609,
-                );
-            }
-            return;
+        if let Some(fade) = self.midnight_fade()
+            && fade > 0
+        {
+            c.rect([0, 0, w, h], fade << 24);
         }
+
         if let Some((t, _)) = &self.story.road {
-            c.rect([0, 0, w, h], ((255 * t / 900) << 24) | 0x100d17);
+            let whole = self.road_ms();
+            c.rect([0, 0, w, h], ((255 * t / whole) << 24) | 0x100d17);
             return;
         }
         if let Some(intro) = &mut self.story.film {
@@ -126,12 +139,7 @@ impl Gate {
                 log::warn!("Could not read the introduction. {e}");
                 self.story.elapsed = intro.duration();
             }
-            c.button(
-                [w - 176, h - 57, 152, 34],
-                "Skip    /    Esc",
-                Action::Skip,
-                false,
-            );
+            self.skip_button(c);
             return;
         }
         // The new windows are drawn over the scene.
@@ -145,6 +153,10 @@ impl Gate {
             return;
         }
         let Some(talk) = &self.story.talk else {
+            if self.subtitled() {
+                self.skip_button(c);
+                return;
+            }
             c.rect([0, 0, w, 43], INK);
             c.rect([0, h - 51, w, 51], INK);
             c.button(
@@ -242,13 +254,7 @@ impl Gate {
         let b = &self.campaign.bag;
         c.rect(c.whole(), 0x72060508);
         c.panel([242, 57, 796, 606]);
-        c.txt(
-            283,
-            108,
-            shop_title(self.campaign.journey.room, v),
-            SILVER,
-            TITLE,
-        );
+        c.txt(283, 108, self.merchant(v).title(), SILVER, TITLE);
         let currency = self.campaign.currency();
         c.right(
             996,
@@ -472,11 +478,32 @@ impl Gate {
         self.stall(v).map(|shop| inventory::merchant(seed, shop))
     }
     pub(in crate::gate) fn in_stock(&self, v: Visit, item: Item) -> bool {
-        if item.relic() {
-            return !self.campaign.owns_relic(item);
+        self.left(&self.campaign, v, item) > 0
+    }
+    fn merchant(&self, v: Visit) -> Keeper {
+        Keeper::at(self.campaign.journey.room, v)
+    }
+    /// How many lots this merchant still has, as this copy of the campaign
+    /// knows it. An accessory and a named relic are there once and for all.
+    pub(in crate::gate) fn left(&self, c: &Campaign, v: Visit, item: Item) -> u8 {
+        let gone = match self.rare(v, item) {
+            Some(shop) => c.journey.story.city.sold(shop),
+            None if item.relic() => c.owns_relic(item),
+            None => return c.left(self.merchant(v), item),
+        };
+        u8::from(!gone)
+    }
+    /// Goods which the merchant gets again.
+    pub(in crate::gate) fn restocks(&self, v: Visit, item: Item) -> bool {
+        !item.relic() && self.rare(v, item).is_none()
+    }
+    /// One lot leaves the shelf.
+    pub(in crate::gate) fn take_lot(&self, c: &mut Campaign, v: Visit, item: Item) {
+        if let Some(shop) = self.rare(v, item) {
+            c.journey.story.city.trade(shop);
+        } else if self.restocks(v, item) {
+            c.take_lot(self.merchant(v), item);
         }
-        let city = &self.campaign.journey.story.city;
-        self.unique(v) != Some(item) || !self.stall(v).is_some_and(|shop| city.sold(shop))
     }
     /// The stall whose only piece this is.
     pub(in crate::gate) fn rare(&self, v: Visit, item: Item) -> Option<Stall> {
@@ -507,8 +534,7 @@ impl Gate {
 
     /// "Name / place" of the merchant who is here.
     pub(in crate::gate) fn shop_name(&self) -> &'static str {
-        let room = self.campaign.journey.room;
-        self.story.shop.map_or("", |v| shop_title(room, v))
+        self.story.shop.map_or("", |v| self.merchant(v).title())
     }
 
     pub(in crate::gate) fn trade(&mut self, h: &Handle, v: Visit, cmd: Action) {
@@ -537,10 +563,14 @@ impl Gate {
                 {
                     return;
                 }
-                if !selling {
-                    self.campaign.bought(item);
+                if selling {
+                    self.unique_traded(v, item);
+                } else {
+                    let mut next = self.campaign.clone();
+                    next.bought(item);
+                    self.take_lot(&mut next, v, item);
+                    self.campaign = next;
                 }
-                self.unique_traded(v, item);
                 self.hear(Heard::Trade);
                 self.refresh(h);
                 self.message(format!(
@@ -552,20 +582,6 @@ impl Gate {
             }
             _ => (),
         }
-    }
-}
-
-fn shop_title(room: Room, v: Visit) -> &'static str {
-    match room {
-        Place(47) => "Orvus    /    Order of Hermes",
-        Place(56) => "Friedrich / Vienna",
-        Place(79) => "Otto / Van",
-        Place(90) => "Sumner / Curio shop",
-        Place(91) => "Club Tenebrae",
-        Place(109) => "Hank / Gun Haven",
-        Place(111) => "Emelia / New Moon",
-        _ if v == Visit::Smith => "Jiri    /    Smithy",
-        _ => "Unorna    /    Apothecary",
     }
 }
 
@@ -851,11 +867,11 @@ mod tests {
     #[test]
     fn orvus_has_his_own_shop_title() {
         assert_eq!(
-            shop_title(Place(47), Visit::Unorna),
+            Keeper::at(Place(47), Visit::Unorna).title(),
             "Orvus    /    Order of Hermes"
         );
         assert_eq!(
-            shop_title(Place(16), Visit::Unorna),
+            Keeper::at(Place(16), Visit::Unorna).title(),
             "Unorna    /    Apothecary"
         );
     }

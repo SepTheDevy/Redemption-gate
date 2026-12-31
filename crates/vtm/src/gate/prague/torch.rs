@@ -103,6 +103,24 @@ impl Anezka {
         });
     }
 
+    /// Puts away what `style` has given her, once. What a scene gives her stays.
+    pub(in crate::gate) fn lay_down(&self, r: &mut Running) {
+        if r.scene.torch_bearer.take().is_none() {
+            return;
+        }
+        let npc = &mut r.world.things[self.key];
+        for held in [&mut npc.wielded, &mut npc.start_weapon] {
+            if held.as_deref() == Some("weaptorch") {
+                *held = None;
+            }
+        }
+        if let Some(t) = r.scene.script_things.get_mut(&self.key) {
+            t.shield = None;
+            t.fill_light = 0;
+            t.light = None;
+        }
+    }
+
     pub(in crate::gate) fn valid(&self, c: &Campaign, round: u32) -> bool {
         let point = |p: Pos| p.iter().all(|v| v.is_finite() && v.abs() < 100_000.);
         matches!(c.journey.room, Night | Assault)
@@ -570,7 +588,10 @@ mod tests {
         assert_eq!(g.campaign.level().defeated, [63, 62]);
         assert_eq!(g.campaign.level().fights, 1);
         assert_eq!(g.campaign.journey.xp(), 4);
-        assert_eq!(g.reload.as_ref().unwrap().journey.room, Recovery);
+        assert_eq!(
+            g.story.queued,
+            Some(crate::gate::prague::dialogue::Cue::Collapse)
+        );
         assert!(g.torch_slot().is_none());
         g.advance(&h, 10000);
         assert_eq!(g.campaign.level().defeated, [63, 62]);

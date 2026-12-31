@@ -18,7 +18,7 @@ pub(in crate::gate) mod tests;
 pub use change::Undo;
 #[allow(unused_imports)] // the window draws them
 pub use safe::{Rescue, Way, shown_size};
-pub use taste::Taste;
+pub use taste::{Filming, Taste};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {

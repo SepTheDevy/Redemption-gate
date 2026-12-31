@@ -35,6 +35,8 @@ fn fill(c: &mut Campaign, many: usize) {
             // The two sides show different things in the first rows.
             let i = wear[(n * 7 + side * 3) % wear.len()];
             let mut own = Piece::roll(i, inventory::District::Mines, first + n as u64);
+            // The scripts and tests ask for them by these numbers.
+            own.mark = first + n as u64;
             let gem = [Item::Rain, Item::Thorn][n / 5 % 2];
             if n % 5 == 0 && gem.cut().is_some_and(|c| c.fits(i)) {
                 own.slots = own.slots.max(1);

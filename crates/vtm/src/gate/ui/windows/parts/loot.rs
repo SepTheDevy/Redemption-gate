@@ -52,13 +52,22 @@ pub(in crate::gate) fn run(g: &mut Gate, h: &Handle, d: Deed) {
     let Deed::All(who) = d;
     // What did not fit is left in the note of the game.
     let _ = g.take_all(h, who);
+    g.answer_no();
     g.items.stale();
 }
 
-/// Everything that lies within reach.
+/// Everything within reach that can go at once. The reward of a boss cannot.
 fn goods(g: &Gate) -> Vec<Cell> {
     let near = g.items.near.iter();
+    let near = near.filter(|n| !g.keeps_one(n.place.from));
     near.flat_map(|n| n.place.goods.iter().cloned()).collect()
+}
+/// Why there is nothing to take at once.
+fn nothing(g: &Gate) -> &'static str {
+    match g.items.near.iter().any(|n| g.keeps_one(n.place.from)) {
+        true => crate::gate::ground::KEEP_ONE,
+        false => "Nothing to take.",
+    }
 }
 
 /// A number that changes when one of the places shown does.
@@ -146,7 +155,7 @@ impl Page for Own {
             Some(Bind::Proceed | Bind::End | Bind::Slot12 | Bind::Interact)
         );
         let all = Does::Order(Order::Press(Button::TakeAll));
-        let any = !goods(g).is_empty();
+        let any = g.items.near.iter().any(|n| !n.place.goods.is_empty());
         (take && any && !m.ctrl && !m.alt).then(|| vec![all])
     }
     fn called(&self, g: &mut Gate, old: Panel) {
@@ -311,13 +320,7 @@ fn found(g: &Gate, p: &mut Paint<'_, '_>, [x, y, w, h]: Rect) {
     let barred = g.may_move_now().err();
     let none = barred
         .as_deref()
-        .or_else(|| {
-            g.shelf
-                .trophy
-                .is_some()
-                .then_some(crate::gate::ground::KEEP_ONE)
-        })
-        .or_else(|| goods.is_empty().then_some("Nothing to take."));
+        .or_else(|| goods.is_empty().then(|| nothing(g)));
     let wide = w.min(f32::from(pair.cols) * 50. + 8.);
     let row = y + h - BUTTONS;
     let all = look::Button::new(Id::Button(Button::TakeAll), "Take all");

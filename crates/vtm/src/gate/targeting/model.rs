@@ -4,7 +4,9 @@ use super::*;
 use crate::scene3d::{MenuView, place_vertex};
 use render::world3d::projection::{CameraFrame, CameraRect, Vertex, project};
 use vtm_formats::nod::Nod;
-use vtm_game::anim::pose::{Affine, BonePose, bone_world, skin_transforms};
+use vtm_game::anim::pose::{
+    Affine, BonePose, HeadPart, bone_world, chin_height, head_corners, skin_transforms,
+};
 
 pub(in crate::gate) const AREA: Box2 = [110, 513, 216, 190];
 const W: usize = AREA[2] as usize;
@@ -99,6 +101,125 @@ pub(in crate::gate) fn bust(
     turn: &[[f32; 3]; 3],
 ) -> Option<[f64; 3]> {
     let rig = anatomy(kind, model.bones.len());
+    let head = |bone: u8| (rig.region)(bone) == Location::Head;
+    frame_head(model, pose, turn, &head)
+}
+
+/// Where a portrait is taken from, and the middle of the face on it.
+pub(in crate::gate) struct Sitting {
+    pub(in crate::gate) camera: [f64; 3],
+    pub(in crate::gate) face: [f64; 3],
+}
+
+/// The same for anybody who speaks. `head` is the bone that the motions of the
+/// model name so, and everything below it belongs to the head.
+pub(in crate::gate) fn speaker(
+    model: &Nod,
+    pose: &[BonePose],
+    turn: &[[f32; 3]; 3],
+    head: i32,
+) -> Option<Sitting> {
+    let neck = usize::try_from(head).ok().filter(|n| *n > 0)?;
+    frame_face(model, pose, turn, neck)
+}
+
+/// How much higher than a head its portrait is, and the air above the crown as a part of the portrait.
+const PORTRAIT: f64 = 1.45;
+const AIR: f64 = 0.06;
+
+/// Long hair, a veil or a cape hang from the head as well. They must not push the camera away, so this
+/// picture is measured from the chin to the crown.
+fn frame_face(
+    model: &Nod,
+    pose: &[BonePose],
+    turn: &[[f32; 3]; 3],
+    head: usize,
+) -> Option<Sitting> {
+    let object = Affine {
+        r: turn.map(|row| row.map(f64::from)),
+        t: [0.; 3],
+    };
+    let bones = bone_world(model, pose);
+    let neck = object.apply(bones.get(head)?.t)[2];
+    let skin = skin_transforms(model, &bones, &object);
+    let (mut all, mut bare, mut mouth) = (Vec::new(), Vec::new(), Vec::new());
+    for (v, part) in head_corners(model, head) {
+        let p = place_vertex(model, Some(&skin), &object, v).0;
+        all.push(p);
+        if part != HeadPart::Hair {
+            bare.push(p);
+        }
+        if part == HeadPart::Mouth {
+            mouth.push(p);
+        }
+    }
+    if bare.is_empty() {
+        bare.clone_from(&all);
+    }
+    let span = |points: &[[f64; 3]], axis: usize| {
+        (points.iter().map(|p| p[axis])).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(v), b.max(v))
+        })
+    };
+    let crown = span(&all, 2).1.min(neck + 25.);
+    let chin = chin_height(span(&bare, 2).0, span(&mouth, 2).0, neck);
+    bare.retain(|p| (chin..=crown).contains(&p[2]));
+    let (mut across, mut along) = (span(&bare, 0), span(&bare, 1));
+    if !mouth.is_empty() {
+        let (left, right) = span(&mouth, 0);
+        let (middle, lips) = ((left + right) * 0.5, span(&mouth, 1).1);
+        across = (across.0.max(middle - 8.), across.1.min(middle + 8.));
+        along = (along.0.max(lips - 14.), along.1.min(lips + 3.));
+    }
+    let tall = (crown - chin).max(8.) * PORTRAIT;
+    // The lens of the portraits opens 30 degrees and looks down by a little more than 7.
+    let depth = tall / (2. * 15f64.to_radians().tan());
+    let face = [
+        (across.0 + across.1) * 0.5,
+        (along.0 + along.1) * 0.5,
+        crown + tall * (AIR - 0.5),
+    ];
+    let [x, y, z] = face;
+    face.iter().all(|v| v.is_finite()).then_some(Sitting {
+        camera: [x, y + depth, z + depth * 0.1286],
+        face,
+    })
+}
+
+/// The turn that stands a figure up which lies in its pose, on its back and
+/// with the face to the sky. None for whoever stands, sits, kneels or stoops.
+pub(in crate::gate) fn risen(model: &Nod, pose: &[BonePose], head: i32) -> Option<[[f64; 3]; 3]> {
+    let bones = bone_world(model, pose);
+    let head = bones.get(usize::try_from(head).ok()?)?.t;
+    let root = bones.first()?.t;
+    let low = bones.iter().map(|b| b.t[2]).fold(f64::INFINITY, f64::min);
+    lying(std::array::from_fn(|i| head[i] - root[i]), root[2] - low)
+}
+/// `up` leads from the hips to the head. The hips of someone who lies are on
+/// the ground. Whoever stoops carries them high above the feet.
+fn lying(up: [f64; 3], hips: f64) -> Option<[[f64; 3]; 3]> {
+    let long = up.iter().map(|v| v * v).sum::<f64>().sqrt();
+    if long < 1. || up[2] / long > 0.35 || hips > 30. {
+        return None;
+    }
+    let body = up.map(|v| v / long);
+    // Where the chest points: up, as far as the body does not.
+    let chest: [f64; 3] = std::array::from_fn(|i| f64::from(i == 2) - body[2] * body[i]);
+    let wide = chest.iter().map(|v| v * v).sum::<f64>().sqrt();
+    let chest = chest.map(|v| v / wide.max(1e-6));
+    let side = std::array::from_fn(|i| {
+        let (a, b) = ((i + 1) % 3, (i + 2) % 3);
+        chest[a] * body[b] - chest[b] * body[a]
+    });
+    Some([side, chest, body])
+}
+
+fn frame_head(
+    model: &Nod,
+    pose: &[BonePose],
+    turn: &[[f32; 3]; 3],
+    head: &dyn Fn(u8) -> bool,
+) -> Option<[f64; 3]> {
     let object = Affine {
         r: turn.map(|row| row.map(f64::from)),
         t: [0.; 3],
@@ -106,11 +227,7 @@ pub(in crate::gate) fn bust(
     let skin = skin_transforms(model, &bone_world(model, pose), &object);
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
-    for v in model
-        .vertices
-        .iter()
-        .filter(|v| (rig.region)(v.bone) == Location::Head)
-    {
+    for v in model.vertices.iter().filter(|v| head(v.bone)) {
         let p = place_vertex(model, Some(&skin), &object, v).0;
         for i in 0..3 {
             lo[i] = lo[i].min(p[i]);
@@ -487,12 +604,21 @@ impl BodyMap {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scene3d::{Lamps, equipped_view};
+    use vtm_formats::nms::MotionSet;
+    use vtm_game::anim::pose::HeadSpan;
+    // The camera leaves this much room above and below the point where a helmet sits. The whole campaign has
+    // crowns of 1 to 28 and chins of 4 to 19.
+    fn has_a_plain_head(model: &Nod, set: &MotionSet) -> bool {
+        HeadSpan::of(model, set)
+            .is_some_and(|s| (0.0..=30.0).contains(&s.crown) && (3.0..=20.0).contains(&s.chin))
+    }
     // Test the *rendered* hit mask against each distinct shipped body, using
     // the same stand animation as the party portrait and target preview.
     #[test]
     #[ignore = "uses the local game archives"]
     fn campaign_poses_have_visible_anatomy() {
-        use crate::{game::InstallClips, scene3d::equipped_view};
+        use crate::game::InstallClips;
         use vtm_game::{
             anim::{
                 clip::{ClipLibrary, load_model, load_motion_set},
@@ -542,7 +668,8 @@ mod tests {
                 let mut mask = BodyMap::default();
                 for yaw in [-16., 26., -55., 74., 141.] {
                     let turn = matrix_of_euler([0., 0., yaw]);
-                    let mut view = equipped_view(&model, Some(&pose), &turn, 0, None, &[], true);
+                    let mut view =
+                        equipped_view(&model, Some(&pose), &turn, 0, None, &[], Lamps::Body);
                     mask.yaw = yaw;
                     mask.project(kind, &model, &pose, &turn, true, &mut view);
                     missing.retain(|p| mask.point(*p).is_none());
@@ -550,11 +677,23 @@ mod tests {
                         break;
                     }
                 }
-                if !missing.is_empty()
-                    || bust(kind, &model, &pose, &matrix_of_euler([0., 0., -18.])).is_none()
-                {
+                let turn = matrix_of_euler([0., 0., -18.]);
+                // The horns of the collar tower over Virstania, a crest over Ahzra.
+                let face = !kind.speaks() || {
+                    let head = crate::gate::portrait::head_bone(&model, &set);
+                    speaker(&model, &pose, &turn, head).is_some_and(|seat| {
+                        let p = picture(&model, &pose, &turn, head as usize, &seat);
+                        p.crown <= 16.
+                            && p.light >= 100.
+                            && has_a_plain_head(&model, &set)
+                            && p.mouth.is_none_or(|[x, y]| {
+                                (25.0..=75.).contains(&x) && (40.0..=78.).contains(&y)
+                            })
+                    })
+                };
+                if !missing.is_empty() || !face || bust(kind, &model, &pose, &turn).is_none() {
                     failures.push(format!(
-                        "{} {:?} {:?}",
+                        "{} {:?} {:?} face {face}",
                         String::from_utf8_lossy(file),
                         kind,
                         missing
@@ -568,6 +707,256 @@ mod tests {
             seen.len()
         );
     }
+    // The lens and the portraits go around those whose face looks over the back of the model.
+    #[test]
+    #[ignore = "uses the local game archives"]
+    fn one_man_was_built_backwards() {
+        use vtm_game::anim::{
+            clip::{load_model, load_motion_set},
+            gaze::built_backwards,
+        };
+        let root = std::env::var_os("VTM_DATA").unwrap();
+        let mut install = Install::open(std::path::Path::new(&root)).unwrap();
+        let mut seen = std::collections::BTreeSet::new();
+        let mut found = std::collections::BTreeSet::new();
+        for i in 0..115 {
+            let (level, src) = chronicle::scene(i);
+            let Ok(world) = install.chronicle_location(
+                level.as_bytes(),
+                (!src.is_empty()).then_some(src.as_bytes()),
+                0,
+                b"christof",
+            ) else {
+                continue;
+            };
+            for t in &world.things {
+                let (Some(file), Some(motion_set)) = (&t.model, &t.motion_set) else {
+                    continue;
+                };
+                if !seen.insert((file.clone(), motion_set.clone())) {
+                    continue;
+                }
+                let model = load_model(&install.fs, &install.res, file).unwrap();
+                let set = load_motion_set(&install.fs, &install.res, motion_set).unwrap();
+                if built_backwards(&model, &set) {
+                    found.insert(String::from_utf8_lossy(file).to_ascii_lowercase());
+                }
+            }
+        }
+        assert!(seen.len() > 150, "{}", seen.len());
+        assert_eq!(Vec::from_iter(found), ["devnull.nod"]);
+    }
+    // The camera of the scenes and the portraits look for the head of whoever speaks.
+    #[test]
+    #[ignore = "uses the local game archives"]
+    fn whoever_speaks_has_a_head_to_show() {
+        use crate::game::InstallClips;
+        use vtm_formats::nms::attach_id;
+        use vtm_game::{
+            anim::{
+                clip::{ClipLibrary, load_model, load_motion_set},
+                motion,
+                pose::{Affine, attachment_point, bare_face, clip_pose},
+            },
+            rpg::conversation::MOTION_TALK,
+            world::orient::matrix_of_euler,
+        };
+        let root = std::env::var_os("VTM_DATA").unwrap();
+        let path = std::path::Path::new(&root);
+        let mut install = Install::open(path).unwrap();
+        let source = Install::open(path).unwrap();
+        let mut clips = ClipLibrary::new(InstallClips::new(source.fs, source.res));
+        let mut seen = std::collections::BTreeSet::new();
+        let mut failures = Vec::new();
+        let mut asleep = Vec::new();
+        // Luther lies on his bed, and the others have a list with a talk motion but never a line.
+        let without = ["LutherBlack", "whettingWheel", "ottoVan", "EmeliaGerardCat"];
+        for i in 0..115 {
+            let (level, src) = chronicle::scene(i);
+            let Ok(world) = install.chronicle_location(
+                level.as_bytes(),
+                (!src.is_empty()).then_some(src.as_bytes()),
+                0,
+                b"christof",
+            ) else {
+                continue;
+            };
+            for (k, t) in world.things.iter().enumerate() {
+                let (Some(file), Some(motion_set)) = (&t.model, &t.motion_set) else {
+                    continue;
+                };
+                if !seen.insert((file.clone(), motion_set.clone())) {
+                    continue;
+                }
+                let model = load_model(&install.fs, &install.res, file).unwrap();
+                let set = load_motion_set(&install.fs, &install.res, motion_set).unwrap();
+                let talk = MOTION_TALK as u16;
+                // Anezka's faces in the wall have a motion of their own for it.
+                let wall = file.to_ascii_lowercase().starts_with(b"anezkahead");
+                if set.run(talk, false).is_empty() && !wall {
+                    continue;
+                }
+                let stand = motion::standard_motion(&set, &motion::StandardInputs::default());
+                let Some(clip) = stand
+                    .into_iter()
+                    .chain([talk])
+                    .find_map(|m| clips.get(&set.run(m, false).first()?.clip_name()).ok())
+                else {
+                    failures.push(format!(
+                        "{i} {k} {}: no pose",
+                        String::from_utf8_lossy(file)
+                    ));
+                    continue;
+                };
+                let pose = clip_pose(&clip.nad, 0., model.bones.len());
+                let head = crate::gate::portrait::head_bone(&model, &set);
+                let turn = matrix_of_euler([0., 0., -18.]);
+                let seat = speaker(&model, &pose, &turn, head);
+                let face = seat.is_some();
+                let whole = Affine {
+                    r: std::array::from_fn(|r| {
+                        std::array::from_fn(|c| f64::from(u8::from(r == c)))
+                    }),
+                    t: [0.; 3],
+                };
+                let bones = bone_world(&model, &pose);
+                let top =
+                    attach_id(b"Helmet").and_then(|id| attachment_point(&set, id, &bones, &whole));
+                let fine = match wall {
+                    true => bare_face(&model, &set, &pose).is_some(),
+                    false => top.is_some_and(|p| (18.0..=235.).contains(&p[2])),
+                };
+                let name = String::from_utf8_lossy(file).to_ascii_lowercase();
+                if !wall && risen(&model, &pose, head).is_some() {
+                    asleep.push(name.clone());
+                } else if let Some(seat) = seat {
+                    let p = picture(&model, &pose, &turn, head as usize, &seat);
+                    let span = HeadSpan::of(&model, &set);
+                    // The horns of the collar tower over Virstania.
+                    let crown = name.starts_with("virstania") || (-1.0..=16.).contains(&p.crown);
+                    let mouth = p.mouth.is_none_or(|[x, y]| {
+                        (25.0..=75.).contains(&x) && y <= 78. && y - p.crown.max(0.) >= 40.
+                    });
+                    // Nobody ever talks to Orvus while he is a bat.
+                    let lit = p.light >= 100. || name.starts_with("batorvus");
+                    let plain = wall || has_a_plain_head(&model, &set);
+                    if !crown || !mouth || !lit || !plain {
+                        failures.push(format!("{i} {k} {name}: {p:.0?} {span:?}"));
+                    }
+                }
+                let known = without
+                    .iter()
+                    .any(|w| name.starts_with(&w.to_ascii_lowercase()));
+                if (!face || !fine) && !known {
+                    failures.push(format!(
+                        "{i} {k} {}: {} bones, head {head}, face {face}, top {top:.0?}",
+                        String::from_utf8_lossy(file),
+                        model.bones.len(),
+                    ));
+                }
+            }
+        }
+        assert!(
+            failures.is_empty(),
+            "{} models\n{}",
+            seen.len(),
+            failures.join("\n")
+        );
+        asleep.sort();
+        asleep.dedup();
+        assert_eq!(
+            asleep,
+            ["civ02beggar.nod", "lutherblack.nod"],
+            "nobody else lies down"
+        );
+    }
+    /// Where the crown and the mouth of a portrait are, in hundredths of the picture, and how much light of
+    /// 255 there is on the face.
+    #[derive(Debug)]
+    struct Picture {
+        crown: f64,
+        mouth: Option<[f64; 2]>,
+        light: f64,
+    }
+    /// The mean light on what the middle of a portrait shows.
+    fn light(view: &MenuView, rect: &CameraRect) -> f64 {
+        let mut near = [[(0., 0.); 40]; 55];
+        let span = |ends: [f64; 3], first: usize, count: usize| {
+            let low = ends.into_iter().fold(f64::INFINITY, f64::min).floor() as usize;
+            let high = ends.into_iter().fold(0., f64::max).ceil() as usize;
+            low.saturating_sub(first)..high.saturating_sub(first).min(count)
+        };
+        for g in &view.groups {
+            for shape in view.arena.polygons(g.polygons) {
+                let corners: Option<Vec<_>> = (shape.iter())
+                    .map(|v| {
+                        let of = |shift: u32| f64::from(v.diffuse >> shift & 255);
+                        let luma = of(16) * 0.2126 + of(8) * 0.7152 + of(0) * 0.0722;
+                        Some((project(view.camera.eye(v.pos), rect, &view.lens)?, luma))
+                    })
+                    .collect();
+                let Some(corners) = corners else { continue };
+                for k in 1..corners.len().saturating_sub(1) {
+                    let [(a, la), (b, lb), (c, lc)] = [0, k, k + 1].map(|i| corners[i]);
+                    let area = edge(a, b, c.x, c.y);
+                    if area.abs() < 1e-6 {
+                        continue;
+                    }
+                    for (row, line) in near.iter_mut().enumerate() {
+                        if !span([a.y, b.y, c.y], 25, 55).contains(&row) {
+                            continue;
+                        }
+                        for column in span([a.x, b.x, c.x], 30, 40) {
+                            let (x, y) = (column as f64 + 30.5, row as f64 + 25.5);
+                            let (u, v) = (edge(b, c, x, y) / area, edge(c, a, x, y) / area);
+                            let w = 1. - u - v;
+                            let depth = u * a.rhw + v * b.rhw + w * c.rhw;
+                            if u.min(v).min(w) >= -1e-6 && depth > line[column].0 {
+                                line[column] = (depth, u * la + v * lb + w * lc);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let seen = near.as_flattened().iter().filter(|p| p.0 > 0.);
+        seen.clone().map(|p| p.1).sum::<f64>() / seen.count().max(1) as f64
+    }
+    fn picture(
+        model: &Nod,
+        pose: &[BonePose],
+        turn: &[[f32; 3]; 3],
+        head: usize,
+        seat: &Sitting,
+    ) -> Picture {
+        let lamps = Lamps::Face(seat.face);
+        let mut view = equipped_view(model, Some(pose), turn, 0, None, &[], lamps);
+        view.camera.pos = seat.camera;
+        let rect = CameraRect::from_size(0, 0, 100, 100);
+        let object = Affine {
+            r: turn.map(|row| row.map(f64::from)),
+            t: [0.; 3],
+        };
+        let skin = skin_transforms(model, &bone_world(model, pose), &object);
+        let (mut crown, mut teeth) = (f64::INFINITY, Vec::new());
+        for (v, part) in head_corners(model, head) {
+            let p = place_vertex(model, Some(&skin), &object, v).0;
+            let Some(p) = project(view.camera.eye(p), &rect, &view.lens) else {
+                continue;
+            };
+            crown = crown.min(p.y);
+            if part == HeadPart::Mouth {
+                teeth.push([p.x, p.y]);
+            }
+        }
+        let n = teeth.len() as f64;
+        let mouth = (n > 0.).then(|| [0, 1].map(|i| teeth.iter().map(|p| p[i]).sum::<f64>() / n));
+        Picture {
+            crown,
+            mouth,
+            light: light(&view, &rect),
+        }
+    }
     fn triangle(z: f64, part: Location) -> [(Vertex, Location); 3] {
         [(8., 8.), (8., 51.), (55., 30.)].map(|(x, y)| {
             (
@@ -580,6 +969,30 @@ mod tests {
                 part,
             )
         })
+    }
+    #[test]
+    fn who_lies_is_stood_up_for_a_portrait() {
+        assert_eq!(lying([0., 10., 90.], 70.), None, "standing");
+        assert_eq!(lying([20., 0., 30.], 12.), None, "bent");
+        assert_eq!(lying([1., 38., 14.], 74.), None, "stooping");
+        for up in [[90., 0., 0.], [-40., 60., 5.], [0., -80., -3.]] {
+            let r = lying(up, 12.).unwrap();
+            let to = |v: [f64; 3]| r.map(|row| (0..3).map(|i| row[i] * v[i]).sum::<f64>());
+            let long = up.iter().map(|v| v * v).sum::<f64>().sqrt();
+            let head = to(up);
+            assert!(
+                (head[2] - long).abs() < 1e-6 && head[1].abs() < 1e-6,
+                "{head:?}"
+            );
+            assert!(
+                to([0., 0., 1.])[1] > 0.9,
+                "the face looks out of the picture"
+            );
+            let [a, b, c] = r;
+            let turned = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
+                + a[2] * (b[0] * c[1] - b[1] * c[0]);
+            assert!((turned - 1.).abs() < 1e-6, "turned and not mirrored");
+        }
     }
     #[test]
     fn nearest_surface_wins_regardless_of_draw_order() {

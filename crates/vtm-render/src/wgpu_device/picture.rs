@@ -5,6 +5,7 @@
 use super::{
     DlssState, DlssTargets, MOTION_FORMAT, SurfaceViews, TARGET_FORMAT, Targets, WgpuDevice,
     atmosphere::{Depth, cover, group_at},
+    cinema::Cinema,
     dlss_jitter, f32s_to_bytes,
     glow::Glow,
 };
@@ -54,6 +55,7 @@ pub(super) struct Picture {
     /// The colour table of the look on screen.
     mood: Option<(Arc<Style>, wgpu::TextureView)>,
     glow: Glow,
+    cinema: Cinema,
     /// Whether the last picture was drawn small and with a look.
     refine: bool,
     smooth: wgpu::Sampler,
@@ -99,6 +101,7 @@ impl Picture {
             smooth_darks: pipe("smooth_darks", colour),
             mood: None,
             glow: Glow::new(dev, module),
+            cinema: Cinema::new(dev, module),
             refine: false,
             smooth: dev.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("Colour table"),
@@ -137,6 +140,32 @@ impl Picture {
         view
     }
 
+    /// Sees the light of the last light pass through the lens of a filmed take.
+    pub fn refocus(
+        &mut self,
+        dev: &WgpuDevice,
+        enc: &mut wgpu::CommandEncoder,
+        stage: &Stage<'_>,
+        params: &wgpu::Buffer,
+        air: &Frame,
+    ) {
+        if let Some((_, radiance)) = &self.radiance {
+            self.cinema.draw(dev, enc, stage, (params, radiance), air);
+        }
+    }
+
+    /// The grain and the corners of a filmed take, on the finished image that `screen` describes.
+    pub fn film(
+        &self,
+        dev: &WgpuDevice,
+        view: &WorldView,
+        screen: &wgpu::Buffer,
+        enc: &mut wgpu::CommandEncoder,
+    ) {
+        let r = view.rect.device_viewport();
+        self.cinema.film(dev, enc, screen, [r.x, r.y, r.w, r.h]);
+    }
+
     /// Turns the light of the last light pass into the finished colour of the stage. A place with a look, which `dressed`
     /// brings along, gets its glow, the eyes that open behind a door, its colours and a darker edge. Then follow the
     /// tactical veil and the grain.
@@ -152,6 +181,7 @@ impl Picture {
         let Some((size, radiance)) = &self.radiance else {
             return;
         };
+        let radiance = self.cinema.seen().unwrap_or(radiance);
         self.refine = dressed.is_some();
         if let Some((air, _)) = dressed {
             self.glow

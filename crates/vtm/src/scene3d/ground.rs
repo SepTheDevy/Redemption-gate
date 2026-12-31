@@ -454,12 +454,16 @@ impl Survey {
         rough
     }
 
-    /// Keeps the ground low enough around every floor that the camera sees the people there from all sides.
+    /// Keeps the ground low enough around every floor that the camera sees the people there from all sides. No
+    /// ground lies above a floor. A cellar far below the streets would have it around its pillars, up to the ceiling.
     fn keep_low(&mut self) {
-        let mut most: Vec<f32> = self
-            .squares
-            .iter()
-            .map(|s| s.floor.map_or(f32::INFINITY, |(z, _)| z + SAME))
+        let floors = self.squares.iter().zip(&self.ground);
+        let mut most: Vec<f32> = floors
+            .map(|(s, ground)| match s.floor {
+                Some((z, _)) if z < *ground => z,
+                Some((z, _)) => z + SAME,
+                None => f32::INFINITY,
+            })
             .collect();
         let (w, h) = (self.width as isize, self.height as isize);
         let straight = RISE * TAP as f32;
@@ -484,9 +488,7 @@ impl Survey {
             }
         }
         for ((ground, most), square) in self.ground.iter_mut().zip(most).zip(&self.squares) {
-            if square.floor.is_none() {
-                *ground = ground.min(most);
-            }
+            *ground = ground.min(square.floor.map_or(most, |(z, _)| z));
         }
     }
 
@@ -972,6 +974,7 @@ mod tests {
         let data = std::env::var_os("VTM_DATA").unwrap();
         let plans = std::env::var_os("VTM_GROUND").map(std::path::PathBuf::from);
         let mut install = Install::open(std::path::Path::new(&data)).unwrap();
+        let mut faults = Vec::new();
         for level in &install.res.list(&install.fs, b"Levels", b"nil") {
             let name = String::from_utf8_lossy(level).to_ascii_lowercase();
             let Ok(w) = install.developer_start(level, None, 0) else {
@@ -989,6 +992,9 @@ mod tests {
                 println!("{name}: no plan");
                 continue;
             };
+            if standing(&survey) > 0 {
+                faults.push(format!("{name}: {}", standing(&survey)));
+            }
             let of = |m: u16| own_name(&w.level.materials[usize::from(m)]);
             let mut share = BTreeMap::<u16, f64>::new();
             for f in faces.iter().filter(|f| f.walked) {
@@ -1134,6 +1140,7 @@ mod tests {
             }
             std::fs::write(plans.join(format!("{name}.ppm")), picture).unwrap();
         }
+        assert!(faults.is_empty(), "above the floors: {faults:#?}");
     }
 
     /// Four streets around a house of ten by ten metres.
@@ -1241,6 +1248,50 @@ mod tests {
         assert!(height(1000., 700.) < -200., "{}", height(1000., 700.));
         assert!(height(100., 500.) > -40., "{}", height(100., 500.));
         assert!(height(1000., 200.) > -1., "{}", height(1000., 200.));
+    }
+
+    #[test]
+    fn no_ground_stands_up_around_the_pillars_of_a_cellar() {
+        let mut floors = town().sectors;
+        // Its floor lies far below the streets and leaves out a pillar of two by two metres.
+        let deep = [
+            [[1650., 0.], [2750., 495.]],
+            [[1650., 605.], [2750., 1100.]],
+            [[1650., 495.], [2145., 605.]],
+            [[2255., 495.], [2750., 605.]],
+        ];
+        floors.extend(level(&deep.map(|at| (at, -300., BOARDS))).sectors);
+        let (survey, pieces, arena) = laid(&nil::Level {
+            sectors: floors,
+            ..town()
+        });
+        assert_eq!(
+            at(&survey, 2200., 550.),
+            1,
+            "nothing is built in the pillar"
+        );
+        let within = |v: &WorldVertex| {
+            (1700. ..2700.).contains(&v.pos[0]) && (50. ..1050.).contains(&v.pos[1])
+        };
+        let highest = pieces
+            .iter()
+            .flat_map(|p| arena.polygons(p.polygons))
+            .flatten()
+            .filter(|v| within(v))
+            .map(|v| v.pos[2])
+            .fold(f64::NEG_INFINITY, f64::max);
+        // Inside the pillar it may rise a little, far below the ceiling.
+        assert!((-310. ..-250.).contains(&highest), "{highest}");
+        assert_eq!(standing(&survey), 0);
+    }
+
+    /// The squares in which the ground is drawn above the floor people walk on.
+    fn standing(survey: &Survey) -> usize {
+        let squares = survey.squares.iter().zip(&survey.ground).zip(&survey.laid);
+        let above = |floor: Option<(f32, u16)>, ground: f32| floor.is_some_and(|f| f.0 < ground);
+        squares
+            .filter(|((s, ground), laid)| **laid > 0 && above(s.floor, **ground))
+            .count()
     }
 
     #[test]

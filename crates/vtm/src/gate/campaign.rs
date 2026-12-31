@@ -64,6 +64,9 @@ pub struct Campaign {
     /// Marks of the player. Older builds skip them.
     #[serde(default, skip_serializing_if = "super::transfer::Tags::is_empty")]
     pub(super) tags: super::transfer::Tags,
+    /// The outfits of every person. Older builds skip them as well.
+    #[serde(default, skip_serializing_if = "super::transfer::Wardrobe::is_empty")]
+    pub(super) wardrobe: super::transfer::Wardrobe,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub(super) searched: super::salvage::Record,
     #[serde(default = "quick_items")]
@@ -98,6 +101,9 @@ pub struct Campaign {
     /// What was read, said, seen and marked. Earlier builds skip it too.
     #[serde(default, skip_serializing_if = "Notes::is_empty")]
     pub(super) notes: Notes,
+    /// Every deed that weighed on somebody's Humanity. Earlier builds skip it.
+    #[serde(default, skip_serializing_if = "super::humanity::Road::is_empty")]
+    pub(super) road: super::humanity::Road,
 }
 fn enabled() -> bool {
     true
@@ -127,6 +133,7 @@ impl Default for Campaign {
             bag: Bag::default(),
             ground: Vec::new(),
             tags: Default::default(),
+            wardrobe: Default::default(),
             searched: Default::default(),
             belt: quick_items(),
             floors: Default::default(),
@@ -145,6 +152,7 @@ impl Default for Campaign {
             level: Default::default(),
             played: Default::default(),
             notes: Default::default(),
+            road: Default::default(),
         }
     }
 }
@@ -317,6 +325,7 @@ impl Campaign {
             && self.willpower <= resolve()
             && self.willpower_progress < 3
             && self.valid_training()
+            && self.road.valid()
             && self.bag.valid()
             && self.stored.valid(|i| self.stash[i as usize], |_| false)
             && self.valid_ground()
@@ -372,6 +381,7 @@ impl Campaign {
     /// Bring what an older version wrote up to date.
     pub(super) fn settle(&mut self) {
         self.journey.settle_scenes();
+
         let away = self.journey.story.hex.erik.iter_mut().map(|m| &mut m.bag);
         std::iter::once(&mut self.bag)
             .chain(self.party.others.iter_mut().map(|m| &mut m.bag))
@@ -475,6 +485,40 @@ mod tests {
         // Any other mark of the story still needs the story.
         c.journey.farewell = true;
         assert!(!c.valid());
+    }
+    #[test]
+    fn a_save_keeps_the_marks_of_the_original_scripts_everywhere() {
+        use super::super::prague::Room::{Convent, Inn, Night, OldTown, Recovery};
+        for room in [
+            None,
+            Some(Night),
+            Some(Recovery),
+            Some(OldTown),
+            Some(Inn),
+            Some(Convent),
+        ] {
+            let mut c = Campaign::default();
+            if let Some(room) = room {
+                c.journey.room = room;
+                c.floor = 1;
+                if room != Night {
+                    c.journey.night.defeated = vec![62, 63];
+                }
+                if !matches!(room, Night | Recovery) {
+                    c.journey.oath = Some(true);
+                    c.journey.entry = if room == Convent {
+                        2
+                    } else {
+                        room.exits().next().unwrap().0
+                    };
+                }
+            }
+            assert!(c.valid(), "{room:?} without marks");
+            c.journey.story.marks.extend([60, 512, 9001]);
+            assert!(c.valid(), "{room:?}");
+            let bytes = serde_json::to_vec(&c).unwrap();
+            assert_eq!(Campaign::decode(&bytes).unwrap(), c, "{room:?}");
+        }
     }
     #[test]
     fn old_mine_results_do_not_follow_the_party_to_the_cities() {

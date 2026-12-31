@@ -1,7 +1,8 @@
 //! The invitation is a painting, not the warehouse ledger. LOBY_37_4,
 //! ORSI_37_4, STOR_38_1 and UTWN_38_1 precede the FAC4 office sequence.
 use super::*;
-const RIDE: u32 = 3600;
+/// The lift goes down 1008 units at 90 a second.
+const RIDE: u32 = 11_200;
 
 #[derive(Default, Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -177,9 +178,6 @@ impl Campaign {
             b"ev_pity" => 2,
             _ => return false,
         };
-        if answer == 1 {
-            self.christof_morality(-1);
-        }
         self.journey.story.factory.answer = answer;
         true
     }
@@ -190,7 +188,9 @@ impl Gate {
         match j.room {
             P(110) => r.gone[15] = j.story.factory.palette,
             P(114) => r.gone[9] = false,
-            P(98) if j.story.factory.tossed => {
+            P(98) if !j.story.factory.tossed => Self::whole_window(r),
+            P(98) => {
+                Self::broken_window(r);
                 r.gone[106] = true;
                 for k in 107..=109 {
                     r.gone[k] = false;
@@ -286,34 +286,22 @@ impl Gate {
                 });
             }
             Cue::SistersNY | Cue::TripletsBack => self.pose_company(h, Some(1)),
-            _ => return,
+            _ => {}
         }
-        if cue == Cue::OrsiToss {
-            use vtm_game::services::thing::Animation;
-            if let Some(id) = h.run(|r, _| {
-                r.gone[106] = false;
-                // The paired clips share frame 1 of the original Orsi actor.
-                let origin = [0., 608., 1536.];
-                world::place(r, 106, origin);
-                if let Some(u) = self
-                    .units
-                    .iter()
-                    .find(|u| u.person == Some(Person::Christof))
-                {
-                    world::place(r, u.key, origin);
-                }
-                r.guid(106)
-            }) {
-                Animation::play_script_motion(h, id, 140, false, 30.);
-            }
-            if let Some(u) = self
-                .units
-                .iter()
-                .find(|u| u.person == Some(Person::Christof))
-            {
-                Animation::play_script_motion(h, u.id, 143, false, 30.);
-            }
+    }
+    /// STOR_38_1: the easel is empty at once, and Alexandra looks up.
+    fn takes_painting(&mut self, h: &Handle) {
+        use vtm_game::services::thing::{Animation, RenderModel};
+        self.stop(h);
+        self.campaign.journey.story.factory.easel = true;
+        if let Some((easel, alexandra)) = h.run(|r, _| (r.guid(9), r.guid(12))) {
+            RenderModel::set_model(h, easel, "easelEmpty.nod");
+            Animation::play_script_motion(h, alexandra, 140, false, 30.);
         }
+        self.sites
+            .retain(|s| !matches!(s.kind, SiteKind::Prague(_)));
+        h.run(|r, _| self.prague_sites(r));
+        self.save(false);
     }
     pub(super) fn factory_visit(&mut self, h: &Handle, n: u8, v: Visit) -> bool {
         let s = &self.campaign.journey.story;
@@ -325,10 +313,7 @@ impl Gate {
             (110, Event(15)) if !f.palette => self.start_talk(h, Cue::Palette),
             (114, Event(11 | 12)) if !f.met => self.start_talk(h, Cue::Alexandra),
             (114, Event(12)) if f.safe => self.start_talk(h, Cue::AlexandraBack),
-            (114, Event(9)) if f.safe && !f.easel => {
-                self.campaign.journey.story.factory.easel = true;
-                self.reload = Some(self.snapshot());
-            }
+            (114, Event(9)) if f.safe && !f.easel => self.takes_painting(h),
             (94, Event(137)) if !f.wondering => self.start_talk(h, Cue::WherePainting),
             (94, Door(P(98)) | Event(147)) if s.warehouse.exposed && !f.permit => self.start_talk(
                 h,
@@ -364,6 +349,7 @@ impl Gate {
             (self.story.lift_ms + dt).min(RIDE)
         };
         let x = elapsed as f32 / RIDE as f32;
+        self.look_at_pool(h);
         h.run(|r, _| {
             let Some(track) = r.world.scenes.iter().flatten().next_back().and_then(|s| {
                 s.things
@@ -372,11 +358,7 @@ impl Gate {
             }) else {
                 return;
             };
-            let at = nav::mix(
-                track.frames[0].position,
-                track.frames[1].position,
-                x * x * (3. - 2. * x),
-            );
+            let at = nav::mix(track.frames[0].position, track.frames[1].position, x);
             world::place(r, 103, at);
             for u in &self.units[..self.team()] {
                 let (dx, dy) = match u.person {
@@ -419,8 +401,13 @@ impl Gate {
             Cue::EnterFactory => f.permit = true,
             Cue::OrsiOffice => f.office = true,
             Cue::OrsiToss => {
+                self.toss_ends(h);
                 self.pose_company(h, None);
-
+                if self.story.originals.staged {
+                    // The script has taken the company down already.
+                    self.office_lift_tick(h, 0, true);
+                    return true;
+                }
                 self.story.lift_ms = 1;
                 Self::story_path(h, b"OrsiElevator.ncp", Some(RIDE));
                 for u in &self.units[..self.team()] {
@@ -429,7 +416,12 @@ impl Gate {
                 return true;
             }
             Cue::SistersNY => {
-                self.campaign.sisters(branch);
+                let sin = story::talk::sin(cue, branch, 0);
+                if self.campaign.sisters(branch)
+                    && let Some(sin) = sin
+                {
+                    self.weigh(Person::Christof, sin);
+                }
             }
             Cue::FredBack | Cue::AlexandraBack | Cue::TripletsBack | Cue::NoInvite => {
                 self.pose_company(h, None);
@@ -493,7 +485,8 @@ mod tests {
         assert_eq!(s.factory.reward(), 25450);
     }
     #[test]
-    fn only_the_first_threat_costs_christof_humanity_even_when_samuel_leads() {
+    fn only_the_first_threat_is_a_sin_of_christof_even_when_samuel_leads() {
+        use crate::gate::{humanity::Cause, story::talk::sin};
         let mut c = Campaign::default();
         c.journey.vitae = Some(vitae::Vitae::christof(true));
         c.journey.room = P(98);
@@ -506,14 +499,18 @@ mod tests {
         assert!(!c.sisters(b"ev_threaten"));
         c.office_lift();
         assert_eq!(c.vitae().unwrap().celerity, 1);
-        for (choice, cost) in [(b"ev_threaten".as_slice(), 1), (b"ev_pity".as_slice(), 0)] {
+        for (choice, cause) in [
+            (b"ev_threaten".as_slice(), Some(Cause::Sisters)),
+            (b"ev_pity".as_slice(), None),
+        ] {
+            assert_eq!(sin(Cue::SistersNY, choice, 0), cause);
             let mut copy = c.clone();
             assert!(!copy.sisters(b"ev_0"));
             assert!(copy.sisters(choice));
             assert!(!copy.sisters(b"ev_threaten"));
+            // The answer alone moves nobody. Conscience decides.
             assert_eq!(copy.vitae().unwrap().humanity, sam);
-            copy.swap_sheet(copy.party.index(Person::Christof).unwrap());
-            assert_eq!(copy.vitae().unwrap().humanity, start - cost);
+            assert_eq!(copy.humanity_of(Person::Christof), Some(start));
         }
     }
     #[test]

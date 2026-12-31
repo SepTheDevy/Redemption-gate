@@ -264,6 +264,10 @@ impl Gate {
                 look = look.price(coins, coins > 0);
                 coins > 0
             }
+            Grid::Trader if cell.left == Some(0) => {
+                look = look.sold();
+                false
+            }
             Grid::Trader => {
                 let to = Holder::Person(self.items_taker());
                 self.campaign.room_for(to, cell.item) >= cell.n
@@ -319,7 +323,10 @@ impl Gate {
     }
     fn buy_tip(&self, cell: &Cell, tip: &mut Tip) {
         let money = self.campaign.currency();
-        let Some(price) = cell.price else { return };
+        // That nothing is left is named above.
+        let Some(price) = cell.price.filter(|_| cell.left != Some(0)) else {
+            return;
+        };
         let to = self.items_taker();
         match self.after_lot(&self.campaign, cell.item, to) {
             // The missing money is named above.

@@ -4,6 +4,7 @@ mod acoustics;
 mod aftermath;
 mod atlas;
 mod badges;
+use badges::Lasts;
 mod bar;
 mod bench;
 mod bestiary;
@@ -27,6 +28,7 @@ mod feeding;
 mod field;
 mod figures;
 mod footing;
+mod frenzy;
 mod glance;
 mod ground;
 mod nerve;
@@ -36,6 +38,7 @@ mod performance_check;
 pub(crate) mod spells;
 use ground::Transfer;
 mod hud;
+mod humanity;
 mod instinct;
 use instinct::Intent;
 mod interface;
@@ -567,6 +570,7 @@ pub struct Gate {
     timer: u32,
     waking: (u32, Vec<i32>),
     releases: Vec<turns::Release>,
+    bites: Vec<turns::Bite>,
     rising: Vec<aftermath::Rise>,
     rng: u64,
     wits: wits::Wits,
@@ -633,7 +637,11 @@ impl Gate {
             formation_held: c.party.others.iter().any(|m| m.at.is_some()),
             march: None,
             last_xp: c.xp(),
-            checkpoint: c,
+            checkpoint: {
+                let mut c = c;
+                c.road.hush();
+                c
+            },
             beat: None,
             menu: Default::default(),
             settings: Settings::load(saves.as_deref()),
@@ -670,6 +678,7 @@ impl Gate {
             timer: 0,
             waking: Default::default(),
             releases: Vec::new(),
+            bites: Vec::new(),
             rising: Vec::new(),
             rng: seed.max(1),
             wits: wits::Wits::from_dice(seed.max(1)),
@@ -765,7 +774,8 @@ impl Gate {
         c
     }
     fn save(&mut self, manual: bool) {
-        if self.startup {
+        // The last dot is gone: the chronicle ends as soon as it can be shown.
+        if self.startup || self.campaign.road.falling() {
             return;
         }
         if manual {
@@ -783,6 +793,7 @@ impl Gate {
         // cannot be saved must replace neither the last good one nor its file.
         if s.valid() {
             self.checkpoint = s.clone();
+            self.checkpoint.road.hush();
             if let Some(dir) = &self.saves {
                 s.save_soon(&dir.join("autosave.json"));
             }

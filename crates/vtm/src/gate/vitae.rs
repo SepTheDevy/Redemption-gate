@@ -332,6 +332,9 @@ impl Gate {
         if self.cinematic() {
             return Some("Wait for the scene to finish.");
         }
+        if self.beast_rides() {
+            return Some(frenzy::RIDDEN);
+        }
         if !self.ready() || !matches!(self.phase, Phase::Explore | Phase::Player | Phase::React) {
             return Some(match self.phase {
                 Phase::Enemy if p == Power::Fortitude => "Use when attacked.",
@@ -627,6 +630,11 @@ impl Gate {
             }
         }
         self.power_cue(p, None, true);
+        match p {
+            Power::Mend => self.wounds_closed(HERO),
+            Power::Feral => self.claws_drawn(h, HERO),
+            _ => (),
+        }
         self.save(false);
     }
 }

@@ -199,6 +199,11 @@ impl Gate {
             self.hear_no();
             return;
         }
+        if self.beast_rides() {
+            self.note = frenzy::RIDDEN.into();
+            self.hear_no();
+            return;
+        }
         if !self.ready() {
             self.note = self.reason(Action::Against(i, k));
             self.hear_no();

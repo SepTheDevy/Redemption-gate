@@ -176,9 +176,15 @@ pub fn view(g: &Gate, s: &super::State) -> Option<View> {
         .collect();
     Some(View {
         round: format!("Round {}", g.round),
-        // The own blow is still the own turn.
+        // The own blow is still the own turn, or that of the Beast.
         status: if g.following() || g.phase == Phase::Resolve && !g.others_act() {
-            "Your turn".into()
+            let ridden = g.ridden(HERO);
+            let word = if ridden {
+                g.beast_title(HERO)
+            } else {
+                "Your turn"
+            };
+            word.into()
         } else {
             g.turn_status().into()
         },

@@ -140,10 +140,21 @@ pub fn facts(g: &Gate) -> Option<Facts> {
         Some(s) => (s.label(), spread(g, i, k)),
         None => (name(g, i, part), effect(part, victim.vampire).into()),
     };
+    // A sweep still rolls: its successes are shared between everybody there.
+    let still = victim.mods.immobile && !k.strafing();
     Some(Facts {
         name,
-        dice: format!("{dice} dice at difficulty {at}"),
-        damage: format!("{} dice {kind}", k.damage_pool(f, 1)),
+        dice: if still {
+            "always hits, no roll".into()
+        } else {
+            format!("{dice} dice at difficulty {at}")
+        },
+        damage: match dice::hit_dice(k, f, victim) {
+            (0, 0) => "none".into(),
+            (0, sure) => format!("{sure} {kind}, no roll"),
+            (n, 0) => format!("{n} dice {kind}"),
+            (n, sure) => format!("{n} dice and {sure} sure {kind}"),
+        },
         soak,
         warn: warn(g, i, k, n),
         effect,

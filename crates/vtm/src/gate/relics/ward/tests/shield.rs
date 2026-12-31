@@ -1096,6 +1096,9 @@ fn whole_rounds_run_through_and_nobody_strikes_twice() {
                 break;
             }
             g.history.clear();
+            if g.give_in(&h) {
+                continue;
+            }
             match g.phase {
                 Phase::Player if g.hero().acted => g.end_turn(),
                 Phase::Player => {

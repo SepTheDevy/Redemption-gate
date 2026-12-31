@@ -240,6 +240,8 @@ pub struct Mixer {
     streams: Vec<Option<Stream>>,
     feeds: Vec<Option<Voice>>,
     room: Option<Room>,
+    /// The air around the voices of a scene where no room of its own rings.
+    air: Option<Room>,
 }
 
 impl Default for Mixer {
@@ -299,6 +301,7 @@ impl Mixer {
             streams: Vec::new(),
             feeds: Vec::new(),
             room: None,
+            air: None,
         }
     }
 
@@ -1023,6 +1026,7 @@ impl Mixer {
     /// The normal engine never calls this and retains its exact integer mix.
     pub fn begin_cave(&mut self) {
         self.queue.clear();
+        self.air = None;
         self.room = Some(Room::new(self.rate));
         for v in self.samples.iter_mut().flatten() {
             if v.emitter.take().is_some() {
@@ -1040,6 +1044,7 @@ impl Mixer {
 
     pub fn leave_cave(&mut self) {
         self.room = None;
+        self.air = None;
         self.queue.clear();
         for v in self.samples.iter_mut().flatten() {
             if v.emitter.take().is_some() {
@@ -1060,6 +1065,27 @@ impl Mixer {
                 Some(e) => e.aim(p, rate),
                 None => v.emitter = Some(Emitter::new(p, rate)),
             }
+        }
+    }
+
+    /// Give a stream a place in the picture. Streams without one stay centred
+    /// and dry, as the original engine plays them.
+    pub fn place_stream(&mut self, id: StreamId, p: cave::Speech) {
+        let rate = self.rate;
+        let Some(s) = self.stream(id) else { return };
+        match &mut s.voice.emitter {
+            Some(e) => e.aim_speech(p, rate),
+            None => s.voice.emitter = Some(Emitter::speech(p, rate)),
+        }
+        if self.room.is_none() && self.air.is_none() {
+            self.air = Some(Room::new(rate));
+        }
+    }
+
+    /// How long the place answers a voice of a scene.
+    pub fn air_decay(&mut self, millis: f32) {
+        if let Some(air) = &mut self.air {
+            air.set_decay(millis);
         }
     }
 
@@ -1108,7 +1134,20 @@ impl Mixer {
                 s.voice.bus,
                 law::side_gains(s.voice.volume, s.voice.pan, master),
             );
-            mix_voice(&mut s.voice, g, &mut acc, rate, base);
+            if s.voice.emitter.is_none() {
+                mix_voice(&mut s.voice, g, &mut acc, rate, base);
+                continue;
+            }
+            if !s.voice.playing() {
+                continue;
+            }
+            let mut local = [[0i64; 2]; FRAGMENT as usize];
+            mix_voice(&mut s.voice, g, &mut local, rate, base);
+            if let Some(e) = &mut s.voice.emitter {
+                for (sample, out) in local.into_iter().zip(&mut field) {
+                    e.place(sample, out);
+                }
+            }
         }
         for v in self.feeds.iter_mut().flatten() {
             let g = self
@@ -1116,7 +1155,7 @@ impl Mixer {
                 .gains(v.bus, law::side_gains(v.volume, v.pan, master));
             mix_voice(v, g, &mut acc, rate, base);
         }
-        if let Some(room) = &mut self.room {
+        if let Some(room) = self.room.as_mut().or(self.air.as_mut()) {
             for (direct, sound) in acc.iter_mut().zip(field) {
                 room.add(direct, sound);
             }

@@ -140,6 +140,10 @@ fn blocked(g: &Gate) -> Option<String> {
         Phase::Explore if !g.rules.stepping => None,
         // The order of the turns tells who acts.
         Phase::Defeat | Phase::React | Phase::Enemy | Phase::Resolve | Phase::Ally => None,
+        // While it asks, the question box says it.
+        _ if g.beast_rides() => {
+            (!g.beast_asks()).then(|| format!("{}. {}", g.beast_words(), g.beast_plan()))
+        }
         _ if u.hostile().spell.is_some() => {
             let s = u.hostile().spell?;
             Some(format!("{}. {}", s.art.label(), s.effect()))
@@ -230,7 +234,7 @@ pub(in crate::gate) fn view(g: &Gate, s: &State) -> LineView {
         return LineView::default();
     }
     LineView {
-        plan: g.phase == Phase::Player && g.action_free() && !g.late_action(),
+        plan: g.phase == Phase::Player && g.action_free() && !g.late_action() && !g.beast_rides(),
         ..words(g, s)
     }
 }
@@ -272,7 +276,8 @@ fn words(g: &Gate, s: &State) -> LineView {
     }
     let said = g.settings.objective && g.note.starts_with(g.campaign.objective());
     // The box above the bar already names the blow.
-    let asked = g.phase == Phase::React && g.note.ends_with(ASKS);
+    let asked = g.phase == Phase::React && g.note.ends_with(ASKS)
+        || g.beast_asks() && g.note == g.beast_note();
     // The figure shows its own blow. A name is no sentence.
     let blow = g.pending.as_ref().is_some_and(|p| p.who == HERO) && !g.note.ends_with('.');
     if g.note.is_empty() || said || asked || (blow && g.new_screen()) || logged(g) {

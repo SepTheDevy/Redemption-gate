@@ -2,8 +2,8 @@
 //! do. It turns under the pointer; the places take, give and open their lists.
 use super::*;
 use crate::gate::ui::{
-    look::{Item as Thing, WORN},
-    windows::kinds::{figure as figure_of, sign},
+    look::{Feel, Item as Thing, WORN},
+    windows::kinds::{figure as figure_of, place as place_of, sign},
 };
 
 /// The least height that holds everything.
@@ -28,6 +28,7 @@ struct Plan {
     /// Upper edge of the row of the weapons.
     row: f32,
     gap: f32,
+    outfits: outfits::Stand,
 }
 fn plan([x, y, w, h]: Rect) -> Plan {
     use Slot::*;
@@ -69,6 +70,27 @@ fn plan([x, y, w, h]: Rect) -> Plan {
         figure: [x + (w - wide) / 2., y, wide, high],
         row,
         gap,
+        outfits: if tall {
+            // They fill what is free above the ring.
+            let (middle, head) = (right + side / 2., 26.);
+            let one = (step * 3. - gap - head) / 3.;
+            let wide = (one - 10.).clamp(28., 44.).round();
+            let one = one.min(wide + 14.).round();
+            let first = y + head + wide / 2.;
+            outfits::Stand {
+                at: [0., 1., 2.].map(|n| [middle, first + one * n]),
+                wide,
+                head: Some([middle - side / 2. - 8., y, side + 16., 21.]),
+            }
+        } else {
+            // All places are taken: they stand close beside them.
+            let (middle, wide) = (right - 8. - 13., 26.);
+            outfits::Stand {
+                at: [0., 1., 2.].map(|n| [middle, y + 15. + 32. * n]),
+                wide,
+                head: None,
+            }
+        },
     }
 }
 
@@ -98,6 +120,7 @@ pub fn show(
             place(g, p, mine, [a, b, side, side], who, slot);
         }
     }
+    outfits::show(p, mine, &plan.outfits, seen);
     if let Some(f) = &mine.facts {
         if sees(seen, row, side) {
             ammo(p, f, [right, row, side, side]);
@@ -120,13 +143,22 @@ pub fn show(
 
 fn place(g: &Gate, p: &mut Paint<'_, '_>, mine: &State, r: Rect, who: Person, slot: Slot) {
     g.items_worn_place(p, r, who, slot);
-    if g.items_worn(who, slot).is_some() {
+    let trial = mine.trial.as_ref().filter(|_| p.ui.carry.is_none());
+    let new = trial.and_then(|t| t.place(slot));
+    if let Some(Some(shown)) = new {
+        // What the outfit under the pointer has here.
+        let look = match shown {
+            Shown::Thing(icon, tone) => Thing::new(icon, tone),
+            Shown::Nothing => Thing::empty(Some(place_of(slot))),
+        };
+        p.thing(r, &look, Feel::default());
+    } else if g.items_worn(who, slot).is_some() {
         p.garnet(r[0] + r[2] - 10., r[1] + 10., 4.5);
     }
     let one = p.one();
     if mine.open == Some(slot) {
         p.around(r, 0., 2., IVORY);
-    } else if p.ui.carry.is_none() && mine.trial.as_ref().is_some_and(|t| t.slot == slot) {
+    } else if new.is_some() {
         // Where the thing under the pointer would go.
         p.around(r, one, 1., SILVER);
     }
@@ -212,15 +244,13 @@ fn step(p: &mut Paint<'_, '_>, [x, y, w, h]: Rect, now: f32, then: f32, brief: b
 fn weapons(p: &mut Paint<'_, '_>, mine: &State, f: &facts::Facts, [x, y, w, h]: Rect) {
     let half = (w - 16.) / 2.;
     let trial = mine.trial.as_ref();
-    let bow = trial.is_some_and(|t| match t.slot {
-        Slot::Main | Slot::Off => false,
-        Slot::Ranged => true,
-        _ => f.bow.as_ref().is_some_and(|b| b.ready),
-    });
-    let sides = [(Some(&f.melee), !bow), (f.bow.as_ref(), bow)];
-    for (n, (weapon, meant)) in sides.into_iter().enumerate() {
+    // An outfit without a bow puts it away.
+    let away = trial.and_then(|t| t.place(Slot::Ranged)) == Some(Some(Shown::Nothing));
+    let sides = [Some(&f.melee), f.bow.as_ref().filter(|_| !away)];
+    for (n, weapon) in sides.into_iter().enumerate() {
         let at = x + (half + 16.) * n as f32;
-        let numbers = trial.filter(|_| meant).map(|t| &t.numbers);
+        let arm = trial.and_then(|t| t.arms[n].as_ref());
+        let numbers = arm.map(|a| &a.numbers);
         let name = match (weapon, n) {
             (Some(w), _) => w.name,
             (None, 0) => "Bare hands",
@@ -229,7 +259,7 @@ fn weapons(p: &mut Paint<'_, '_>, mine: &State, f: &facts::Facts, [x, y, w, h]: 
         let tint = if weapon.is_some() { LABEL } else { OFF };
         p.say([at, y, half, 21.], name, plain(16., tint));
         // Another weapon may do another kind of damage.
-        let other = trial.filter(|_| meant).and_then(|t| t.kind);
+        let other = arm.and_then(|a| a.kind);
         let kind = other.or(weapon.map(|w| w.kind)).unwrap_or("damage");
         // Two changes and a long word do not fit beside the bow: then the
         // damage shows its new number alone.
@@ -270,6 +300,47 @@ mod tests {
     use super::*;
     use crate::scene3d::character_view_camera;
     use render::world3d::projection::{CameraRect, Lens, project};
+
+    /// The outfits have a corner of their own at every height of the window.
+    #[test]
+    fn the_outfits_stand_beside_the_places() {
+        let meet = |a: Rect, b: Rect| {
+            a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]
+        };
+        let mut tall = [false; 2];
+        for high in LEAST as i32..=900 {
+            for wide in [300., 336., 392., 460.] {
+                let r = [10., 20., wide, high as f32];
+                let plan = plan(r);
+                let row = &plan.outfits;
+                let half = row.wide.max(30.) / 2.;
+                // What can be hit, and the heading above it.
+                let medals = row
+                    .at
+                    .map(|[x, y]| [x - half, y - half, 2. * half, 2. * half]);
+                let mine: Vec<_> = medals.into_iter().chain(row.head).collect();
+                let hands = [(Slot::Ring, [r[0] + wide - plan.side, plan.row])];
+                let places = plan.places.iter().copied().chain(hands);
+                let places: Vec<_> = places
+                    .map(|(s, [x, y])| (s, [x, y, plan.side, plan.side]))
+                    .collect();
+                for (n, a) in mine.iter().enumerate() {
+                    let at = format!("{wide} x {high}: {n} {a:?}");
+                    assert!(a[0] >= r[0] - 0.5 && a[1] >= r[1] - 0.5, "{at}");
+                    assert!(a[0] + a[2] <= r[0] + r[2] + 8.5, "{at}");
+                    assert!(a[1] + a[3] <= plan.row, "{at}");
+                    for b in &mine[n + 1..] {
+                        assert!(!meet(*a, *b), "{at} on {b:?}");
+                    }
+                    for (slot, b) in &places {
+                        assert!(!meet(*a, *b), "{at} on {slot:?} {b:?}");
+                    }
+                }
+                tall[usize::from(row.head.is_some())] = true;
+            }
+        }
+        assert_eq!(tall, [true; 2], "both ways to stand");
+    }
 
     /// The ring lies where the camera of `Gate::view` sees the ground.
     #[test]

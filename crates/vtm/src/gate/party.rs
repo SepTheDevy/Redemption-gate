@@ -25,6 +25,18 @@ pub(super) enum Person {
     Samuel,
 }
 impl Person {
+    pub fn called(name: &str) -> Option<Self> {
+        let all = [
+            Self::Christof,
+            Self::Wilhem,
+            Self::Serena,
+            Self::Erik,
+            Self::Pink,
+            Self::Lily,
+            Self::Samuel,
+        ];
+        all.into_iter().find(|p| p.name() == name)
+    }
     pub fn name(self) -> &'static str {
         match self {
             Self::Christof => "Christof",
@@ -650,6 +662,13 @@ impl Gate {
             }
             let wait = *wait;
             self.note = self.order_words(p, i == 0, wait);
+            // Whoever leads calls the others, and they answer.
+            let line = match (wait, i) {
+                (true, _) => acoustics::Line::Stays,
+                (false, 0) => acoustics::Line::Gathers,
+                (false, _) => acoustics::Line::Follows,
+            };
+            self.remark(p, line);
         } else {
             self.formation_held = false;
             party.waiting = false;
@@ -662,6 +681,7 @@ impl Gate {
                 "Regroup"
             }
             .into();
+            self.remark(self.campaign.party.lead, acoustics::Line::Gathers);
         }
         self.save(false);
     }
@@ -698,6 +718,7 @@ impl Gate {
             self.halt_followers(h);
             self.formation_held = true;
             self.take_control(i);
+            self.sound.voices.led_by(&self.units[HERO]);
             // A reload must find the same spendable coins in the new
             // leader's bag as the live party, including after a haven.
             if self.new_screen() {

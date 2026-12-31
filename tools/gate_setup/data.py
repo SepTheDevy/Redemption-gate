@@ -8,6 +8,7 @@ import shutil
 import stat
 import struct
 import subprocess
+import tempfile
 from zipfile import BadZipFile, ZipFile
 
 if __package__ == "tools.gate_setup":
@@ -119,6 +120,30 @@ def validate_prepared(data):
                 raise ValueError(f"Bad prepared movie: {name}")
 
 
+def _write_index(data):
+    note = data / (INDEX + ".new")
+    note.write_text(json.dumps(_sizes(data), separators=(",", ":")), encoding="utf-8")
+    os.replace(note, data / INDEX)
+
+
+def refresh(source, data, progress=print):
+    """Add the sounds a newer version of the mod also plays. The films stay as they are."""
+    root, data = Path(source).resolve(strict=True), Path(data)
+    validate_prepared(data)
+    _, pairs = _sound_files(root)
+    fresh = [(src, relative) for src, relative in pairs if not (data / relative).exists()]
+    if fresh:
+        progress(f"Adding {len(fresh):,} sound and lip-sync files for the restored scenes")
+        # Copy everything first. The index is renewed last, so an interrupted move only means a full rebuild.
+        with tempfile.TemporaryDirectory(prefix="sounds-", dir=data.parent) as work:
+            for number, (src, _) in enumerate(fresh):
+                shutil.copyfile(src, Path(work) / str(number))
+            for number, (_, relative) in enumerate(fresh):
+                os.replace(Path(work) / str(number), data / relative)
+        _write_index(data)
+    validate_prepared(data)
+
+
 def prepare(source, destination, ffmpeg, progress=print):
     """Build a new private Data tree. The launcher owns staging and rollback."""
     root = Path(source).resolve(strict=True)
@@ -153,5 +178,5 @@ def prepare(source, destination, ffmpeg, progress=print):
         finally:
             for job in jobs:
                 job.cancel()
-    (data / INDEX).write_text(json.dumps(_sizes(data), separators=(",", ":")), encoding="utf-8")
+    _write_index(data)
     validate_prepared(data)

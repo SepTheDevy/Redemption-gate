@@ -1,3 +1,4 @@
+use super::economy::purse;
 use super::*;
 use Room::Place as P;
 use prague::Visit::*;
@@ -35,6 +36,8 @@ impl JourneyAudit {
             0
         };
         let sales = u32::from(batches) * 22;
+        // Samuel brings 50 of his own.
+        let initial = purse(before) + if d.samuel { 50 } else { 0 };
         let flasks = (sales / 24) as u16;
         if let Some(v) = g.story.shop {
             if let Some(f) = self.frame(&format!("shop-{i}-{}", self.detour)) {
@@ -47,7 +50,7 @@ impl JourneyAudit {
                     } else {
                         Item::Flask
                     };
-                    amount != c.bag.wealth() || stock != c.bag.count(item)
+                    amount != purse(c) || stock != c.bag.count(item)
                 })
             {
                 return Err("Shop quantity or balance changed".into());
@@ -66,11 +69,7 @@ impl JourneyAudit {
                     return Ok(Some(f));
                 }
                 if trade && c.party.lead == Person::Christof {
-                    let cash = c.bag.wealth();
-                    let initial = before
-                        .sheet(before.party.index(Person::Christof).unwrap())
-                        .bag
-                        .wealth();
+                    let cash = purse(c);
                     if cash < initial + sales {
                         click_action(g, input, Action::Trade(2, true), t)?;
                         self.ordered = Some((cash + 22, c.bag.count(Item::RifleAmmo) - 22));
@@ -78,25 +77,20 @@ impl JourneyAudit {
                     }
                 }
                 if !self.alternate {
-                    let pink = before.sheet(before.party.index(Person::Pink).unwrap());
                     if c.party.lead != Person::Pink {
                         return Err("Wrong buyer at Gun Haven".into());
                     }
-                    if c.bag.wealth() == pink.bag.wealth() {
+                    if purse(c) == initial {
                         click_action(g, input, Action::Trade(3, false), t)?;
                         return Ok(None);
                     }
-                    if c.bag.wealth() + 48 != pink.bag.wealth() || c.bag.count(Item::Shells) < 20 {
+                    if purse(c) + 48 != initial || c.bag.count(Item::Shells) < 20 {
                         return Err("Gun Haven sale mismatch".into());
                     }
                 }
             }
             if v == Event(33) && trade && self.detour == 7 {
-                let cash = c.bag.wealth();
-                let initial = before
-                    .sheet(before.party.index(Person::Christof).unwrap())
-                    .bag
-                    .wealth();
+                let cash = purse(c);
                 if c.party.lead != Person::Christof {
                     return Err("Supply order switched owner".into());
                 }
@@ -174,7 +168,7 @@ impl JourneyAudit {
             }
             (93, 1) => {
                 let sam = c.sheet(c.party.index(Person::Samuel).unwrap());
-                if sam.bag.wealth() != 50
+                if purse(c) != initial
                     || sam.bag.count(Item::Flask) != 4
                     || sam
                         .vitae()
@@ -251,19 +245,12 @@ impl JourneyAudit {
                 {
                     return Err(format!("NY postconditions {d:?}"));
                 }
-                for p in [Person::Pink, Person::Christof, Person::Lily] {
-                    let a = c.sheet(c.party.index(p).unwrap());
-                    let b = before.sheet(before.party.index(p).unwrap());
-                    if a.bag.wealth()
-                        + if !self.alternate && p == Person::Pink {
-                            48
-                        } else {
-                            0
-                        }
-                        != b.bag.wealth() + if p == Person::Christof { sales % 24 } else { 0 }
-                    {
-                        return Err("Unexpected shopping cost".into());
-                    }
+                let shells = if self.alternate { 0 } else { 48 };
+                if purse(c) + shells != initial + sales % 24 {
+                    return Err(format!(
+                        "Unexpected shopping cost, {} of {initial}",
+                        purse(c)
+                    ));
                 }
                 if let Some(f) = self.frame("company") {
                     return Ok(Some(f));

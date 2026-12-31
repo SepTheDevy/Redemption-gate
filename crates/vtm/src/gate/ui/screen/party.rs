@@ -5,21 +5,38 @@ use super::{
         spot::{Rect, Traits},
         view::{
             bits::{self, Level, Mark},
-            party::{Card, Link, view},
+            party::{Card, Link, MARKS, view},
         },
     },
     place::{CARD, CARD_PITCH, PARTY_ENDS, Place},
 };
-use crate::gate::{Gate, portrait::Face};
+use crate::gate::{Gate, Lasts, portrait::Face};
 
 /// The strip with the name at the lower end of a card.
 const NAME: f32 = 21.;
 /// Squares of the lasting effects: side and distance.
 const SQUARE: f32 = 22.;
 const STEP: f32 = 25.;
+/// Between a card and its squares.
+const SIDE: f32 = 5.;
 /// So far a member that stands and waits is moved away from the others.
 const AWAY: f32 = 5.;
 const ROUND: f32 = 34.;
+/// Height of the points that count the rounds of an effect.
+const POINT: f32 = 2.;
+
+/// Where the second column of squares beside so many cards stands, in pixels.
+/// It lies outside the part, so it is only used while nothing else is there.
+pub(super) fn second(at: Place, heads: usize) -> Rect {
+    let x = CARD[0] + SIDE + STEP;
+    let tall = heads as f32 * CARD_PITCH - (CARD_PITCH - CARD[1]);
+    [
+        at.rect[0] + x * at.unit,
+        at.rect[1] + PARTY_ENDS * at.unit,
+        (AWAY + SQUARE) * at.unit,
+        tall * at.unit,
+    ]
+}
 
 pub fn show(g: &Gate, p: &mut Paint<'_, '_>, _at: Place) {
     p.ui.screen.hover = bits::pointed(g, p.ui.hot.map(|h| h.0));
@@ -36,11 +53,12 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, _at: Place) {
         card(p, [x, y, wide, high], c);
         // The chain hangs beside the gap to the next card, below the states.
         if let Some(l) = &c.link {
-            chain(p, [wide + 5., y + CARD_PITCH - 22.], l);
+            chain(p, [wide + SIDE, y + CARD_PITCH - 22.], l);
         }
         for (k, m) in c.marks.iter().enumerate() {
-            let at = [x + wide + 5., y + k as f32 * STEP, SQUARE, SQUARE];
-            square(p, at, m);
+            let (column, row) = ((k / MARKS) as f32, (k % MARKS) as f32);
+            let at = [x + wide + SIDE + column * STEP, y + row * STEP];
+            square(p, [at[0], at[1], SQUARE, SQUARE], m);
         }
     }
     let y = PARTY_ENDS + v.cards.len() as f32 * CARD_PITCH - (CARD_PITCH - high) + 7. + ROUND / 2.;
@@ -164,7 +182,7 @@ pub(super) fn square(p: &mut Paint<'_, '_>, r: Rect, m: &Mark) {
         p.c.icon(
             m.icon,
             [x + k, y + k, w - 2. * k, h - 2. * k],
-            if m.active { 1. } else { 0.6 },
+            if m.active { 1. } else { 0.8 },
         );
     }
     if m.broken {
@@ -184,7 +202,40 @@ pub(super) fn square(p: &mut Paint<'_, '_>, r: Rect, m: &Mark) {
     if m.icon.is_empty() {
         p.say(r, &m.text, plain(14., SILVER).center());
     } else {
-        let ink = strong(13., IVORY).right().dark();
-        p.say([x, y + h - 14., w - 2., 14.], &m.text, ink);
+        number(p, r, &m.text, m.lasts);
+    }
+    time(p, r, m.lasts);
+}
+/// How strong an effect is, in the lower corner of its square above the time.
+pub(super) fn number(p: &mut Paint<'_, '_>, [x, y, w, h]: Rect, text: &str, lasts: Lasts) {
+    let up = if lasts.points() > 0 { POINT + 1. } else { 0. };
+    let ink = strong(13., IVORY).right().dark();
+    p.say([x, y + h - 14. - up, w - 2., 14.], text, ink);
+}
+/// How long an effect stays, on the lower edge of its square: one point for
+/// every round. Amber in the last one, grey for what only comes with the next.
+pub(super) fn time(p: &mut Paint<'_, '_>, [x, y, w, h]: Rect, lasts: Lasts) {
+    let many = lasts.points();
+    if many == 0 {
+        return;
+    }
+    let one = p.one();
+    let most = f32::from(Lasts::POINTS);
+    // Whole pixels, or some points would look wider than others.
+    let wide = ((w - (most + 1.) * one) / most / one).floor() * one;
+    let high = (POINT / one).round().max(1.) * one;
+    let top = y + h - one - high;
+    p.fill([x + one, top - one, w - 2. * one, high + one], NIGHT);
+    let tint = match lasts {
+        Lasts::Next => DIM,
+        _ if lasts.ending() => AMBER,
+        _ => IVORY,
+    };
+    for n in 0..many {
+        let at = x + one + f32::from(n) * (wide + one);
+        p.fill([at, top, wide, high], tint);
     }
 }
+
+#[cfg(test)]
+mod tests;

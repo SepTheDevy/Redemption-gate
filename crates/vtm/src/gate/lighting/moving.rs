@@ -15,6 +15,8 @@ const FAINT: f32 = 0.055;
 const SPREAD: f32 = METRE;
 /// Lights of spells within this distance of each other shine as one.
 const TOGETHER: f32 = METRE;
+/// The soft light on a face: how far it reaches and its full strength.
+const FACE: (f32, f32) = (4.4 * METRE, 3.3);
 /// Next to the strongest light of a spell, one with a smaller share of its light than this throws
 /// no shadow, and one with more than the second number throws it in full.
 const OUTSHONE: [f32; 2] = [0.3, 0.65];
@@ -108,6 +110,24 @@ impl<'a> Moving<'a> {
             size: METRE,
             fall: 3.,
             shadow: false,
+            ..Light::default()
+        });
+    }
+    /// In a dark room a scene keeps a light in front of the face it shows. It falls on people and
+    /// nothing else: a floor or a wall that close would burn, and mist would glow around it. It
+    /// spreads evenly, so whoever stands between it and the face gets no more than the face does.
+    /// `share` is how much of its full strength the place bears.
+    pub fn face(&mut self, at: [f32; 3], share: f32, colour: [f32; 3]) {
+        let (reach, power) = FACE;
+        self.always.push(Light {
+            at,
+            reach,
+            colour,
+            power: power * share,
+            size: METRE,
+            fall: 0.,
+            shadow: false,
+            faces: true,
             ..Light::default()
         });
     }
@@ -257,6 +277,27 @@ mod tests {
         assert_ne!(lights[0].seed, lights[1].seed);
         assert!(lights[0].halo > 0. && lights[3].halo == 0.);
         assert!(lights[0].size >= SPREAD && lights[2].size < SPREAD);
+    }
+
+    #[test]
+    fn the_light_on_a_face_leaves_the_room_alone() {
+        let style = Style {
+            halos: 1.,
+            ..Style::default()
+        };
+        let mut moving = Moving::new(&style);
+        moving.magic([Lamp::default(); 40].iter());
+        moving.face([10., 20., 130.], 1., [1., 0.8, 0.6]);
+        let lights = moving.done([5000., 0., 0.]);
+        let of_faces: Vec<_> = lights.iter().filter(|l| l.faces).collect();
+        let [face] = of_faces[..] else {
+            panic!("{} lights for one face", of_faces.len());
+        };
+        // It has no glow in the air, and the torches keep the one large shadow map.
+        assert!(!face.shadow && face.halo == 0.);
+        // Someone right beside it is not much brighter than the one it is there for.
+        assert!(face.fade(30.) < 1.4 * face.fade(85.));
+        assert!(face.fade(face.reach) < 0.001);
     }
 
     #[test]

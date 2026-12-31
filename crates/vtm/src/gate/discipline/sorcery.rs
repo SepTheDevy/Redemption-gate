@@ -483,6 +483,9 @@ impl Gate {
                 PopKind::Wound,
                 &mut self.sound.voices,
             ));
+            if u.alive() {
+                self.sound.voices.ask(u, acoustics::Line::Burnt);
+            }
             self.tell_toll(i, toll);
             self.set_off(i, lost);
         }

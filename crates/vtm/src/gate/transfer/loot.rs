@@ -204,19 +204,22 @@ impl Gate {
         h: &Handle,
         to: impl Into<Holder>,
     ) -> Result<Moved, String> {
-        let places = self.loot_places();
-        if places
-            .iter()
-            .any(|p| matches!(p.from,Holder::Ground(at) if self.campaign.trophy_at(at).is_some()))
-        {
-            self.note = ground::KEEP_ONE.into();
-            return Err(self.note.clone());
-        }
-        let all = places
+        let (one, rest): (Vec<_>, Vec<_>) =
+            (self.loot_places().into_iter()).partition(|p| self.keeps_one(p.from));
+        let all = rest
             .iter()
             .flat_map(|p| p.goods.iter().map(|c| (p.from, c.pick)));
         let list: Vec<_> = all.collect();
+        if list.is_empty() && !one.is_empty() {
+            self.note = ground::KEEP_ONE.into();
+            return Err(self.note.clone());
+        }
         self.take(h, &list, to)
+    }
+    /// The reward of a boss: one piece of it goes with the hero, so it is
+    /// never part of everything.
+    pub(in crate::gate) fn keeps_one(&self, from: Holder) -> bool {
+        matches!(from, Holder::Ground(at) if self.campaign.trophy_at(at).is_some())
     }
     /// The leader has walked up to a single thing: it is picked up at once.
     /// What cannot be carried stays, and the window says why.
@@ -231,11 +234,13 @@ impl Gate {
             true => Holder::Storage,
             false => self.campaign.party.lead.into(),
         };
-        // What was refused is in the note.
-        if let Ok(moved) = self.take(h, &all, to)
-            && let Some(l) = moved.done.first()
-        {
-            self.hear(Heard::Pick(Stuff::of(l.item)));
+        match self.take(h, &all, to).map(|moved| moved.done) {
+            Ok(done) if !done.is_empty() => {
+                self.hear(Heard::Pick(Stuff::of(done[0].item)));
+                // Some of it may have stayed.
+                self.answer_no();
+            }
+            _ => self.hear_no(),
         }
     }
     fn gather(&mut self, h: &Handle, list: &[(Holder, Pick)], to: Holder) -> Result<Moved, String> {

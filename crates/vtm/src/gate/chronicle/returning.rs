@@ -22,6 +22,10 @@ pub(in crate::gate) struct Return {
     pub orvus: bool,
 }
 impl Return {
+    /// The warning came too late.
+    pub fn delayed(&self) -> bool {
+        self.warning == Warning::Delayed
+    }
     pub fn sold(&self, shop: inventory::Stall) -> bool {
         match shop {
             inventory::Stall::Orvus => self.orvus,
@@ -120,7 +124,7 @@ impl Gate {
                 if let Some(sin) = sin {
                     // DA20 pp. 115, 123. Choosing to let people suffer is
                     // treated as a level-seven omission on this Road.
-                    self.conscience(sin);
+                    self.weigh(Person::Christof, sin);
                 }
                 self.log("Ecaterina has the fragment of Nod.".into());
             }

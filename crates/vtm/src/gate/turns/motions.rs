@@ -3,14 +3,16 @@
 use super::*;
 use vtm_game::{anim::player::LayerId, rpg::combat::world::body_key};
 
-mod paired;
+mod bite;
 mod pick;
+mod rise;
 mod signature;
-pub(in crate::gate) use paired::Release;
+pub(in crate::gate) use bite::Bite;
 pub(in crate::gate) use pick::Repertoire;
 pub(in crate::gate) use pick::cue;
 pub(in crate::gate) use pick::death;
 pub(super) use pick::impact;
+pub(in crate::gate) use rise::Release;
 pub(in crate::gate) use signature::caught;
 
 pub(super) fn attack_cues(weapon: Weapon, k: Attack) -> (&'static [&'static str], bool) {
@@ -83,9 +85,6 @@ impl Gate {
         } else {
             let (list, special) = attack_cues(weapon, k);
             emphasis = special;
-            if matches!(k, Attack::Feed(_)) {
-                words.push("feeding");
-            }
             if who == HERO && self.campaign.bag.lit && !special {
                 match (k, weapon) {
                     (Attack::Punch, _) => words.push("util_punch"),
@@ -224,7 +223,7 @@ impl Gate {
         }
         for id in std::mem::take(&mut self.waking.1) {
             if self.rising(id) == 0 {
-                paired::stand_up(h, id);
+                rise::stand_up(h, id);
             }
         }
         true

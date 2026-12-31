@@ -50,6 +50,8 @@ pub(super) struct JourneyAudit {
     /// Who led before the others were dressed.
     led: Option<Person>,
     ordered: Option<(u32, u16)>,
+    /// When the last purchase was clicked.
+    bought: u64,
     knight_trial: Option<(u32, Option<u64>)>,
     battles: u32,
     detour: u8,
@@ -151,12 +153,8 @@ impl JourneyAudit {
         if g.story.castle_ms > 0 {
             if self.skip {
                 press(input, Dik::ESCAPE, t);
-            } else if g.story.castle_ms > 1260
-                && let Some(art) = self.frame(if g.campaign.journey.room == Room::Place(73) {
-                    "beast"
-                } else {
-                    "fall"
-                })
+            } else if g.story.castle_ms > 9_400
+                && let Some(art) = self.frame("beast")
             {
                 return Ok(Some(art));
             }
@@ -327,7 +325,7 @@ impl JourneyAudit {
             && let Some(f) = self.frame("erik")
         {
             return Ok(Some(f));
-        } else if g.story.cell_ms > 3100
+        } else if g.story.originals.follows(Cue::SerenaCorpse)
             && let Some(f) = self.frame("cell-lever")
         {
             return Ok(Some(f));
@@ -401,6 +399,16 @@ impl JourneyAudit {
             return Ok(None);
         }
         self.lend_a_hand(g);
+        // This player never holds the Beast back.
+        if g.beast_rides() {
+            if g.beast_asks() {
+                if let Some(f) = self.frame("frenzy") {
+                    return Ok(Some(f));
+                }
+                keypress(g, input, Bind::End, t);
+            }
+            return Ok(None);
+        }
         if self.phase >= 49
             && g.phase == Phase::React
             && g.maneuver().fire().is_some()
@@ -600,6 +608,8 @@ impl JourneyAudit {
                 Phase::React => Dik::SPACE,
                 _ => return Ok(None),
             },
+            // A patrol can find the company in the moment the map is asked for.
+            Panel::Map => Dik::ESCAPE,
             _ => return Err(format!("Unexpected combat screen {:?}", g.shown_panel())),
         };
         control_key(g, input, key, t);
@@ -810,6 +820,9 @@ impl JourneyAudit {
         h: &Handle,
     ) -> Result<Option<String>, String> {
         self.steps += 1;
+        if let Some(frame) = super::trophy_shown(g).and_then(|name| self.frame(&name)) {
+            return Ok(Some(frame));
+        }
         if super::keep_trophy(g, input, tick)? {
             return Ok(None);
         }
@@ -1168,8 +1181,8 @@ impl JourneyAudit {
                 return self.interact(g, h, prague::Visit::Door(Room::Place(79)));
             }
         }
-        if self.advance_at_haven(g, h) {
-            return Ok(None);
+        if let Some(shot) = self.advance_at_haven(g, input, tick, h)? {
+            return Ok(shot);
         }
         let c = &g.campaign;
         if self.phase == 61 {
@@ -1242,7 +1255,16 @@ impl JourneyAudit {
         }
         // The combatant owns live wounds until the next level. Compare the
         // same values a save records even when playing straight through.
-        if c.bag != before.bag
+        // The one thing kept from Ahzra is offered up here.
+        let mut carried = before.bag.clone();
+        if let Some(first) = before.ground.iter().find(|p| p.one)
+            && !c.ground.iter().any(|p| p.one)
+            && let Some(&piece) = first.pieces.0.first()
+        {
+            carried.add(piece.item, 1);
+            carried.pieces.0.push(piece);
+        }
+        if c.bag != carried
             || g.hero().f.wounds != before.wounds
             || g.hero().f.bashing != before.bashing
             || c.training != before.training
@@ -1260,7 +1282,7 @@ impl JourneyAudit {
             return Err(format!(
                 "Return changed state in {}. Pack {}, wounds {:?} vs {:?}, willpower {} vs {}, floors {}, XP {} vs {}",
                 c.title(),
-                c.bag != before.bag,
+                c.bag != carried,
                 (g.hero().f.wounds, g.hero().f.bashing),
                 (before.wounds, before.bashing),
                 c.willpower,

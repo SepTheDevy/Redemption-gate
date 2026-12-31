@@ -51,12 +51,20 @@ impl Story {
         (msg, if n == 93 { v } else { self.toward(n, 93) })
     }
 }
+/// Hank's two sliding walls and where they rest once he has shown his stock.
+const WALLS: [(usize, Pos); 2] = [(54, [328., 968., -102.]), (53, [472., 856., -102.])];
+
 impl Gate {
     pub(in crate::gate) fn docks_scene(&self, r: &mut Running) {
+        let d = &self.campaign.journey.story.ny;
+        if self.campaign.journey.room == P(109) && d.hank {
+            for (wall, at) in WALLS {
+                world::place(r, wall, at);
+            }
+        }
         if self.campaign.journey.room != P(93) {
             return;
         }
-        let d = &self.campaign.journey.story.ny;
         for k in [126, 130, 131] {
             r.gone[k] = !d.ambush;
         }

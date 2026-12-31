@@ -43,6 +43,8 @@ pub enum Kind {
     React,
     Feed,
     Follow,
+    /// Willpower against a frenzy, or none.
+    Beast,
     /// A spell or a bond that Willpower can break.
     Bond,
     Gun,
@@ -54,7 +56,10 @@ pub enum Kind {
 impl Kind {
     /// The fight waits for the answer: numbers, Enter and a marked row.
     pub fn asks(self) -> bool {
-        matches!(self, Self::React | Self::Feed | Self::Follow | Self::Aim)
+        matches!(
+            self,
+            Self::React | Self::Feed | Self::Follow | Self::Beast | Self::Aim
+        )
     }
 }
 /// Which question it is. What a hand did to an older one counts no more.
@@ -278,9 +283,7 @@ fn react(g: &Gate) -> ChoiceView {
     let mut v = ChoiceView::new(g, Kind::React).of(g, g.current());
     let who = g.current();
     let k = g.maneuver();
-    let foe = g.offense(who, k, HERO);
-    let mut hero = g.profile(HERO);
-    g.charm_protection(HERO, k.ranged(), &mut hero);
+    let (foe, hero) = g.oncoming();
     let dice = foe.attack_pool(k);
     let what = dice::attack_name(k, g.units[who].attack_weapon());
     v.head = format!("attacks {}. {what}, ", g.hero().name());
@@ -292,10 +295,13 @@ fn react(g: &Gate) -> ChoiceView {
     } else {
         format!("{dice} dice at {}.", k.difficulty(foe, hero))
     };
-    if k.damage_pool(foe, 1) > 0 {
-        let kind = k.enchanted_damage(foe, hero, 1).label();
-        v.head += &format!(" {} {kind} damage.", k.damage_pool(foe, 1));
-    }
+    let kind = k.enchanted_damage(foe, hero, 1).label();
+    v.head += &match dice::hit_dice(k, foe, hero) {
+        (0, 0) => String::new(),
+        (0, sure) => format!(" {sure} {kind} damage, no roll."),
+        (n, 0) => format!(" {n} {kind} damage."),
+        (n, sure) => format!(" {n} dice and {sure} sure {kind} damage."),
+    };
     v.head += risk(k);
     let free = g.guards_free();
     if free {
@@ -557,6 +563,22 @@ fn late(g: &Gate, k: Attack, to: usize) -> &'static str {
     }
 }
 
+/// The Beast has the turn and waits for a word.
+fn beast(g: &Gate) -> ChoiceView {
+    let mut v = ChoiceView::new(g, Kind::Beast).of(g, HERO);
+    v.head = g.beast_head();
+    let will = Action::Plan(Plan::Will);
+    let hold = Row::new(plan_icon(Plan::Will, Item::Sword), "Hold it back", will)
+        .say(g.rein_words().into())
+        .cost(Some(Cost::Will(1)), "1 Willpower");
+    let mut rage = Row::new("bloodRageIcon", g.beast_free(), Action::End)
+        .say(g.beast_plan())
+        .cost(None, "no cost");
+    rage.apart = true;
+    v.rows = vec![hold, rage];
+    v
+}
+
 /// A spell and the blood oath can hold at the same time. Each gets its row.
 fn bond(g: &Gate) -> Option<ChoiceView> {
     let mut v = ChoiceView::new(g, Kind::Bond);
@@ -673,6 +695,11 @@ pub(in crate::gate) fn view(g: &Gate, s: &Shared) -> Option<ChoiceView> {
     }
     let mut v = if g.phase == Phase::React {
         react(g)
+    } else if g.beast_asks() {
+        beast(g)
+    } else if g.beast_rides() {
+        // No weapon and no plan can be chosen before the turn is over.
+        return None;
     } else if let Panel::Feeding(src) = g.panel {
         feed(g, src)?
     } else if let Panel::Targeting(i, k, _) = g.panel {
@@ -764,6 +791,13 @@ pub(in crate::gate) fn tip(g: &Gate, v: &ChoiceView, id: Id) -> Option<Tip> {
             ))],
             None => vec![Say::Text("You keep your turn.".into())],
         },
+        Action::End if v.kind == Kind::Beast => vec![Say::Text(
+            "The Beast uses what is in the hand. It spends no blood, Willpower or ammunition."
+                .into(),
+        )],
+        Action::Plan(Plan::Will) if v.kind == Kind::Beast => {
+            vec![Say::Text(g.rein_story().into())]
+        }
         Action::End | Action::Close | Action::Drink(_) | Action::WoundBite => vec![],
         Action::Compose(Edit::Remove(_)) => vec![Say::Text("A click takes it out again.".into())],
         Action::Compose(Edit::Declare) => vec![Say::Text("All moves, from left to right.".into())],

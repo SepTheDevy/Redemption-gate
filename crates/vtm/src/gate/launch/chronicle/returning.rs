@@ -90,6 +90,23 @@ impl JourneyAudit {
         let id = g.map.control_links.get(&id).copied().unwrap_or(id);
         g.act(h, Action::Site(id));
         self.routes += 1;
+        if let Event(key) = visit
+            && let Some(u) = g.units.iter().find(|u| u.key == key)
+        {
+            log::debug!(
+                "route {} to {visit:?} at {:?}: {} at {:?}, cell {}, engaged {}, sight {}, hero {:?}, walk {}, {}",
+                self.routes,
+                g.sites[id].at,
+                u.name(),
+                u.at,
+                u.cell,
+                u.engaged,
+                g.map.sight(h, g.hero().at, u.at),
+                g.hero().at,
+                g.walk.is_some(),
+                g.note
+            );
+        }
         // The place may belong to somebody who said his part and looks away.
         // Then no talk opens there and the party has to go for him.
         if g.walk.is_none()
@@ -195,16 +212,19 @@ impl JourneyAudit {
                 return Ok(Some(f));
             }
             if self.detour == 1 {
-                let row = g
-                    .unique(v)
-                    .filter(|&item| g.in_stock(v, item))
+                let item = g.unique(v).filter(|&item| g.in_stock(v, item));
+                let row = item
                     .and_then(|item| g.rows(v).iter().position(|w| w.0 == item))
                     .ok_or("Missing unique item")?;
+                // The monastery can already have given another copy.
+                let held = item.map_or(0, |item| g.campaign.bag.count(item));
+                self.ordered = Some((0, held + 1));
                 click_action(g, input, Action::Trade(row, false), t)?;
                 self.detour = 2;
                 return Ok(None);
             }
-            let kept = |item| !g.in_stock(v, item) && g.campaign.bag.count(item) == 1;
+            let due = self.ordered.map_or(1, |(_, held)| held);
+            let kept = |item| !g.in_stock(v, item) && g.campaign.bag.count(item) == due;
             if !g.unique(v).is_some_and(kept) || s.city.stock != 1 {
                 return Err(format!("Stock drift {}", g.note));
             }

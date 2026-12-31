@@ -140,6 +140,12 @@ pub(in crate::gate) fn shown(all: &[Entry], hide: bool) -> impl Iterator<Item = 
     all.iter().filter(move |e| !hide || !e.done)
 }
 
+/// A short number for the goals that are finished. The merchants get new goods
+/// whenever it changes.
+pub(in crate::gate) fn finished(c: &Campaign) -> u16 {
+    stamp(goals(c).iter().filter(|e| e.done).map(|e| e.title))
+}
+
 fn goals(c: &Campaign) -> Vec<Entry> {
     // From the last to the first, then the open ones move to the front.
     let mut all: Vec<_> = if c.vitae().is_some() {
@@ -484,6 +490,15 @@ impl Gate {
                     "{name} {dots}. {}",
                     training::known(path, dots).join(" ")
                 ));
+            }
+            all.push(e);
+            let mut e = note("Humanity")
+                .head(self.hero().name())
+                .line(format!("Humanity {} of 10", v.humanity));
+            e = s.road_words().into_iter().fold(e, Entry::line);
+            let deeds = s.road_history();
+            if !deeds.is_empty() {
+                e = deeds.into_iter().fold(e.head("History"), Entry::line);
             }
             all.push(e);
             all.push(

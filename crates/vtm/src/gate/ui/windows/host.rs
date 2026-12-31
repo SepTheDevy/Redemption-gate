@@ -55,6 +55,9 @@ impl Gate {
         if let Some(Err(why)) = &done {
             self.note.clone_from(why);
             self.hear_no();
+        } else if done.is_some() && self.note != before {
+            // Of many things some may have stayed.
+            self.answer_no();
         }
         self.windows_heard(&before, matches!(done, Some(Err(_))));
         done.is_some()

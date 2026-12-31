@@ -4,6 +4,7 @@ use super::*;
 use crate::gate::{
     Site, SiteKind,
     chronicle::Commission,
+    humanity::HUMANITY,
     keys::Bind,
     prague,
     ui::{
@@ -549,6 +550,26 @@ fn study(t: &mut Table) {
     (t.g.units[0].f.wounds, t.g.units[0].f.aggravated) = (0, 0);
     lit(t);
 }
+/// A long road with every kind of line that its history can hold.
+pub(super) fn road(g: &mut Gate) {
+    use crate::gate::{Person, humanity::Cause};
+    let c = &mut g.campaign;
+    c.journey.night.defeated = (0..400).collect();
+    c.journey.vitae = Some(Vitae::christof(true));
+    c.journey.oath = Some(true);
+    for (cause, change) in [
+        (Cause::Companion, -1),
+        (Cause::Convent, 0),
+        (Cause::Reliquary, 0),
+        (Cause::Watch, -1),
+        (Cause::Knight, -1),
+        (Cause::Heart, -3),
+        (Cause::Lucretia, 0),
+    ] {
+        c.mark(Person::Christof, cause, change);
+    }
+    c.raise_road().expect("a dot can be paid");
+}
 fn chosen(t: &mut Table) {
     study(t);
     for n in 0..3 {
@@ -564,6 +585,25 @@ const SHOTS: &[Shot] = &[
     ("sheet-new", "world", Fill::Plain, sheet),
     ("sheet-learn", "world", Fill::Full, study),
     ("sheet-chosen", "world", Fill::Full, chosen),
+    ("sheet-road", "world", Fill::Full, |t| {
+        road(&mut t.g);
+        lit(t);
+        let row = Id::Row(List::Traits, HUMANITY as u32);
+        // A large interface shows it further down.
+        for _ in 0..40 {
+            if has(t, row) {
+                break;
+            }
+            let spots = t.g.ui.spots.iter();
+            let shown = spots.map(|s| s.id);
+            let mut rows = shown.filter(|id| matches!(id, Id::Row(List::Traits, _)));
+            let any = rows.next().expect("the sheet has rows");
+            t.over(any);
+            t.wheel(-1.);
+            t.wait(200);
+        }
+        t.rest(row);
+    }),
     ("sheet-fight", "world fight", Fill::Full, lit),
     ("sheet-blood", "world", Fill::Full, |t| {
         coffin(&mut t.g);

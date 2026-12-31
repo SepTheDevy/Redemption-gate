@@ -289,6 +289,31 @@ pub fn opening_in(
     })
 }
 
+/// How near to the plane of an opening an eye stands in it.
+const SILL: f64 = 1.0;
+
+/// Whether an eye stands in an opening. All four corners are beside or behind it there, so neither the facing test
+/// nor the projection would find the room that it is about to enter.
+fn stands_in(eye: [f64; 3], p: &WalkPortal) -> bool {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let sub = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let (n, c) = (p.normal.map(f64::from), p.corners.map(|c| c.map(f64::from)));
+    if dot(sub(eye, c[0]), n).abs() > SILL {
+        return false;
+    }
+    // How far inside each edge it is. The sign only tells which way round the corners are listed.
+    let inside: [f64; 4] = std::array::from_fn(|i| {
+        let edge = sub(c[(i + 1) % 4], c[i]);
+        let inward = [
+            n[1] * edge[2] - n[2] * edge[1],
+            n[2] * edge[0] - n[0] * edge[2],
+            n[0] * edge[1] - n[1] * edge[0],
+        ];
+        dot(sub(eye, c[i]), inward) / dot(inward, inward).sqrt()
+    });
+    inside.iter().all(|v| *v >= -SILL) || inside.iter().all(|v| *v <= SILL)
+}
+
 /// The facing test of a portal: the camera is on the portal's side of its plane, the portal's normal
 /// does not lie within φ/2 of the view direction, and its opening in the whole camera rectangle is not empty.
 /// Rev 8: both products are sums of the component products in the order y, x, z without rounding between them; the
@@ -411,6 +436,44 @@ pub fn tactical_walk_in(
     scratch.seen = seen;
 }
 
+/// A film lens may stand in a room that no opening joins to the people it shows. Each of `people` is a room and
+/// the place of a head in it. When the walk of `cam` has not reached that place, the room gets the whole view, and
+/// so does everything that can be seen from there.
+pub fn show_people_in(
+    portals: &[Vec<WalkPortal>],
+    cam: &WalkCamera,
+    people: &[(usize, [f32; 3])],
+    scratch: &mut WalkScratch,
+    list: &mut Vec<(usize, CameraRect)>,
+) {
+    let clip = WorldToClip::of(cam);
+    let (half, centre) = (cam.view.half_sizes(), cam.view.centre());
+    let mut around = Vec::new();
+    for &(room, head) in people {
+        if room >= portals.len() {
+            continue;
+        }
+        let c = clip.corner(head);
+        let on = |v: f64, half: f32, centre: f64| (v / c[2] * f64::from(half) + centre) as f32;
+        let x = on(c[0], half.0, centre.0).clamp(cam.view.x0, cam.view.x1);
+        let y = on(-c[1], half.1, centre.1).clamp(cam.view.y0, cam.view.y1);
+        let reached = |&(s, r): &(usize, CameraRect)| {
+            s == room && (r.x0..=r.x1).contains(&x) && (r.y0..=r.y1).contains(&y)
+        };
+        if c[2] <= PORTAL_NEAR || list.iter().any(reached) {
+            continue;
+        }
+        let from = head.map(f64::from);
+        tactical_walk_in(portals, room, from, cam.view, scratch, &mut around);
+        for &(s, view) in &around {
+            match list.iter_mut().find(|e| e.0 == s) {
+                Some(e) => e.1 = view,
+                None => list.push((s, view)),
+            }
+        }
+    }
+}
+
 /// [`sector_walk`] into `list` (its old contents replaced) with the lists of `scratch`.
 pub fn sector_walk_in(
     portals: &[Vec<WalkPortal>],
@@ -463,19 +526,24 @@ impl Walk<'_> {
             if !p.enabled || p.target >= self.slot.len() {
                 continue;
             }
-            let seen = match self.facing[s][pi] {
-                Some(f) => f,
-                None => {
-                    let f = faces_in(self.cam, p, self.opening);
-                    self.facing[s][pi] = Some(f);
-                    f
+            let open = if stands_in(self.cam.frame.pos, p) {
+                rect
+            } else {
+                let seen = match self.facing[s][pi] {
+                    Some(f) => f,
+                    None => {
+                        let f = faces_in(self.cam, p, self.opening);
+                        self.facing[s][pi] = Some(f);
+                        f
+                    }
+                };
+                if !seen {
+                    continue;
                 }
-            };
-            if !seen {
-                continue;
-            }
-            let Some(open) = opening_in(self.cam, &p.corners, &rect, self.opening) else {
-                continue;
+                let Some(open) = opening_in(self.cam, &p.corners, &rect, self.opening) else {
+                    continue;
+                };
+                open
             };
             let t = p.target;
             match self.slot[t] {
@@ -537,6 +605,55 @@ mod tactical_tests {
     }
 
     #[test]
+    fn an_eye_in_a_doorway_sees_the_next_room() {
+        let door = |target, side: f32| WalkPortal {
+            corners: [
+                [-50., 192., 0.],
+                [50., 192., 0.],
+                [50., 192., 180.],
+                [-50., 192., 180.],
+            ],
+            normal: [0., side, 0.],
+            enabled: true,
+            target,
+        };
+        let map = [vec![door(1, 1.)], vec![door(0, -1.)]];
+        let rect = CameraRect::from_size(0, 0, 1280, 720);
+        let look = |start: usize, at: [f64; 3], way: f64| {
+            let cam = WalkCamera {
+                frame: CameraFrame {
+                    pos: at,
+                    right: [-way, 0., 0.],
+                    forward: [0., -way, 0.],
+                    up: [0., 0., 1.],
+                },
+                view: rect,
+                lens: Lens {
+                    fov_deg: 34.,
+                    near: 1.,
+                    far: 5000.,
+                },
+            };
+            sector_walk(&map, start, &cam)
+        };
+        // The lens glides out of room 0 into room 1 and looks ahead. The step into the new room may be noticed late.
+        let ways = [
+            30., 5., 1.5, 0.9, 0.1, 0.02, 0.01, 0.005, 1e-4, 0., -1e-4, -0.005, -0.3,
+        ];
+        for d in ways {
+            let list = look(0, [3., 192. + d, 111.], 1.);
+            assert_eq!(list.len(), 2, "{d}");
+            assert_eq!(list[1].0, 1);
+            if d < 5. {
+                assert_eq!(list[1].1, list[0].1, "{d}");
+            }
+        }
+        // In front of the wall beside the doorway, and far behind it, nothing is open.
+        assert_eq!(look(0, [60., 192., 111.], 1.).len(), 1);
+        assert_eq!(look(0, [3., 192. - 4., 111.], 1.).len(), 1);
+    }
+
+    #[test]
     fn high_lens_sees_only_rooms_connected_to_the_character_through_open_portals() {
         let link = |y: f32, target, enabled| WalkPortal {
             corners: [[-4., y, -4.], [4., y, -4.], [4., y, 4.], [-4., y, 4.]],
@@ -558,6 +675,34 @@ mod tactical_tests {
         };
         let mut scratch = WalkScratch::default();
         let mut visible = vec![];
+        // A film lens in room 2 looks forward over the wall into rooms 0 and 1. Nothing leads there from it.
+        let lens = WalkCamera {
+            frame: CameraFrame {
+                pos: [0., -14., 0.],
+                right: [1., 0., 0.],
+                forward: [0., 1., 0.],
+                up: [0., 0., 1.],
+            },
+            view: rect,
+            lens: Lens {
+                fov_deg: 60.,
+                near: 0.1,
+                far: 16384.,
+            },
+        };
+        let mut film = |people: &[(usize, [f32; 3])]| {
+            sector_walk_in(&map, 2, &lens, &mut scratch, &mut visible);
+            assert_eq!(visible.len(), 1);
+            show_people_in(&map, &lens, people, &mut scratch, &mut visible);
+            visible.iter().map(|e| e.0).collect::<Vec<_>>()
+        };
+        assert_eq!(film(&[]), [2]);
+        assert_eq!(film(&[(2, [0., -12., 0.])]), [2]);
+        assert_eq!(film(&[(0, [0., -40., 0.]), (9, [0.; 3])]), [2]);
+        let mut both = film(&[(0, [0.; 3]), (1, [0., 14., 0.])]);
+        both.sort_unstable();
+        assert_eq!(both, [0, 1, 2]);
+        assert!(visible.iter().all(|e| e.1 == rect));
         for (opened, expected) in [(false, 3), (true, 4), (false, 3)] {
             map[1][0].enabled = opened;
             tactical_walk_in(&map, 0, [0.; 3], rect, &mut scratch, &mut visible);

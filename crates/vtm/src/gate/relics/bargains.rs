@@ -347,7 +347,7 @@ impl Gate {
         &mut self.units[i].condition.relics.bargains
     }
     /// This bargain is at work on this hero and gives what it promises.
-    fn bargain(&self, i: usize, b: Bargain) -> bool {
+    pub(in crate::gate) fn bargain(&self, i: usize, b: Bargain) -> bool {
         self.bargains_on(i).any(|x| x == b)
     }
     /// Its price counts for this hero, whether it is still worn or not.
@@ -434,6 +434,10 @@ impl Gate {
         }
         lines.push(format!("The Moneylender   /   {left} of {LOANS} left"));
     }
+    /// How often he has paid for this hero in the fight at hand.
+    pub(in crate::gate) fn loans(&self, i: usize) -> u8 {
+        self.pact(i).loans
+    }
     /// The fight is over and he wants his blood back.
     fn settle_debt(&mut self, i: usize) {
         let owed = DEBT * self.pact(i).loans;
@@ -466,7 +470,8 @@ impl Gate {
     }
 
     // Both Ends of the Candle.
-    fn candle_burns(&self, i: usize) -> bool {
+    /// The round of the second turn. The one after it has none.
+    pub(in crate::gate) fn candle_burns(&self, i: usize) -> bool {
         i < self.team() && self.pact(i).candle > 0 && self.pact(i).candle == self.round
     }
     /// The round after the second turn, without a turn and without a defence.
@@ -537,6 +542,17 @@ impl Gate {
         let m = self.pact(i);
         m.left > 0 || m.last > 0 && m.last == self.round
     }
+    /// In how many rounds, this one included, the muzzle still takes every
+    /// defence. This round counts beside the turns to come once the hero's
+    /// turn in it is over, or when the wound came in the middle of it.
+    pub(in crate::gate) fn rage_rounds(&self, i: usize) -> u8 {
+        if i >= self.team() || !self.raging(i) {
+            return 0;
+        }
+        let m = self.pact(i);
+        let over = m.fresh || m.last == self.round || self.units[i].acted;
+        m.left + u8::from(over)
+    }
     /// Wounds cost this hero no dice.
     pub(in crate::gate) fn numb(&self, i: usize) -> bool {
         i < self.team() && self.raging(i) && self.bargain(i, Bargain::Muzzle)
@@ -567,7 +583,7 @@ impl Gate {
 
     // Sworn Enemy.
     /// The sworn foe of this hero, as long as it stands and fights.
-    fn sworn(&self, i: usize) -> Option<usize> {
+    pub(in crate::gate) fn sworn(&self, i: usize) -> Option<usize> {
         let key = self.pact(i).sworn?;
         (self.team()..self.units.len()).find(|&n| {
             let u = &self.units[n];

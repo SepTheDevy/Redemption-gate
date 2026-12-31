@@ -1,7 +1,6 @@
 //! Source flags 30–33. The rebels and the revenants have independent regions.
 //! The last door is latched by the death event, never by entering its room.
 use super::*;
-use vtm_game::camera::path;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -64,6 +63,20 @@ impl Story {
         }
     }
 }
+/// VYC3_25_1 walks the camera through the iron doors for this long. The Vozhd
+/// rises when it stops, and the player gets the party back three seconds later.
+const DOORS: u32 = 8_170;
+/// The original turns the iron doors for 14 seconds. Here they stand open when the fight begins.
+const HINGES: f64 = 11.;
+
+/// Swing both halves of the iron doors about their hinges.
+fn part(r: &mut Running, seconds: f64) {
+    for (key, turn) in [(104, -135.), (105, 135.)] {
+        let hinge = [if key == 104 { 384. } else { 64. }, -1344., -244.];
+        r.sim.rotate_about(key, 1, hinge, [0., 0., turn], seconds);
+    }
+}
+
 impl Gate {
     pub(in crate::gate) fn castle_scene(&self, r: &mut Running) {
         let a = &self.campaign.journey.story.castle;
@@ -71,7 +84,9 @@ impl Gate {
             P(70) => r.gone[17..20].fill(false),
             P(72) => r.gone[190] = a.tome,
             P(73) => {
-                if !a.door {
+                if a.door {
+                    part(r, 0.01);
+                } else {
                     r.gone[106] = true;
                 }
             }
@@ -131,8 +146,12 @@ impl Gate {
         match cue {
             Cue::MountainMob => a.mob = true,
             Cue::Revenants => a.guards = true,
+            // The original's script has brought the hall down by now.
             Cue::CastleFall if !a.fallen => {
-                self.story.castle_ms = 1;
+                self.log("Vyšehrad".into());
+                let mut next = self.snapshot();
+                next.journey.story.castle.fallen = true;
+                self.reload = Some(next);
                 return true;
             }
             _ => return false,
@@ -151,31 +170,9 @@ impl Gate {
         }
         true
     }
-    pub(in crate::gate) fn castle_shot(&mut self, h: &Handle, line: usize) {
-        // Leave the party's tactical and checkpoint positions intact during the close-up.
-        if line == 1
-            && let Some(chris) = self
-                .units
-                .iter()
-                .find(|u| u.person == Some(Person::Christof))
-        {
-            h.run(|r, _| world::place(r, chris.key, [65., 2440., -160.]));
-        }
-        if matches!(line, 2 | 4 | 8 | 16 | 18) {
-            self.opening_sound("explosion_firey", [416., 2112., -156.], 0.20);
-        }
-        if line == 10
-            && let Some(id) = h.run(|r, _| r.guid(48))
-        {
-            Self::cast_motion(h, id, "special1", false);
-        }
-        if line == 11 {
-            self.opening_sound("rumble_earth_02", [224., 2440., -160.], 0.23);
-        }
-    }
+    /// The iron doors open and the Vozhd rises behind them.
     pub(in crate::gate) fn castle_tick(&mut self, h: &Handle, dt: u32, skip: bool) {
-        let door = self.campaign.journey.room == P(73);
-        let duration = if door { 2850 } else { 2400 };
+        let duration = DOORS + 3000;
         let old = self.story.castle_ms;
         let now = if skip {
             duration
@@ -183,55 +180,20 @@ impl Gate {
             old.saturating_add(dt).min(duration)
         };
         self.story.castle_ms = now;
-        if door {
-            if old == 1 {
-                h.run(|r, i| {
-                    r.gone[106] = false;
-                    let shot = path::load(&i.res, &i.fs, b"VYC3VozhdIntro.ncp");
-                    r.camera.play_path(
-                        shot,
-                        1.,
-                        path::PathCaller {
-                            instance: 0,
-                            viewer: 0,
-                        },
-                    );
-                });
-                self.opening_sound("rumble_earth_02", [224., -1352., -432.], 0.25);
-            }
-            if old < 1230 && now >= 1230 {
-                if let Some(id) = h.run(|r, _| r.guid(106)) {
-                    Self::cast_motion(h, id, "special1", false);
-                }
-                self.opening_sound("vozhd_idle_02", [248., -280., -448.], 0.27);
-            }
-        } else {
-            if old == 1 {
-                self.opening_sound("rumble_earth_02", self.hero().at, 0.22);
-                h.run(|r, i| {
-                    let shot = path::load(&i.res, &i.fs, b"VysChrisLookAtAnezka.ncp");
-                    r.camera.play_path(
-                        shot,
-                        1.,
-                        path::PathCaller {
-                            instance: 0,
-                            viewer: 0,
-                        },
-                    );
-                });
-            }
-            if old < 810 && now >= 810 {
-                self.opening_sound("explosion_huge_stereo", self.hero().at, 0.28);
-            }
-            // Move the five pieces of the broken wall only in the collapse shot.
+        if old == 1 {
             h.run(|r, _| {
-                for (j, k) in [44, 51, 52, 53, 54].into_iter().enumerate() {
-                    let mut p = r.world.things[k].position;
-                    let t = (now as f32 - 530. - j as f32 * 110.).max(0.) / 1000.;
-                    p[2] = (400. - 460. * t * t).max(-320.);
-                    world::place(r, k, p);
-                }
+                r.gone[106] = false;
+                part(r, HINGES);
             });
+            Self::story_path(h, b"VYC3VozhdIntro.ncp", Some(DOORS));
+            self.opening_sound("rumble_earth_02", [224., -1352., -432.], 0.25);
+        }
+        if old < DOORS && now >= DOORS && !skip {
+            if let Some(id) = h.run(|r, _| r.guid(106)) {
+                // It has no gesture of its own to greet the company with.
+                Self::cast_motion(h, id, "claw", false);
+            }
+            self.opening_sound("vozhd_idle_02", [248., -280., -448.], 0.27);
         }
         if now < duration {
             return;
@@ -239,12 +201,7 @@ impl Gate {
         self.story.castle_ms = 0;
         self.release_shot(h);
         let mut next = self.snapshot();
-        if door {
-            next.journey.story.castle.door = true;
-        } else {
-            next.journey.story.castle.fallen = true;
-            self.log("Vyšehrad".into());
-        }
+        next.journey.story.castle.door = true;
         self.reload = Some(next);
     }
 }

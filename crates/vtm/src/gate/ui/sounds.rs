@@ -156,6 +156,13 @@ impl Default for Sounds {
         }
     }
 }
+/// Whether money was missing. It has two names in this game.
+pub fn broke(why: &str) -> bool {
+    matches!(
+        why,
+        "Not enough money." | "Not enough silver." | "Not enough cash."
+    )
+}
 impl Sounds {
     /// Asks for a sound in this frame. Twice the same is once.
     pub fn hear(&mut self, sound: Sound) {
@@ -278,8 +285,7 @@ impl Sounds {
     /// Something was asked for that does not work.
     pub fn refused(&mut self, why: &str) {
         self.hear(match why {
-            // Money has two names in this game.
-            "Not enough money." | "Not enough silver." | "Not enough cash." => Sound::Broke,
+            _ if broke(why) => Sound::Broke,
             super::hotbar::LOCKED => Sound::Locked,
             _ => Sound::No,
         });
@@ -373,6 +379,7 @@ impl Gate {
     /// Asks for the sound that goes with the refusal in the word line.
     pub(in crate::gate) fn hear_no(&mut self) {
         self.ui.sounds.refused(&self.note);
+        self.answer_no();
     }
     /// Asks for a sound of the interface in this frame.
     pub(in crate::gate) fn hear(&mut self, sound: Sound) {

@@ -136,15 +136,6 @@ pub(super) fn top(g: &Gate, i: usize) -> Top {
     }
 }
 
-/// A rounds note such as "2 rounds".
-fn rounds(n: Option<u8>) -> String {
-    match n {
-        Some(1) => "1 round".into(),
-        Some(n) => format!("{n} rounds"),
-        None => String::new(),
-    }
-}
-
 /// The lines of the fight, with their figures for the tooltips.
 fn fight(g: &Gate, i: usize) -> Vec<(&'static str, String, Option<Figure>)> {
     let d = g.dossier(i);
@@ -193,7 +184,7 @@ pub(super) fn blocks(g: &Gate, i: usize) -> Vec<Block> {
             key,
             icon: Some(s.icon),
             name: s.name.into(),
-            value: rounds(s.rounds),
+            value: s.lasts.short(),
         }));
     }
     let lines = fight(g, i);
@@ -331,7 +322,7 @@ pub(super) fn tip(g: &Gate, id: Id) -> Option<Tip> {
             made(
                 s.name.into(),
                 "On it now",
-                [s.text.clone(), rounds(s.rounds)],
+                [s.text.clone(), s.lasts.words().unwrap_or_default()],
             )
         }
         FIGHT..TRAIT => {

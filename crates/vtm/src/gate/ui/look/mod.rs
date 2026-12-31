@@ -40,7 +40,7 @@ mod tip;
 pub(super) mod words;
 
 pub(in crate::gate) use bar::{Dues, Power};
-pub(in crate::gate) use button::{Button, Size, Tab};
+pub(in crate::gate) use button::{Button, Medal, Size, Tab};
 // Some of these wait for the windows of the items.
 #[allow(unused_imports)]
 pub(in crate::gate) use cell::{CELL, Item, Note, PITCH, PRICED, Shine, WORN};

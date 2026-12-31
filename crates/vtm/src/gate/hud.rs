@@ -157,17 +157,37 @@ impl Gate {
         let mut spots = self.begin_picture(layout.pixels);
         let mut c = Canvas::new(assets, view);
         let cursor = c.cursor;
+        if self.departs() {
+            c.rect(c.whole(), 0xff00_0000);
+            self.hud.clear_hover();
+            self.hud.pointer.kind = None;
+            c.finish(&mut self.hud.zones, &mut self.hud.places);
+            self.take_spots(spots);
+            return true;
+        }
         // The editor pauses the arrival fade. Never grade a room through
         // a frozen, translucent loading curtain. Resume it on return to play.
         if self.story.threshold_ms > 0 && self.panel == Panel::World && !self.lab.preview {
             let alpha = 155 * self.story.threshold_ms / 900;
             c.rect(c.whole(), (alpha << 24) | 0x100d17);
+        } else if let Some(veil) = self.story.veil()
+            && !self.lab.preview
+            && !self.cinematic()
+            && self.panel == Panel::World
+        {
+            // The world after a scene comes back as the scene came.
+            c.rect(c.whole(), veil);
         }
+        self.script_veil(&mut c);
         if self.lab.preview || self.cinematic() {
             if self.lab.preview {
                 self.light_panel(&mut c);
                 c.anchor(0, 0);
             } else {
+                self.matte(&mut c);
+                if let Some(dark) = self.story.dark() {
+                    c.rect(c.whole(), dark);
+                }
                 self.show_scene(&mut c);
             }
             c.anchor(0, 0);
@@ -181,7 +201,14 @@ impl Gate {
             self.paint_over(&mut c, &mut spots);
             c.finish(&mut self.hud.zones, &mut self.hud.places);
             self.take_spots(spots);
-            let shown = !self.lab.preview || !self.lab.hidden;
+            // In a film the pointer rests with the hand.
+            let still = !self.lab.preview
+                && self.subtitled()
+                && self.story.shop.is_none()
+                && self.panel == Panel::World
+                && !self.story.talk.as_ref().is_some_and(|t| t.waiting)
+                && self.ui.screen.windows.talk.awake() == 0.;
+            let shown = !still && (!self.lab.preview || !self.lab.hidden);
             let kind = if self.backdrop().is_some() {
                 self.pointer_kind()
             } else {
@@ -398,6 +425,7 @@ impl Gate {
             Phase::Player if self.rules.surprise.is_some() => "Ambush",
             Phase::Enemy if self.rules.enemy_ambush.is_some() => "Ambush",
             Phase::Enemy if self.units[self.current()].unseen() => "Unseen",
+            Phase::Player if self.beast_rides() => self.beast_title(HERO),
             Phase::Player if self.late_action() => "Celerity",
             Phase::Player if self.rules.extra.is_some() => "Follow-up",
             Phase::React => "Defense",
@@ -1278,7 +1306,8 @@ impl Gate {
             );
         }
         let affliction = hero.hostile().spell;
-        let release = affliction.is_some() && self.can_plan(Plan::Will);
+        let ridden = self.beast_rides();
+        let release = (ridden || affliction.is_some()) && self.can_plan(Plan::Will);
         c.zone(
             wp,
             if release {
@@ -1292,7 +1321,9 @@ impl Gate {
             format!("Willpower    {} / 6", self.campaign.willpower),
             vec![
                 self.campaign.recovery_hint(),
-                if release {
+                if release && ridden {
+                    self.rein_story().into()
+                } else if release {
                     self.binding_hint()
                 } else {
                     "Choose how to spend Willpower.".into()

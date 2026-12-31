@@ -388,6 +388,25 @@ fn marked_ground_strikes_whoever_stays() {
     }
 }
 
+/// The fire is his weapon, so it frightens whoever stands in it. Whoever has
+/// left the circle has nothing to fear.
+#[test]
+fn fire_from_below_wakes_the_red_fear_in_whoever_it_meets() {
+    let (mut g, h) = met(Etrius, APART, [300., 0., 0.], 2);
+    g.portend();
+    let p = *g.omens().next().expect("announced").1;
+    let there = g.units[..2].iter().position(|u| p.covers(u.at)).unwrap();
+    assert!(turn(&mut g, &h, 2));
+    let stirred = [0, 1].map(|i| g.units[i].condition.beast.cause());
+    assert_eq!((stirred[there], stirred[1 - there]), (Some(2), None));
+
+    let (mut g, h) = met(Etrius, APART, [300., 0., 0.], 2);
+    g.portend();
+    g.units[there].at = [-600., -500., 0.];
+    assert!(turn(&mut g, &h, 2));
+    assert!((0..2).all(|i| g.units[i].condition.beast.empty()));
+}
+
 #[test]
 fn a_blow_that_was_announced_can_be_stopped() {
     // Held or thrown down, a boss loses it.

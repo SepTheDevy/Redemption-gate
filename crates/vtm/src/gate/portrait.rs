@@ -9,7 +9,7 @@ use super::{
     },
     *,
 };
-use crate::scene3d::{self, MenuView, SceneFrame, World3d};
+use crate::scene3d::{self, Lamps, MenuView, SceneFrame, World3d};
 use render::{
     device::RenderDevice,
     world3d::projection::{CameraFrame, CameraRect, Lens, project},
@@ -18,7 +18,11 @@ use std::{
     collections::HashMap,
     sync::atomic::{AtomicU64, Ordering},
 };
-use vtm_game::anim::{clip::ClipLibrary, motion, pose::clip_pose};
+use vtm_game::anim::{
+    clip::ClipLibrary,
+    motion,
+    pose::{bare_head, clip_pose},
+};
 use vtm_game::world::orient::matrix_of_euler;
 
 pub(super) const PREVIEW: [i32; 4] = [338, 153, 246, 352];
@@ -43,6 +47,8 @@ pub(super) enum Face {
     Companion(Person),
     Figure(Person),
     Anezka,
+    /// Somebody of this room who only speaks, by the key of the figure.
+    Cast(usize),
 }
 impl Unit {
     pub(super) fn portrait(&self) -> Face {
@@ -56,6 +62,34 @@ impl Unit {
             _ => self.kind.into(),
         }
     }
+}
+impl Kind {
+    /// The foes who also speak in the scenes. Their portrait shows the face, as it does for everybody who
+    /// speaks. The others are known by their armour and their weapons.
+    pub(super) fn speaks(self) -> bool {
+        use Resident::*;
+        matches!(
+            self,
+            Self::Ahzra
+                | Self::Resident(
+                    Allatius
+                        | Ardan
+                        | Etrius
+                        | Lucretia
+                        | ModernOrsi
+                        | Underprince
+                        | Vaclav
+                        | Virstania
+                )
+        )
+    }
+}
+/// The bone that the motions call the head, or -1. A face in a wall has no such name for its own.
+pub(super) fn head_bone(model: &vtm_formats::nod::Nod, set: &vtm_formats::nms::MotionSet) -> i32 {
+    if let Some([head, _]) = bare_head(model, set) {
+        return head as i32;
+    }
+    vtm_formats::nms::attach_id(b"Head").map_or(-1, |id| set.attach_bone(id))
 }
 impl From<Kind> for Face {
     fn from(kind: Kind) -> Self {
@@ -193,6 +227,86 @@ impl Gate {
         let v = scene3d::party_head(&model, pose.as_deref(), self.hud.views.elapsed);
         (!v.groups.is_empty()).then_some(v)
     }
+    /// Somebody who speaks sits for a portrait, if there is a head to show.
+    fn cast_portrait(
+        &self,
+        r: &Running,
+        clips: &mut ClipLibrary<crate::game::InstallClips>,
+        key: usize,
+    ) -> Option<MenuView> {
+        // Who has not entered yet keeps the face hidden.
+        let hidden = r.scene.looks.get(key).is_some_and(|l| l.alpha <= 0.2);
+        if hidden || r.gone.get(key).copied().unwrap_or(true) {
+            return None;
+        }
+        let anim = r.anims.get(key)?.as_ref()?;
+        let set = anim.set.as_ref()?;
+        // Count Orsi's own way to stand is missing from the game. He talks instead.
+        let stand = motion::standard_motion(set, &motion::StandardInputs::default());
+        let talk = vtm_game::rpg::conversation::MOTION_TALK as u16;
+        let clip = (stand.into_iter().chain([talk]))
+            .find_map(|m| clips.get(&set.run(m, false).first()?.clip_name()).ok())?;
+        let pose = clip_pose(&clip.nad, 0., anim.player.bone_count());
+        let away = if r.built_backwards(key) { 180. } else { 0. };
+        let mut turn = matrix_of_euler([0., 0., away - 18.]);
+        let head = head_bone(&anim.model, set);
+        // Who lies in the room still looks out of the picture. A face in a wall does so already.
+        let up = targeting::risen(&anim.model, &pose, head);
+        if let Some(up) = up.filter(|_| bare_head(&anim.model, set).is_none()) {
+            let old = turn;
+            turn = std::array::from_fn(|i| {
+                std::array::from_fn(|j| (0..3).map(|k| old[i][k] * up[k][j] as f32).sum())
+            });
+        }
+        let seat = targeting::speaker(&anim.model, &pose, &turn, head)?;
+        let mut v = scene3d::equipped_view(
+            &anim.model,
+            Some(&pose),
+            &turn,
+            self.hud.views.elapsed,
+            None,
+            &[],
+            Lamps::Face(seat.face),
+        );
+        v.clear = render::device::Argb::new(255, 42, 23, 26);
+        v.camera.pos = seat.camera;
+        (!v.groups.is_empty()).then_some(v)
+    }
+    /// During a scene: whoever speaks and has no portrait yet sits for one.
+    pub(super) fn seat_speaker(&mut self, h: &Handle) {
+        if self.draws_nothing() {
+            return;
+        }
+        let Some(face) = ui::windows::parts::talk::missing(self) else {
+            return;
+        };
+        let mut state = h.st();
+        let state = &mut *state;
+        let (Some(r), Some(install), Some(clips)) = (
+            state.running.as_mut(),
+            state.install.as_ref(),
+            state.clips.as_mut(),
+        ) else {
+            return;
+        };
+        let view = match face {
+            Face::Cast(key) => self.cast_portrait(r, clips, key),
+            Face::Companion(p) => self.original_head(r, install, clips, p),
+            Face::Anezka => self.torch_portrait(r, clips),
+            // Christof has the head of his own portrait, and a foe who speaks
+            // the one beside the order of the turns.
+            Face::Fighter(_) | Face::Revenant => {
+                let unit = self.units.iter().find(|u| u.portrait() == face);
+                let own = unit.and_then(|u| u.person);
+                own.and_then(|p| self.original_head(r, install, clips, p))
+                    .or_else(|| self.view(r, install, unit?, Some(clips), None))
+            }
+            Face::Figure(_) => None,
+        };
+        if let Some(view) = view {
+            self.hud.views.sit(face, view);
+        }
+    }
     fn torch_portrait(
         &self,
         r: &Running,
@@ -218,7 +332,7 @@ impl Gate {
             self.hud.views.elapsed,
             None,
             &[],
-            false,
+            Lamps::Menu,
         );
         v.clear = render::device::Argb::new(255, 24, 37, 39);
         v.camera.pos = [6., 102., 118.];
@@ -295,6 +409,12 @@ impl Gate {
             -18.
         };
         let turn = matrix_of_euler([0., 0., yaw]);
+        let seat = (anim.set.as_ref())
+            .filter(|_| !full && u.kind.speaks())
+            .and_then(|set| {
+                let head = head_bone(&anim.model, set);
+                targeting::speaker(&anim.model, pose, &turn, head)
+            });
         let mut v = scene3d::equipped_view(
             &anim.model,
             Some(pose),
@@ -302,7 +422,11 @@ impl Gate {
             self.hud.views.elapsed,
             variant.as_deref(),
             &parts,
-            map.is_some() || u.kind == Kind::WarGhoul,
+            match &seat {
+                Some(seat) => Lamps::Face(seat.face),
+                _ if map.is_some() || u.kind == Kind::WarGhoul => Lamps::Body,
+                _ => Lamps::Menu,
+            },
         );
         v.clear = if hero {
             render::device::Argb::new(255, 24, 33, 38)
@@ -334,6 +458,8 @@ impl Gate {
                 v.clear = render::device::Argb::new(255, 29, 23, 26);
                 map.project(u.kind, &anim.model, pose, &turn, standing.is_some(), &mut v);
             }
+        } else if let Some(seat) = seat {
+            v.camera.pos = seat.camera;
         } else if (matches!(u.kind, Kind::Resident(_) | Kind::Knight)
             || u.person == Some(Person::Samuel))
             && let Some(p) = targeting::bust(u.kind, &anim.model, pose, &turn)

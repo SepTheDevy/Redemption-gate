@@ -129,9 +129,7 @@ fn row_tip(v: &View, key: u32) -> Option<Tip> {
         k if (STATES..FIGHT).contains(&k) => {
             let state = v.states.get((k - STATES) as usize)?;
             let mut rows = vec![text(state.text.clone())];
-            if let Some(n) = state.rounds {
-                rows.push(text(format!("Rounds left: {n}")));
-            }
+            rows.extend(state.lasts.words().map(text));
             Some(tip(state.name, "Condition", rows))
         }
         k => v.entry(k).map(|e| entry_tip(v, e)),

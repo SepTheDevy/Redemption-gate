@@ -378,12 +378,8 @@ fn awe_is_available_immediately_and_only_protects_the_caster() {
     let normal = card(&g, false);
     assert_eq!(normal.badge, Some(Art::Awe.icon()));
     assert!(normal.lines[0].contains("Awe"));
-    assert!(
-        card(&g, true)
-            .lines
-            .iter()
-            .any(|l| l.contains("-2 attack dice vs Christof") && l.contains("2 rounds"))
-    );
+    let awe = "-2 attack dice vs Christof. Lasts this round and the next.";
+    assert!(card(&g, true).lines.iter().any(|l| l.contains(awe)));
     g.hud.views.visible[1] = false;
     assert!(g.foe_effects(1).is_empty());
     assert_eq!(card(&g, true).badge, None);
@@ -588,7 +584,9 @@ fn tomes_teach_the_reader_and_aimed_fire_is_resolved_only_after_a_tie() {
             g.units[1].condition = serde_json::from_str(&s).unwrap();
             assert!(g.units[1].condition.powers.valid(g.units[1].f, false));
             assert_eq!(g.units[1].rites().burn, 1);
+            g.sound.voices = Default::default();
             g.resolve_burns(&h, &mut vec![], &mut vec![]);
+            assert_eq!(g.sound.voices.waits(), Some(acoustics::Line::Burnt));
             g.resolve_burns(&h, &mut vec![], &mut vec![]);
             assert_eq!(g.units[1].f.wounds, 1);
             assert_eq!(g.units[1].f.aggravated, 1);

@@ -515,6 +515,9 @@ fn battle(
             g.advance(h, 10000);
             continue;
         }
+        if g.give_in(h) {
+            continue;
+        }
         if let Some(hit) = &g.pending {
             if hit.who != HERO {
                 stats.attacks += 1;

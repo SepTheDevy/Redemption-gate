@@ -21,11 +21,14 @@ impl Gate {
 
     pub(in crate::gate) fn threat_roll(&self) -> String {
         let k = self.maneuver();
-        let f = self.offense(self.current(), k, HERO);
+        let (f, hero) = self.oncoming();
+        if k == Attack::Crush || hero.mods.immobile {
+            return "Hits automatically".into();
+        }
         format!(
             "{} dice   /   {}+ to hit",
             f.attack_pool(k),
-            k.difficulty(f, self.profile(HERO))
+            k.difficulty(f, hero)
         )
     }
 
@@ -42,9 +45,7 @@ impl Gate {
         let who = self.current();
         let foe = &self.units[who];
         let k = self.maneuver();
-        let attacker = self.offense(who, k, HERO);
-        let mut hero = self.profile(HERO);
-        self.charm_protection(HERO, k.ranged(), &mut hero);
+        let (attacker, hero) = self.oncoming();
         let soak = k.soak_pool(attacker, hero);
         let damage = k.enchanted_damage(attacker, hero, 1).label();
         let move_name = self.incoming_name();
@@ -93,7 +94,7 @@ impl Gate {
             let mut lines = vec![self.threat_roll()];
             lines.extend(dice::ward_note(hero));
             if self.hud.labels {
-                if k.damage_pool(attacker, 1) > 0 {
+                if dice::hit_dice(k, attacker, hero) != (0, 0) {
                     lines.push(format!(
                         "On one hit   {}   /   {soak}d soak",
                         dice::one_hit(k, attacker, hero)

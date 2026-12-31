@@ -18,6 +18,9 @@ sounds belong to its steps.
 
 Starting point (any of these begins a new run on a fresh private profile)
   title | mine | training | camp | chapter N
+  prague ROOM [later]   a room of the first act, "later" with the mines free
+  before CUE             the place and the moment of the story where that
+                         conversation begins by itself, such as EtriusFirst
   save FILE              a copy of this file goes into the private profile
   company NAME, NAME     who travels along
   xp N                   that much experience to spend, or a little more
@@ -40,7 +43,15 @@ Picture
   shapes                 repeats the rest of the file in the five shapes, each
                          from the same starting point
   shot NAME              saves a picture
+  film NAME | film end   records every frame between the two lines as NAME.mp4.
+                         Needs ffmpeg. With --sound-trace the report says where
+                         in the mix the film begins
+  scene NAME             plays a conversation of this room by its name in
+                         prague/dialogue.rs, such as "scene MeetLuther";
+                         "scene Document 102" opens a page by its number
   regions                writes the names and boxes of everything clickable
+  life                   writes where everything stands that the original scripts
+                         keep moving by itself: patrols, rats, belts, bats
   crowd N                opens a window for tests with N things on each side
 
 Hands
@@ -68,6 +79,7 @@ Targets
                          error for a wrong name lists all of them
   ground 3.5,-2          metres from the leader along the two map axes
   ground free 4          any open spot about 4 m away
+  map -1890,695,-348     a point of the level in the numbers of the log
 
 Questions
   wait MS | until CONDITION MS | expect CONDITION
@@ -101,3 +113,7 @@ Time
 Help for tests
   stand 3 foe 1          puts the company 3 m from somebody
   skip scene             leaves a running scene with ESC
+  blood 2                the blood pool of whoever is in control
+  wounds 6 foe 1         the wounds somebody has already taken
+  beast rage             the Beast breaks loose in whoever is in control:
+                         hunger, rage or terror of the nearest foe's fire

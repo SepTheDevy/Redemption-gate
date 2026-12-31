@@ -3,6 +3,12 @@
 use super::*;
 use vtm_game::rpg::dark_ages::Damage;
 
+/// The first crossing. The scripts row for 45 seconds, and halfway across the camera leaves the
+/// skiff for the alligator. The same tracks run here one and a half times as fast.
+const RIDE: u32 = 30_000;
+const HALFWAY: u32 = RIDE / 2;
+const STROKE: u32 = 2_200;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(in crate::gate) struct Sewers {
@@ -187,13 +193,9 @@ impl Gate {
         let cue = match j.room {
             P(99) if !a.entered && distance(at, [2368., 1720., 172.]) < 228. => Cue::EnterSewers,
             P(99) if !a.subway && distance(at, [-1632., 1056., 24.]) < 367. => {
+                // It is heard long before it is seen.
                 self.campaign.journey.story.sewer.subway = true;
-                h.run(|r, _| {
-                    for k in [178, 184, 185, 186, 187, 188, 189, 190, 207] {
-                        r.sim.move_to_frame(k, 1, 1200.);
-                    }
-                });
-                self.opening_sound("subway_01", [-3296., 156., 76.], 0.13);
+                self.start_engine(h, "SEW1_Subway");
                 return false;
             }
             P(100) if !a.mural && distance(at, [1504., 2400., -192.]) < 300. => Cue::Artwork,
@@ -226,6 +228,7 @@ impl Gate {
         let lost = hit.successes.saturating_sub(soak.successes) / 2;
         self.units[HERO].f.injure(Damage::Bashing, lost);
         self.refresh(h);
+        self.rail_glows(h, HERO);
         self.hazard(
             "Live rail",
             Damage::Bashing,
@@ -298,7 +301,7 @@ impl Gate {
         }
         true
     }
-    pub(super) fn end_sewer(&mut self, h: &Handle, cue: Cue) -> bool {
+    pub(super) fn end_sewer(&mut self, cue: Cue) -> bool {
         let a = &mut self.campaign.journey.story.sewer;
         match cue {
             Cue::MeetDev if !a.device => a.device = true,
@@ -316,7 +319,6 @@ impl Gate {
             }
             Cue::AttachTrans if a.device && !a.attached && a.chamber => {
                 a.attached = true;
-                self.transmitter(h, false);
             }
             Cue::GetCodes if a.attached => a.codes = true,
             _ => return false,
@@ -343,23 +345,6 @@ impl Gate {
             );
         });
     }
-    fn transmitter(&self, h: &Handle, show: bool) {
-        let Some(sam) = self.units.iter().find(|u| u.person == Some(Person::Samuel)) else {
-            return;
-        };
-        h.run(|r, _| {
-            let actor = &mut r.world.things[sam.key];
-            actor.wielded = if show {
-                Some("weapTransmitter".into())
-            } else {
-                actor.start_weapon.clone()
-            };
-        });
-        if show {
-            Animation::stop_action(h, sam.id);
-            Animation::play_script_motion(h, sam.id, 154, false, 30.);
-        }
-    }
     pub(in crate::gate) fn sewer_shot(&mut self, h: &Handle, cue: Cue) {
         match cue {
             Cue::MeetDev
@@ -373,87 +358,26 @@ impl Gate {
                 h.run(|r, _| r.gone[50] = false);
                 self.pose_company(h, Some(0));
             }
-            Cue::AttachTrans => {
-                self.pose_company(h, Some(1));
-                self.transmitter(h, true);
-            }
+            Cue::AttachTrans => self.pose_company(h, Some(1)),
             _ => (),
         }
     }
     fn board_skiff(&mut self, h: &Handle) {
         self.stop(h);
-        self.story.skiff_ms = 1;
-        if !self.campaign.journey.story.sewer.lake {
-            Self::story_path(h, b"SewerLakeSkiff.ncp", None);
-        }
-        for u in &self.units[..self.team()] {
-            Animation::stop_action(h, u.id);
-            Animation::play_script_motion(
-                h,
-                u.id,
-                if u.person == Some(Person::Christof) {
-                    158
-                } else {
-                    117
-                },
-                false,
-                30.,
-            );
-        }
         self.opening_sound("wood_creak_big_01", self.hero().at, 0.12);
-    }
-    pub(in crate::gate) fn skiff_tick(&mut self, h: &Handle, dt: u32, skip: bool) {
-        let a = &self.campaign.journey.story.sewer;
-        let first = !a.lake;
-        let far = !a.far;
-        let length = if first { 4200 } else { 1750 };
-        let before = self.story.skiff_ms;
-        let ms = if skip {
-            length
-        } else {
-            (before + dt).min(length)
-        };
-        let t = ms as f32 / length as f32;
-        // Read the original NSD translation tracks directly. The walk mesh
-        // has no link over the lake. Only commit the party at a landing.
-        h.run(|r, _| {
-            let at = |index: usize, f: f32| {
-                let scene = r.world.scenes.iter().flatten().next_back()?;
-                let frames = &scene.things.get(index)?.frames;
-                let x = f.clamp(0., 1.) * (frames.len().checked_sub(1)? as f32);
-                let a = frames.get(x.floor() as usize)?.position;
-                let b = frames.get(x.ceil() as usize)?.position;
-                Some(nav::mix(a, b, x.fract()))
-            };
-            let boat = at(71, if far { t } else { 1. - t });
-            let gator = at(7, (t - 0.42) / 0.58);
-            if let Some(p) = boat {
-                world::place(r, 362, p);
-                for (u, (x, y)) in self.units[..self.team()].iter().zip([
-                    (-67., 0.),
-                    (-15., -28.),
-                    (2., 28.),
-                    (67., 0.),
-                ]) {
-                    world::place(r, u.key, [p[0] + x, p[1] + y, p[2] + 26.]);
-                }
-            }
-            if first && let Some(p) = gator {
-                r.gone[298] = t < 0.42;
-                world::place(r, 298, p);
-            }
-        });
-        if first && before < 2020 && ms >= 2020 && !skip {
-            Self::story_path(h, b"SewerLakeAlligator.ncp", None);
-            self.opening_sound("harbor_lappingWater_lp_01", [-2125., 2136., -1270.], 0.15);
-        }
-        self.story.skiff_ms = ms;
-        if ms < length {
+        if self.campaign.journey.story.sewer.lake {
+            // The player has already seen the crossing.
+            self.opening_sound("dirgePaddle_01", self.hero().at, 0.22);
+            self.story.road = Some((0, Box::new(self.far_bank())));
             return;
         }
-        self.story.skiff_ms = 0;
-        self.release_shot(h);
-        let mut c = self.snapshot();
+        self.story.skiff_ms = 1;
+        Self::story_path(h, b"SewerLakeSkiff.ncp", Some(RIDE));
+        self.row(h);
+    }
+    /// The company on the other shore.
+    fn far_bank(&self) -> Campaign {
+        let far = !self.campaign.journey.story.sewer.far;
         let marks = if far {
             [
                 [-3303., 1864., -1240.],
@@ -469,12 +393,84 @@ impl Gate {
                 [-575., 1536., -1248.],
             ]
         };
+        let mut c = self.snapshot();
         c.at = Some(self.map.locate(marks[0]).1);
         for (m, p) in c.party.others.iter_mut().zip(&marks[1..]) {
             m.at = Some(self.map.locate(*p).1);
         }
         c.journey.story.sewer.far = far;
-        self.reload = Some(c);
+        c
+    }
+    fn row(&self, h: &Handle) {
+        for u in &self.units[..self.team()] {
+            Animation::stop_action(h, u.id);
+            Animation::play_script_motion(
+                h,
+                u.id,
+                if u.person == Some(Person::Christof) {
+                    158
+                } else {
+                    117
+                },
+                false,
+                20.,
+            );
+        }
+    }
+    pub(in crate::gate) fn skiff_tick(&mut self, h: &Handle, dt: u32, skip: bool) {
+        let before = self.story.skiff_ms;
+        let ms = if skip { RIDE } else { (before + dt).min(RIDE) };
+        let t = ms as f32 / RIDE as f32;
+        let swum = ms.saturating_sub(HALFWAY) as f32 / (RIDE - HALFWAY) as f32;
+        // Read the original NSD translation tracks directly. The walk mesh
+        // has no link over the lake. Only commit the party at a landing.
+        h.run(|r, _| {
+            let at = |index: usize, f: f32| {
+                let scene = r.world.scenes.iter().flatten().next_back()?;
+                let frames = &scene.things.get(index)?.frames;
+                let x = f.clamp(0., 1.) * (frames.len().checked_sub(1)? as f32);
+                let a = frames.get(x.floor() as usize)?.position;
+                let b = frames.get(x.ceil() as usize)?.position;
+                Some(nav::mix(a, b, x.fract()))
+            };
+            let boat = at(71, t);
+            let gator = at(7, swum);
+            if let Some(p) = boat {
+                world::place(r, 362, p);
+                for (u, (x, y)) in self.units[..self.team()].iter().zip([
+                    (-67., 0.),
+                    (-15., -28.),
+                    (2., 28.),
+                    (67., 0.),
+                ]) {
+                    world::place(r, u.key, [p[0] + x, p[1] + y, p[2] + 26.]);
+                }
+            }
+            if let Some(p) = gator {
+                r.gone[298] = ms < HALFWAY;
+                world::place(r, 298, p);
+            }
+        });
+        if ms < RIDE && ms / STROKE != before / STROKE {
+            self.row(h);
+            let oar = if (ms / STROKE).is_multiple_of(2) {
+                "dirgePaddle_01"
+            } else {
+                "dirgePaddle_03"
+            };
+            self.opening_sound(oar, self.hero().at, 0.22);
+        }
+        if before < HALFWAY && ms >= HALFWAY && !skip {
+            Self::story_path(h, b"SewerLakeAlligator.ncp", Some(RIDE - HALFWAY));
+            self.opening_sound("harbor_lappingWater_lp_01", [-2125., 2136., -1270.], 0.15);
+        }
+        self.story.skiff_ms = ms;
+        if ms < RIDE {
+            return;
+        }
+        self.story.skiff_ms = 0;
+        self.release_shot(h);
+        self.reload = Some(self.far_bank());
     }
 }
 

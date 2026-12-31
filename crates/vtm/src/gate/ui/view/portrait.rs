@@ -1,6 +1,8 @@
 //! The round portrait at the end of the group: who acts, health, blood, states.
 use super::{super::*, State, line::plain};
-use crate::gate::{Action, Bind, Gate, HERO, Panel, party::Person, portrait::Face, vitae::Power};
+use crate::gate::{
+    Action, Bind, Gate, HERO, Lasts, Panel, party::Person, portrait::Face, vitae::Power,
+};
 use gesture::{Kind, Touch};
 use menu::{Does, Line};
 use spot::{Button, Id};
@@ -37,6 +39,15 @@ pub struct Mark {
     pub text: String,
     /// Works now. Otherwise it only waits.
     pub live: bool,
+    /// The rank or the amount, or nothing to count.
+    pub rank: u8,
+    pub lasts: Lasts,
+}
+impl Mark {
+    /// What it does and how long, where there is a single line for both.
+    fn line(&self) -> String {
+        self.lasts.after(&self.text)
+    }
 }
 #[derive(Clone, PartialEq, Default)]
 pub struct PortraitView {
@@ -80,8 +91,10 @@ pub(in crate::gate) fn view(g: &Gate, _: &State) -> PortraitView {
         .map(|b| Mark {
             icon: b.icon,
             title: b.label(),
-            text: plain(&b.explain(u)),
+            text: plain(&g.badge_words(HERO, b)),
             live: b.state_text() != "Inactive",
+            rank: b.rank,
+            lasts: b.lasts,
         })
         .collect();
     if g.campaign.infected {
@@ -92,6 +105,8 @@ pub(in crate::gate) fn view(g: &Gate, _: &State) -> PortraitView {
                 title: "Fever".into(),
                 text: "An antidote cures it.".into(),
                 live: true,
+                rank: 0,
+                lasts: Lasts::Unsaid,
             },
         );
     }
@@ -107,7 +122,7 @@ pub(in crate::gate) fn view(g: &Gate, _: &State) -> PortraitView {
         blood: g.campaign.vitae().map(|v| Tube {
             now: v.pool,
             most: v.limits().0,
-            low: v.pool <= v.limits().1,
+            low: v.pool <= v.limits().1 || g.famished(HERO),
         }),
         marks,
         key: g.keys.hint(Bind::Sheet),
@@ -148,7 +163,7 @@ pub(in crate::gate) fn tip(g: &Gate, v: &PortraitView, id: Id) -> Option<Tip> {
             Row::Compare {
                 label: format!("{}{wait}", m.title),
                 now: String::new(),
-                then: m.text.clone(),
+                then: m.line(),
                 better: None,
             }
         }));
@@ -170,7 +185,7 @@ fn state(v: &PortraitView, n: usize) -> Option<Tip> {
         return Some(Tip {
             title: format!("{} more", rest.len()),
             rows: (rest.iter())
-                .map(|m| Row::Text(format!("{}: {}", m.title, m.text)))
+                .map(|m| Row::Text(format!("{}: {}", m.title, m.line())))
                 .collect(),
             ..Tip::default()
         });
@@ -184,6 +199,7 @@ fn state(v: &PortraitView, n: usize) -> Option<Tip> {
         icon: Some(m.icon),
         title: m.title.clone(),
         rows,
+        foot: m.lasts.words().unwrap_or_default(),
         ..Tip::default()
     })
 }

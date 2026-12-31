@@ -4,32 +4,31 @@
 // status: "active" (being worked on) · "testing" (built, needs play) · "paused" · "parked" · "playable" · "shipped"
 // phases: [name, "done" | "part" | "todo", optional note]
 window.ROADMAP = {
-  updated: "29 December 2026",
+  updated: "31 December 2026",
   // The version of the public download. The bug form uses it too.
-  version: "1.2.0",
+  version: "1.3.0",
 
   summary: {
-    release: "Version 1.2.0 is the public Windows download.",
-    now: "New game windows, a desktop launcher, party formations and boss rewards.",
-    next: "Play the whole campaign with the new windows and try the installer on more Windows PCs.",
+    release: "Version 1.3.0 is the public Windows download.",
+    now: "Restored cutscenes, Humanity, frenzy and three outfits per hero.",
+    next: "Check the voices and camera in play and try the update on more Windows PCs.",
   },
 
   now: [
-    "Collect reports from people playing 1.2.0 and fix what gets in their way first.",
-    "Play the campaign from the first sword in the convent to the last fights in New York with new and existing saves.",
-    "Check the new materials, contact shadows and restored Prague scenes in play.",
-    "Try the upgrade from 1.1 on more Windows PCs.",
+    "Collect reports from people playing 1.3.0 and fix what gets in their way first.",
+    "Play the campaign with new and existing saves, listening for voices lost in the background and watching for blocked camera views.",
+    "Check how often the Beast takes a turn and how much Willpower the party has left after a fight.",
+    "Try the update from 1.2 on more Windows PCs.",
   ],
   next: [
     "Watch first-time players use the new interface and check its sounds and readability at different sizes.",
     "Try the enemy tactics in full fights and compare the results with the simulations.",
-    "Balance the new relics, gem styles and heirlooms in full fights, then give shops a limited stock.",
-    "Let players save outfits and finish the lighting menu.",
+    "Check the balance of relics, gem styles, heirlooms and shop supplies over a full campaign.",
+    "Finish the lighting menu.",
   ],
   later: [
     "Hand-made light for Vienna, London and New York.",
-    "Every buff on screen.",
-    "The midnight scene in the cathedral and the other story scenes that do not play yet.",
+    "Compare the timing of story scenes with the original game.",
   ],
 
   streams: [
@@ -37,7 +36,7 @@ window.ROADMAP = {
       id: "screen",
       title: "Screen and controls",
       status: "testing",
-      label: "Out in 1.2, needs playtesting",
+      label: "Out in 1.3, needs playtesting",
       goal: "Keep the fight in sight while you choose a move, compare gear or read the dice.",
       why: "Version 1.1 brought the new main screen. Version 1.2 extends its marble and silver design to the bag, party, trade, map, journal, dialogue and menus.",
       phases: [
@@ -51,7 +50,8 @@ window.ROADMAP = {
         ["Powers, character, journal, map and talks", "done", "New in 1.2"],
         ["Menus, settings, saves and help", "done", "New in 1.2"],
         ["Formations, group selection and camera", "done", "New in 1.2"],
-        ["Final playthrough", "todo"],
+        ["Effects and saved outfits", "done", "New in 1.3"],
+        ["Final playthrough", "part", "An automated run reached the credits. A player still needs to try the whole route."],
       ],
       done: [
         "In 1.1, the party sits on the left, turn order at the top and the hotbar at the bottom. Shift-click to walk and right-click to see your options.",
@@ -60,12 +60,13 @@ window.ROADMAP = {
         "Open the map to find unexplored exits. Dialogue shows the cost of a check before you commit.",
         "Navigate windows with the arrow keys and Enter, find controls with F12 and see the party and location on each save.",
         "Pick a party formation with Ctrl+G and drag a box around companions with Ctrl to send a group ahead. Ctrl+W lets WASD walk the leader. Shift+Page Up and Page Down tilt the camera.",
+        "In 1.3, point at a mark beside a portrait to see what the effect does and when it ends. The character sheet and journal record changes to Humanity.",
+        "Use I, II and III beside the figure in the bag to save or put on an outfit. Point at a button first to see which pieces are missing.",
       ],
       left: [
         "Play the whole route with the new windows and older saves. Check narrow, wide and low screens.",
         "Watch two first-time players find their way around. Listen to the sound for each action.",
         "Finish the lighting menu and retire the old screen after the comparison.",
-        "Let players save outfits.",
       ],
       known: [
         "World lighting in the pause menu still opens the old panel.",
@@ -76,7 +77,7 @@ window.ROADMAP = {
       id: "items",
       title: "Items and armoury",
       status: "testing",
-      label: "Out in 1.2, needs playtesting",
+      label: "Out in 1.3, needs playtesting",
       goal: "First make every item do what it says. Then make every drop worth a look.",
       why: "Strong new things carry a real drawback, what you already own stays yours, and no run finds quite the same gear.",
       phases: [
@@ -87,7 +88,7 @@ window.ROADMAP = {
         ["Gem colours become fighting styles", "done", "New in 1.2"],
         ["Something for every companion", "done", "New in 1.2"],
         ["Boss rewards", "done", "New in 1.2"],
-        ["Shops, outfits and final balance", "todo"],
+        ["Shops, outfits and final balance", "part", "Shops and outfits are in 1.3. The balance still needs a player."],
       ],
       done: [
         "63 item bugs fixed.",
@@ -98,13 +99,13 @@ window.ROADMAP = {
         "Six gem styles. Wear three stones of one colour, or one of each, to change how you fight.",
         "Five bargains that grant power at a price, such as the Moneylender and Judas Hand.",
         "Ten bosses leave three rewards. You keep one.",
+        "Each hero can save three outfits. Merchants run out of goods and restock when you finish a quest.",
       ],
       left: [
         "Test the new gear through a full campaign.",
-        "Shops with limited stock.",
         "A final balance run and player guides.",
       ],
-      known: ["Balance has only been measured lightly. A small run of fights was won 91, 94 and 96 times in 100 by a new, average and expert player."],
+      known: ["The latest balance check used 3,620 simulated fights. The average player won 96 in 100, but we still need reports from people playing the campaign."],
     },
     {
       id: "enemies",
@@ -201,26 +202,32 @@ window.ROADMAP = {
         ["Armoury", "done"],
         ["Performances and bodies", "done"],
         ["Wonders", "done"],
+        ["Film camera and original gestures", "done", "New in 1.3"],
+        ["Humanity, frenzy and fear of fire", "done", "New in 1.3"],
       ],
       done: [
         "Three floors of mines, turn combat, the convent opening, menu, sound and launcher.",
         "Every city through to the three endings, with firearms from London on.",
         "Playtest repairs, the Armoury, animations, voices, bodies and gear that shows.",
         "Anezka’s second window scene plays again in 1.2.",
+        "In 1.3, 182 scenes have hand-planned shots. Characters turn to listen, move their lips with the words and use more of their original voices and gestures.",
+        "All eight faces of the Wall of Memories wake when touched. The midnight scene outside the New York cathedral plays in full.",
+        "Hurting innocents can cost Humanity. Hunger and grave wounds can bring on frenzy, and an enemy’s fire can send a vampire running.",
+        "An automated playthrough reached the credits. The new build also loaded and finished fights from 158 turns saved in 1.2.0.",
       ],
       left: [
-        "Replay the whole route from start to end and check that old saves still open.",
-        "Put back the missing story scenes, among them the midnight scene in the cathedral.",
+        "Follow the whole route in person and check the story cues, dialogue volume and camera cuts.",
+        "Try the new Humanity and frenzy rules with different parties.",
       ],
-      known: ["A few story scenes do not play yet, among them the midnight scene in the cathedral."],
+      known: ["Wide shots show more of the room and may run slower than in 1.2."],
     },
     {
       id: "release",
       title: "Installer, saves and website",
       status: "testing",
-      label: "1.2 is out",
+      label: "1.3 is out",
       goal: "Anyone with their own copy of the game can set it up with one program.",
-      why: "Version 1.2 sets up the game and looks for updates on GitHub. It reads your own copy of the game and keeps the campaign separate.",
+      why: "The launcher sets up the game and looks for updates on GitHub. It reads your own copy of the game and keeps the campaign separate.",
       phases: [
         ["One-EXE installer", "done"],
         ["Version 1.1.0 on GitHub", "done"],
@@ -229,15 +236,16 @@ window.ROADMAP = {
         ["Desktop launcher and changelog", "done", "New in 1.2"],
         ["Check and install Windows updates", "done", "Uses published GitHub releases"],
         ["Version 1.2.0 on GitHub", "done"],
+        ["Version 1.3.0 on GitHub", "done"],
       ],
       done: [
-        "1.2.0 ships as one Windows ZIP with a separate SHA-256 checksum.",
-        "The 1.2 launcher includes the world tour, turn practice, searchable controls, roadmap and changelog. These work offline.",
+        "1.3.0 ships as one Windows ZIP with a separate SHA-256 checksum.",
+        "The launcher includes the world tour, turn practice, searchable controls, roadmap and changelog. These work offline.",
         "The launcher checks for a newer public Windows release on startup. Press Update to download it. The launcher checks the ZIP against GitHub’s SHA-256 digest before installing it.",
         "Tested setup and repair on a separate game copy, then loaded a save and made a fresh one.",
       ],
       left: [
-        "Test the upgrade from 1.1 on more PCs.",
+        "Test the upgrade from 1.2 on more PCs.",
         "Check the latest changes in the underlying engine.",
       ],
       known: [
@@ -260,12 +268,19 @@ window.ROADMAP = {
     "No night that is blue all over.",
     "Never below 75 frames a second on the test laptop, at High with DLSS Quality and 2560×1600.",
     "Prague gets its light first, then the cities in story order.",
-    "Ten bosses offer one of three rewards. Shops will run out.",
+    "Ten bosses offer one of three rewards. Shops restock when you finish a quest.",
     "Only cruel enemies go after badly hurt heroes, and you are warned first. On Ruthless they all do.",
     "Enemies that run or surrender still give full experience.",
   ],
 
   updates: [
+    ["31 December 2026", "Version 1.3.0 is out", [
+      "On 1.2, open the launcher and press Update. On 1.1, download the new ZIP and run Redemption Gate.exe. Back up your saves before upgrading.",
+      "The camera follows conversations with shots planned by hand for 182 scenes. Watch the faces wake on the Wall of Memories and hear more of the party’s original lines.",
+      "Killing an innocent or leaving one in need calls for a Conscience roll. Check your journal to see what changed your Humanity.",
+      "Hunger or grave wounds can wake the Beast. Spend one Willpower to take your turn back. An enemy’s fire can make a vampire flee.",
+      "Point at the marks beside a portrait to see how long effects last. Save three outfits per hero in the bag. Shops restock when you finish a quest.",
+    ]],
     ["29 December 2026", "Version 1.2.0 is out", [
       "The new game windows, the desktop launcher, party formations, heirlooms, gem styles and boss rewards are in the public Windows download.",
       "If you play 1.1, download the new ZIP, open Redemption Gate.exe and press Play once. Your saves stay in place.",

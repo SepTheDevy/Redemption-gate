@@ -59,7 +59,7 @@ impl Gate {
         c.moved.max(c.last_moved) > METRE * 7.
     }
     pub(super) fn usable(&self, cmd: Action) -> bool {
-        if !self.ready() {
+        if !self.ready() || self.beast_bars(cmd) {
             return false;
         }
         let active = self.phase == Phase::Player
@@ -416,7 +416,7 @@ impl Gate {
     pub(super) fn act(&mut self, h: &Handle, cmd: Action) {
         use Action::*;
         // The empty part of a window is not a command and cancels nothing.
-        if cmd == Block {
+        if cmd == Block || self.beast_refuses(cmd) {
             return;
         }
         if self.hold_back(h, cmd) {
@@ -1338,6 +1338,10 @@ impl Gate {
     // A click can interrupt a stride before its next scheduled alarm.
     // Repeated clicks must not let the player walk through an encounter.
     pub(super) fn stop_player(&mut self, h: &Handle) -> bool {
+        // Nobody calls the Beast back.
+        if self.beast_rides() {
+            return true;
+        }
         let Some(begun) = self
             .walk
             .as_ref()
@@ -1710,11 +1714,41 @@ impl Gate {
         }
     }
 
-    // The test arena repeats these steps in `turns/arena/rooms.rs`.
+    /// The original frames its talks, camera tracks and films for a 4:3 picture, and wide screens see more at the
+    /// sides. The picture of play keeps its width and makes room for the rows of actions.
+    fn shape_picture(&self, h: &Handle) {
+        let size = self.target_size();
+        let playing = !self.filmed();
+        let covered = if playing { self.covered() } else { 0. };
+        h.run(|r, _| {
+            let camera = &r.camera;
+            let filmed = camera.take().is_some() || camera.path().is_some();
+            let told = self.story.talk.is_some() || self.story.in_shot();
+            if !playing && (filmed || told || self.story.shop.is_some()) {
+                r.camera.set_dialogue_viewport(size);
+            } else {
+                r.camera.set_mines_viewport(size, covered);
+            }
+        });
+    }
+
     pub(crate) fn update(&mut self, h: &Handle, input: &mut Input, dt: u32) {
         if self.units.is_empty() {
             return;
         }
+        self.proceed(h, input, dt);
+        // A scene has begun just now, by hand or after the silence of a fight, and its first picture is on the
+        // screen in this frame.
+        if self.filmed() && !self.story.lens.open() && !self.lab.preview {
+            self.roll_camera(h, 0);
+            self.shape_picture(h);
+            self.seat_speaker(h);
+            self.tell_poses(h);
+        }
+    }
+
+    // The test arena repeats these steps in `turns/arena/rooms.rs`.
+    fn proceed(&mut self, h: &Handle, input: &mut Input, dt: u32) {
         if let Some(hover) = &mut self.hud.hover {
             hover.elapse(dt);
         }
@@ -1728,13 +1762,27 @@ impl Gate {
         }
         self.set_clip_rates(h);
         self.release_poses(h, dt);
+        self.bite_tick(h, dt);
         self.rise_step(h, dt);
         self.factory_alarm(h, dt);
         self.ready_torch(h);
         self.ready_cast(h);
+        self.open_originals(h);
+        self.script_timers(h, dt);
+        self.watch_moments(h);
+        self.tend_magic(h);
+        if !self.cinematic() {
+            self.join_foes(h, true);
+            self.foes_come(h);
+            self.small_moments();
+        }
         self.tower_tick(h, dt);
         self.story.enter_daylight(h, dt);
+        if !self.cinematic() {
+            self.roll_camera(h, dt);
+        }
         self.watch_queue();
+        self.tell_humanity(h);
         let keys = input.take_key_events().events;
         self.ui.sounds.key(keys.iter().any(|k| k.down));
         let chars = input.take_chars().events;
@@ -1783,16 +1831,19 @@ impl Gate {
             }
             self.mouse_rests(h, input);
             self.held_keys(h, input);
-            h.run(|r, _| {
-                if self.story.talk.is_some() || self.story.shop.is_some() || self.story.in_shot() {
-                    r.camera.set_dialogue_viewport(self.target_size());
-                } else {
-                    r.camera.set_mines_viewport(self.target_size(), 0.);
-                }
-            });
+            self.shape_picture(h);
             let command = command.or_else(|| self.ui.wire.scene.take());
+            self.roll_camera(h, dt);
             self.scene_tick(h, dt, command);
+            if !self.mid_scene() {
+                self.view_returns(h);
+            }
+            // A film has begun or ended just now, and its first picture is on the screen in this frame.
+            self.shape_picture(h);
+            self.seat_speaker(h);
+            self.tell_poses(h);
             if !self.cinematic() {
+                self.roll_camera(h, dt);
                 self.update_view(h, cursor);
             }
             return;
@@ -1852,8 +1903,7 @@ impl Gate {
         if self.lab.preview || self.cinematic() {
             return;
         }
-        let covered = self.covered();
-        h.run(|r, _| r.camera.set_mines_viewport(self.target_size(), covered));
+        self.shape_picture(h);
         self.keys.modifiers = 0;
         for k in [
             Dik::LSHIFT,

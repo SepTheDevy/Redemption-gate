@@ -116,6 +116,9 @@ pub(super) struct Quick {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     feed: Vec<combat_log::Entry>,
     note: String,
+    /// The music a scene has put on for this fight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tune: Option<String>,
 }
 
 impl Quick {
@@ -214,6 +217,7 @@ impl Quick {
             history: g.history.clone(),
             feed: g.feed.clone(),
             note: g.note.clone(),
+            tune: g.fight_tune(),
             name: String::new(),
         }
     }
@@ -412,6 +416,7 @@ impl Quick {
                 && a.condition.echoes<=31 && a.condition.next_stride<=4 && a.condition.imprint.valid(self.round)
                 && a.condition.relics.valid(self.round, i < team)
                 && a.condition.marks.valid(self.round, i < team)
+                && a.condition.beast.valid(self.round, i < team, team..n)
                 && (!a.condition.invoked||matches!(a.kind,Kind::Resident(Resident::Sorcerer|Resident::Virstania|Resident::Etrius|Resident::Regent|Resident::Ardan))) && (a.condition.earth==0||a.condition.invoked)
             && a.condition.initiative.len() < 512
             && a.condition.drained<=2 && a.condition.bite_foe.is_none_or(foe)
@@ -491,6 +496,10 @@ pub(super) fn decode_slot(bytes: &[u8]) -> Result<(Campaign, Option<Quick>), Str
 }
 
 impl Quick {
+    /// Whether this foe had already joined when the game was saved.
+    pub fn knows(&self, key: usize) -> bool {
+        self.actors.iter().any(|a| a.key == key)
+    }
     /// The playing time goes on between two pictures and is no difference.
     fn stop_clock(&mut self) {
         for c in [&mut self.expedition, &mut self.checkpoint] {
@@ -696,9 +705,9 @@ impl Gate {
         }
         self.hud.slot_message = line;
     }
-    /// A talk or a film runs, which no save can hold.
+    /// A talk, a film or a restored moment runs, which no save can hold.
     pub(super) fn mid_scene(&self) -> bool {
-        self.story.talk.is_some() || self.story.film.is_some()
+        self.cinematic() && self.story.shop.is_none()
     }
     pub(super) fn can_save_turn(&self) -> bool {
         !self.startup
@@ -880,6 +889,10 @@ impl Gate {
         q.zoned_armor = true;
         self.check_loaded_scene(&mut q.expedition)?;
         self.catch_up(&mut q.expedition);
+        // Whoever fights in the save has come out, which loading writes down.
+        let mut met = q.expedition.clone();
+        met.bring_out(|key| q.knows(key));
+        q.expedition = met;
         q.history.clear();
         q.feed.clear();
         q.note.clear();
@@ -1051,6 +1064,7 @@ impl Gate {
         self.turns = q.turns;
         self.rng = q.rng;
         self.wits = q.wits;
+        self.keep_tune(q.tune);
         self.restore_lines(q.feed, q.history, q.note);
     }
 
@@ -1573,6 +1587,20 @@ pub(super) mod tests {
                 assert_eq!(q.wits.index(n), g.wits.index(n));
             }
         }
+    }
+
+    #[test]
+    fn a_save_in_a_fight_keeps_the_music_of_the_scene() {
+        let mut g = turn(Campaign::default());
+        assert!(g.fighting());
+        let saved = serde_json::to_value(Quick::capture(&g)).unwrap();
+        assert!(saved.get("tune").is_none());
+        g.keep_tune(Some("da_boss_2.mp3".into()));
+        let saved = serde_json::to_value(Quick::capture(&g)).unwrap();
+        let q = reread("tune", &saved);
+        assert_eq!(q.tune.as_deref(), Some("da_boss_2.mp3"));
+        g.phase = Phase::Explore;
+        assert_eq!(Quick::capture(&g).tune, None);
     }
 
     /// A build from before the stream meets it as an unknown field. It must

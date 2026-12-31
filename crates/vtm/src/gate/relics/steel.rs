@@ -303,7 +303,7 @@ impl Gate {
     }
     /// Whose blade is stuck in this foe, with the blows that still wait for
     /// the end of a tie.
-    fn blade_in(&self, foe: usize) -> Option<Person> {
+    pub(in crate::gate) fn blade_in(&self, foe: usize) -> Option<Person> {
         let m = self.units[foe].condition.relics.steel.clone();
         self.rules
             .effects

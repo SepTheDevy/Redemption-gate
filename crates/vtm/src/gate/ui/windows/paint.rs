@@ -236,7 +236,8 @@ impl Gate {
             list.arrows.get(n).copied().flatten().map(better)
         };
         let mut look = Look::new(cell.item.icon(), tone(cell))
-            .count(cell.n)
+            .count(cell.left.map_or(cell.n.into(), u32::from))
+            .lot(cell.left.map_or(1, |_| cell.n))
             .note(note)
             .star(cell.favourite)
             .ware(cell.ware)

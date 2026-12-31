@@ -493,7 +493,7 @@ impl Check {
             return Ok(None);
         }
         if room == Mines && !s.checked_mines {
-            if g.units.len() != 32
+            if g.units.len() + g.campaign.waiting() != 32
                 || g.campaign.floor != 1
                 || !visit.guards
                 || g.campaign.total() != 0

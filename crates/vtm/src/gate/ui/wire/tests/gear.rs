@@ -3,9 +3,11 @@
 use super::{crew::*, *};
 use crate::gate::{
     Panel, Phase,
+    acoustics::Line,
     inventory::{Item, Slot},
     transfer::Holder,
     ui::{
+        sounds::Sound,
         spot::{self, List},
         tip::Row,
     },
@@ -213,15 +215,40 @@ fn a_single_thing_is_picked_up_at_once_and_never_put_away_in_secret() {
         t.g.campaign.bag.add(Item::Mail, 1);
     }
     t.g.panel = Panel::Loot(i);
+    t.g.sound.voices = Default::default();
     t.g.pick_up(&t.h, i);
     t.wait(300);
     assert!(!t.g.sites[i].used && is_open(&t, Win::Loot));
     assert_eq!(t.g.note, format!("{} cannot carry more.", who.name()));
+    assert_eq!(t.g.sound.voices.waits(), Some(Line::Laden));
     assert_eq!(stash(&t, Item::Mail), kept);
     // With the setting on it goes to the storage, as said.
     storing(&mut t);
     t.g.pick_up(&t.h, i);
     assert_eq!(stash(&t, Item::Mail), kept + 1);
+}
+
+/// With one click everything goes that fits. Whoever has to leave the rest says so, and when
+/// nothing went the click was refused as any other is.
+#[test]
+fn what_stays_of_everything_is_answered() {
+    let mut t = table(Fill::Plain);
+    let who = lead(&t.g);
+    while t.g.campaign.room_for(who.into(), Item::Mail) > 0 {
+        t.g.campaign.bag.add(Item::Mail, 1);
+    }
+    chest(&mut t, &[(Item::Silver, 5), (Item::Mail, 1)]);
+    let full = format!("{} cannot carry more.", who.name());
+    for went in [true, false] {
+        t.g.sound.voices = Default::default();
+        t.g.ui.sounds.log.clear();
+        t.click(TAKE_ALL);
+        t.wait(100);
+        assert_eq!(t.g.note != full, went, "{}", t.g.note);
+        assert!(t.g.note.ends_with(&full), "{}", t.g.note);
+        assert_eq!(t.g.sound.voices.waits(), Some(Line::Laden));
+        assert_eq!(t.g.ui.sounds.log.contains(&Sound::No), !went);
+    }
 }
 
 /// Coins can be spent only from the bag of the leader, so all of them are
@@ -638,6 +665,38 @@ fn the_name_of_what_was_dropped_is_whole_or_away() {
     assert!(!is_open(&t, LOOT));
     assert_eq!(name(&mut t), None);
     assert!(t.g.names(&t.h).iter().all(|n| n.text != "Dropped items"));
+}
+
+/// Of a boss's three rewards one goes. Beside a chest they never keep the
+/// rest of the things from being taken at once.
+#[test]
+fn a_reward_never_goes_with_everything_and_never_stops_it() {
+    use crate::gate::ground::KEEP_ONE;
+    let mut t = table(Fill::Plain);
+    let i = t.g.sites.len() - 1;
+    t.g.sites[i].loot = TEN.to_vec();
+    let at = t.g.hero().at;
+    assert!(t.g.lay_trophy(62, at, "the captain"));
+    let mark = t.g.campaign.ground.last().expect("a pile").pieces.0[0].mark;
+    t.g.shelf.offered.push(mark);
+    let laid = |t: &Table| t.g.campaign.ground.iter().filter(|p| p.one).count();
+    open_site(&mut t, i);
+    assert_eq!(t.spot(TAKE_ALL).off, None);
+    t.click(TAKE_ALL);
+    t.wait(600);
+    assert!(t.g.sites[i].loot.is_empty(), "{}", t.g.note);
+    // The window stays for the choice, and says why the button is dead.
+    assert_eq!(laid(&t), 1);
+    assert!(is_open(&t, LOOT));
+    assert_eq!(t.spot(TAKE_ALL).off.as_deref(), Some(KEEP_ONE));
+    t.key(Dik::SPACE);
+    assert_eq!(t.g.note, KEEP_ONE);
+    assert_eq!(laid(&t), 1);
+    let cell = found(&t)[0];
+    t.click(cell);
+    t.wait(600);
+    assert_eq!(laid(&t), 0);
+    assert!(!is_open(&t, LOOT));
 }
 
 /// While others act the right button on somebody opens nothing. It never falls

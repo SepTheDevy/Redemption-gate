@@ -4,6 +4,7 @@
 use super::*;
 use crate::{game::facing_matrix, scene3d};
 use serde::{Deserialize, Serialize};
+use vtm_formats::ent::foley;
 use vtm_game::anim::player::LayerId;
 use vtm_game::rpg::combat::{
     data::NO_GIB_BIT,
@@ -69,27 +70,47 @@ fn words(end: End) -> &'static [&'static str] {
     }
 }
 
+/// Whether the layer shows one of these motions.
+fn shows(h: &Handle, id: i32, layer: LayerId, words: &[&str]) -> bool {
+    h.on(id, |r, k, _| {
+        let a = r.anims.get(k)?.as_ref()?;
+        let name = &a.player.layer(layer)?.clip.name;
+        Some(a.set.as_ref()?.entries.iter().any(|e| {
+            !e.head
+                && e.clip_name().eq_ignore_ascii_case(name)
+                && (words.iter()).any(|w| e.key.eq_ignore_ascii_case(w.as_bytes()))
+        }))
+    })
+    .flatten()
+        == Some(true)
+}
+
 pub(super) fn play(h: &Handle, id: i32, end: End, restore: bool) {
     // Don't restart a fall already in progress when resolving the attack
     // also ends the encounter. Some deaths have no conventional hit cue.
-    if !restore
-        && h.on(id, |r, k, _| {
-            let a = r.anims.get(k)?.as_ref()?;
-            let name = &a.player.layer(LayerId::Action)?.clip.name;
-            Some(a.set.as_ref()?.entries.iter().any(|e| {
-                !e.head
-                    && e.clip_name().eq_ignore_ascii_case(name)
-                    && words(end)
-                        .iter()
-                        .any(|w| e.key.eq_ignore_ascii_case(w.as_bytes()))
-            }))
-        })
-        .flatten()
-            == Some(true)
-    {
-        return;
+    if restore || !shows(h, id, LayerId::Action, words(end)) {
+        turns::death(h, id, words(end), restore);
     }
-    turns::death(h, id, words(end), restore);
+}
+
+/// Lucretia's serpent falls to no blade. It writhes on the ground until her heart is drained or crushed.
+pub(super) fn writhes(u: &Unit) -> bool {
+    u.kind == Kind::Resident(Resident::Cobra)
+}
+
+fn writhe(h: &Handle, id: i32) {
+    if !shows(h, id, LayerId::Base, &["special1"]) {
+        Gate::cast_motion(h, id, "special1", true);
+    }
+}
+
+/// What the last blow does to a body.
+pub(super) fn struck_down(h: &Handle, u: &Unit) {
+    if writhes(u) {
+        writhe(h, u.id);
+    } else {
+        play(h, u.id, u.fall, false);
+    }
 }
 
 // These two defeats hand the same actor back to dialogue or a scripted exit.
@@ -149,6 +170,38 @@ pub(super) fn revive(r: &mut Running, i: usize) {
     }
 }
 
+/// Somebody dies in a scene. He is no unit, so no record keeps him. The fight before the scene may have laid
+/// the body down already, and yet it still moves.
+pub(super) fn fell(h: &Handle, id: i32, restore: bool) {
+    let end = End::Quick;
+    let laid = h.on(id, |r, k, install| {
+        if r.scene.remains.contains_key(&k) {
+            let a = r.anims[k].as_ref();
+            return a.is_some_and(|a| a.player.layer(LayerId::Action).is_none());
+        }
+        let body = Fallen {
+            key: k,
+            template: r.world.things[k].tmpl.clone(),
+            at: r.sim.things[k].pos.map(|v| v as f32),
+            yaw: r.sim.things[k].yaw as f32,
+            end,
+        };
+        ground(r, install, &body);
+        true
+    });
+    if laid == Some(true) {
+        play(h, id, end, restore);
+        if !restore {
+            // The original's death is heard twice, as a cry and as the body itself.
+            for cry in ["vox_death", "death"] {
+                if let Some(event) = foley::event_of(cry.as_bytes()) {
+                    h.play_foley_event(id, i32::from(event.index()));
+                }
+            }
+        }
+    }
+}
+
 pub(super) fn lay(h: &Handle, u: &Unit) -> Option<Fallen> {
     let body = h.on(u.id, |r, k, install| {
         if k != u.key || r.scene.remains.contains_key(&k) {
@@ -159,12 +212,13 @@ pub(super) fn lay(h: &Handle, u: &Unit) -> Option<Fallen> {
             template: r.world.things[k].tmpl.clone(),
             at: u.at,
             yaw: r.sim.things[k].yaw as f32,
-            end: u.fall,
+            // Nothing is torn off a body that still writhes.
+            end: if writhes(u) { End::Quick } else { u.fall },
         };
         ground(r, install, &d);
         Some(d)
     })??;
-    play(h, u.id, body.end, false);
+    struck_down(h, u);
     effects(h, u.id, &body, false);
     Some(body)
 }
@@ -193,6 +247,10 @@ impl Gate {
                 .run(|r, _| r.scene.remains.contains_key(&d.key).then(|| r.guid(d.key)))
                 .flatten()
             {
+                if self.writhing(d.key) {
+                    writhe(h, id);
+                    continue;
+                }
                 play(h, id, d.end, true);
                 effects(h, id, d, true);
             }

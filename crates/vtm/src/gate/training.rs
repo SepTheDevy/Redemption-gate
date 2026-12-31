@@ -1,7 +1,7 @@
 //! Chronicle rewards and permanent advances. Awards are rebuilt
 //! from stable scene keys, so revisiting a floor or loading an older save
 //! cannot pay a second time.
-use super::{canvas::*, *};
+use super::{canvas::*, humanity::HUMANITY, *};
 
 mod ledger;
 mod mentors;
@@ -44,10 +44,13 @@ pub(super) const BONE: usize = 18;
 pub(super) const FLAMES: usize = 19;
 pub(super) const RUIN: usize = 20;
 pub(super) fn lesson(i: usize) -> (&'static str, &'static str) {
+    if i == HUMANITY {
+        return ("Humanity", "trueFaithIcon");
+    }
     LESSONS[i]
 }
 pub(super) fn lesson_name(i: usize) -> &'static str {
-    LESSONS[i].0
+    lesson(i).0
 }
 const LESSONS: [(&str, &str); 21] = [
     ("Melee", "swordBroadIcon"),
@@ -305,7 +308,7 @@ impl<'a> Study<'a> {
                 from = e.from + 1;
             }
         }
-        self.spent() <= c.xp()
+        self.spent() + c.road.paid(self.who) <= c.xp()
     }
 }
 impl party::Partner {
@@ -337,7 +340,7 @@ impl Campaign {
         (s.rank(i) - learned, learned)
     }
     pub(super) fn spent_xp(&self) -> u32 {
-        self.studies().spent()
+        self.studies().spent() + self.road.paid(self.party.lead)
     }
     pub(super) fn available_xp(&self) -> u32 {
         self.xp().saturating_sub(self.spent_xp())
@@ -348,7 +351,8 @@ impl Campaign {
             return self.available_xp();
         };
         let own = Study::new(m.person, m.training, m.trained_gun, m.vitality, &m.study);
-        self.xp().saturating_sub(own.spent())
+        self.xp()
+            .saturating_sub(own.spent() + self.road.paid(m.person))
     }
     pub(super) fn can_afford_lesson(&self) -> bool {
         let xp = self.available_xp();
@@ -361,11 +365,18 @@ impl Campaign {
                 && xp >= s.price(i, s.rank(i))
         })
     }
+    /// The part of the last city a story belongs to. Elsewhere it is 0.
+    pub(super) fn story_part(&self, era: usize) -> u8 {
+        self.lesson_story(POWER, era)
+    }
     pub(super) fn valid_training(&self) -> bool {
         self.studies().valid(self)
     }
     /// Whether the next dot can be bought now, else the reason.
     pub(super) fn dot_open(&self, i: usize) -> Result<(), &'static str> {
+        if i == HUMANITY {
+            return self.road_open();
+        }
         let s = self.studies();
         let era = chapter(self.journey.room);
         if !s.learnable(self, i) || i == FIREARMS && self.journey.story.legacy.is_none() {
@@ -385,6 +396,9 @@ impl Campaign {
     }
     /// The rating now and the price of the next dot.
     pub(super) fn dot_price(&self, i: usize) -> (u8, u32) {
+        if i == HUMANITY {
+            return self.road_price();
+        }
         let s = self.studies();
         (s.rank(i), s.price(i, s.rank(i)))
     }
@@ -392,18 +406,26 @@ impl Campaign {
     pub(super) fn dots_shown(&self) -> impl Iterator<Item = usize> + '_ {
         let s = self.studies();
         let era = chapter(self.journey.room);
-        (0..LESSONS.len()).filter(move |&i| {
-            s.shown(i, era)
-                && s.granted(self, i)
-                && (i != FIREARMS || self.journey.story.legacy.is_some())
-        })
+        (0..LESSONS.len())
+            .filter(move |&i| {
+                s.shown(i, era)
+                    && s.granted(self, i)
+                    && (i != FIREARMS || self.journey.story.legacy.is_some())
+            })
+            .chain(self.vitae().map(|_| HUMANITY))
     }
     /// What the next dot of a path opens.
     pub(super) fn dot_opens(&self, i: usize) -> Option<(&'static str, String)> {
+        if i == HUMANITY {
+            return None;
+        }
         let dot = self.studies().rank(i) + 1;
         Study::dot_name(i, dot).zip(Study::reward(i, dot))
     }
     pub(super) fn purchase(&mut self, i: usize) -> Result<(), &'static str> {
+        if i == HUMANITY {
+            return self.raise_road();
+        }
         self.dot_open(i)?;
         let era = chapter(self.journey.room);
         let from = self.studies().rank(i);

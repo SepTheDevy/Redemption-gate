@@ -74,6 +74,7 @@ const LAYOUT: [&[Group]; 5] = [
     &[
         ("Screen", &["screen", "window", "sync"]),
         ("Light and textures", &["rays", "dlss", "textures"]),
+        ("Story", &["scenes"]),
     ],
     &[
         (

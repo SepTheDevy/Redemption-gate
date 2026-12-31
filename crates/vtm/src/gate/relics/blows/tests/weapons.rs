@@ -1,5 +1,6 @@
 //! The warhammer, the greatsword and the war scythe.
 use super::*;
+use crate::gate::badges::tests::mark;
 use Attack::Great;
 use Item::{Claymore, Hammer, Scythe};
 use Person::{Christof, Wilhem};
@@ -26,6 +27,8 @@ fn a_great_blow_with_the_hammer_sends_the_foe_to_the_end_of_the_line() {
         deal(&mut g, &h, 0, 2, Great, 1);
         let line = "Christof / Warhammer > Bone guard 1 acts last in the next round.";
         assert!(logged(&g, line) && !g.units[2].acted && !g.went_last(2));
+        let told = |g: &Gate| mark(g, 2, "Slowed").map(|m| m.1);
+        assert_eq!(told(&g), Some(Lasts::Next));
         reloaded(&mut g);
         // It is a promise. It holds when the hammer is put away.
         g.kit_bag_mut(0).sheathed = true;
@@ -33,10 +36,12 @@ fn a_great_blow_with_the_hammer_sends_the_foe_to_the_end_of_the_line() {
         close(&mut g);
         assert!(g.order.last() == Some(&2) && g.went_last(2), "{seed}");
         assert!(!g.units[2].acted, "it loses nothing");
+        assert_eq!(told(&g), Some(Lasts::Rounds(1)));
         reloaded(&mut g);
         // One round, and then it is over.
         close(&mut g);
         assert!(!g.went_last(2));
+        assert_eq!(told(&g), None);
     }
 }
 

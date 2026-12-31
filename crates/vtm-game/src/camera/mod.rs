@@ -18,16 +18,21 @@
 //! * not implemented yet: the developer free-camera flight and path editing.
 
 pub mod collision;
+pub mod director;
+mod film;
 pub mod follow;
+mod held;
 pub mod overlay;
 pub mod path;
 pub mod pose;
 pub mod shot;
 pub mod trig;
 
+use crate::anim::pose::HeadSpan;
 use vtm_formats::world::ncp;
 
 pub use follow::{Follow, FollowKeys};
+pub use held::Source;
 pub use overlay::{OverlayQuad, Overlays};
 pub use path::{PathCaller, PathError, Playback};
 pub use pose::{Angles, Basis, Vec3};
@@ -49,7 +54,7 @@ pub enum Framing {
 }
 
 /// What the camera asks of the world.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpeakerPose {
     Standing,
     Seated,
@@ -59,6 +64,10 @@ pub enum SpeakerPose {
 
 pub trait CameraWorld {
     fn tactical_space(&self) -> Option<collision::Space<'_>> {
+        None
+    }
+    /// The faces of furniture that stands around people. Only the films ask for them.
+    fn enclosure(&self) -> Option<&collision::Walls> {
         None
     }
     /// A thing's position; `None` when it does not exist.
@@ -72,6 +81,19 @@ pub trait CameraWorld {
     /// model and motion set define none.
     fn helmet_point(&self, _id: ThingId) -> Option<Vec3> {
         None
+    }
+    /// The middle of a face that is all there is of somebody, wherever it hangs just now. `None` for everybody with a
+    /// body.
+    fn bare_face(&self, _id: ThingId) -> Option<Vec3> {
+        None
+    }
+    /// How far its head reaches above and below that point, with a crown or a hat that belongs to its model.
+    fn head_span(&self, _id: ThingId) -> Option<HeadSpan> {
+        None
+    }
+    /// Whether the face of its model looks over the back of the thing.
+    fn built_backwards(&self, _id: ThingId) -> bool {
+        false
     }
     /// The location's viewer thing.
     fn viewer(&self) -> Option<ThingId>;
@@ -214,6 +236,22 @@ impl CameraRecord {
     }
 }
 
+/// How scenes are filmed. Without it the camera behaves as the original one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cinema {
+    /// Travelling and the unrest of a camera carried by hand, 0 to 1.
+    pub motion: f32,
+}
+
+/// Where the picture is sharp, for the renderer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Focus {
+    /// Along the view direction, in world units.
+    pub distance: f32,
+    /// 0 = everything is sharp, 1 = the softest background of a close view.
+    pub softness: f32,
+}
+
 /// The started shot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ActiveShot {
@@ -243,6 +281,8 @@ struct ShotState {
     blend_from: (Vec3, Vec3),
     blend_total_ms: f32,
     blend_ms: f32,
+    /// The takes of the running line.
+    film: film::Film,
 }
 
 /// The world camera.
@@ -279,6 +319,13 @@ pub struct Camera {
     /// The sector the camera keeps from frame to frame: the world draw's walk
     /// starts in it.
     sector: Option<usize>,
+    cinema: Option<Cinema>,
+    director: director::Director,
+    /// Who should be sharp while an original camera track runs.
+    star: Option<ThingId>,
+    focus: Option<Focus>,
+    /// The last picture of a film, while a scene goes on without one.
+    held: Option<held::Held>,
 }
 
 impl Default for Camera {
@@ -318,6 +365,11 @@ impl Camera {
             last: FrameDelta::default(),
             events: Vec::new(),
             sector: None,
+            cinema: None,
+            director: director::Director::default(),
+            star: None,
+            focus: None,
+            held: None,
         }
     }
 
@@ -352,7 +404,11 @@ impl Camera {
     // ----------------------------------------------------------------------------------------------------------
     // State access.
 
+    /// The mode of the picture on the screen. A picture that [stays](Camera::part) is still one of a shot.
     pub fn mode(&self) -> CameraMode {
+        if self.holds() {
+            return CameraMode::Shot;
+        }
         self.mode
     }
 
@@ -373,6 +429,9 @@ impl Camera {
 
     /// The horizontal field of view in degrees.
     pub fn fov(&self) -> f32 {
+        if let Some(last) = self.held() {
+            return last.fov;
+        }
         if self.melee_width == 1. {
             return self.fov;
         }
@@ -398,8 +457,14 @@ impl Camera {
     /// the sides of wider screens without cropping the speaker's head.
     pub fn set_dialogue_viewport(&mut self, (width, height): (u32, u32)) {
         let aspect = width.max(1) as f32 / height.max(1) as f32;
+        self.aspect = aspect;
         self.melee_width = (aspect * 3. / 4.).clamp(1., 2.5);
         self.melee_tilt = 0.;
+    }
+
+    /// How much wider than its lens the picture is.
+    pub fn shape(&self) -> f32 {
+        self.melee_width
     }
 
     pub fn follow(&self) -> &Follow {
@@ -485,6 +550,7 @@ impl Camera {
     /// reset; the fade level is kept (rev 10).
     pub fn begin_location(&mut self, world: &dyn CameraWorld) {
         self.overlays.reset();
+        self.held = None;
         self.path = None;
         self.shot = ShotState::default();
         self.fov = DEFAULT_FOV;
@@ -512,6 +578,7 @@ impl Camera {
 
     fn enter_follow(&mut self, world: &dyn CameraWorld) {
         self.mode = CameraMode::Follow;
+        self.held = None;
         self.path = None;
         let target = world.controlled();
         if target != self.follow.target {
@@ -533,6 +600,9 @@ impl Camera {
         if !matches!(self.mode, CameraMode::Path | CameraMode::Shot) {
             return;
         }
+        self.director.reset();
+        self.focus = None;
+        self.star = None;
         self.follow.yaw = viewer_yaw(world);
         self.enter_follow(world);
         self.sector_of_target(world);
@@ -543,6 +613,7 @@ impl Camera {
     /// The developer free camera: the pose is held. Its flight keys and path editing are not implemented.
     pub fn enter_free(&mut self) {
         self.mode = CameraMode::Free;
+        self.held = None;
     }
 
     /// Changes the followed thing (party member switch, §6.2): a thing at most 1000 units away blends the target
@@ -682,6 +753,11 @@ impl Camera {
     // Paths.
 
     fn enter_shot(&mut self) {
+        // Until the new film shows something, the picture before stays as it is.
+        if let Some(last) = self.held.take() {
+            self.fov = last.lens;
+            self.fov_goal = last.lens;
+        }
         if self.mode == CameraMode::Shot {
             return;
         }
@@ -691,6 +767,7 @@ impl Camera {
         self.shot.a = None;
         self.shot.b = None;
         self.shot.active = None;
+        self.shot.film.clear();
         self.shot.blend_ms = 0.0;
         self.shot.blend_total_ms = 0.0;
     }
@@ -703,9 +780,14 @@ impl Camera {
         caller: PathCaller,
     ) -> bool {
         self.enter_shot();
+        self.shot.film.clear();
+        self.director.interrupted();
+        self.focus = None;
         match loaded {
             Ok(p) if !p.keys.is_empty() && p.keys.len() <= ncp::MAX_KEYS as usize => {
-                self.path = Some(Playback::new(p, speed, caller));
+                let mut play = Playback::new(p, speed, caller);
+                play.soft_stop = self.cinema.is_some();
+                self.path = Some(play);
                 self.fov = DEFAULT_FOV;
                 self.fov_goal = DEFAULT_FOV;
                 self.mode = CameraMode::Path;
@@ -751,6 +833,27 @@ impl Camera {
         crowd: &[ThingId],
         pose: SpeakerPose,
     ) {
+        let line = director::Line {
+            actor,
+            listener: Some(listener),
+            crowd,
+            pose,
+            ms: 4000,
+            begun: 0,
+            cut: false,
+            beat: director::Beat::Line,
+            layout: self.layout(0.),
+            reading: &Default::default(),
+            next: None,
+            last: false,
+            progress: 0.5,
+            mentions: &[],
+            wish: None,
+            orders: &[],
+        };
+        if self.direct(world, &line) {
+            return;
+        }
         let Some(origin) = world.thing_position(actor) else {
             return;
         };
@@ -826,6 +929,8 @@ impl Camera {
         }
         let (_, dir, d) = best;
         self.enter_shot();
+        self.shot.film.clear();
+        self.focus = None;
         self.shot.a = Some(actor);
         self.shot.b = None;
         self.shot.cache = Default::default();
@@ -854,9 +959,110 @@ impl Camera {
         self.setup_cutscene(world, a, None);
     }
 
+    /// How scenes are filmed from now on; `None` for the original camera.
+    pub fn set_cinema(&mut self, cinema: Option<Cinema>) {
+        self.cinema = cinema;
+    }
+    pub fn cinema(&self) -> Option<Cinema> {
+        self.cinema
+    }
+    /// The person who stays sharp while an original camera track runs.
+    pub fn set_star(&mut self, star: Option<ThingId>) {
+        self.star = star;
+    }
+    /// What the renderer draws sharp; `None` outside scenes.
+    pub fn focus(&self) -> Option<Focus> {
+        if let Some(last) = self.held() {
+            return last.focus;
+        }
+        self.focus
+            .filter(|_| matches!(self.mode, CameraMode::Shot | CameraMode::Path))
+    }
+    /// The running take, and how long it has been on the screen.
+    pub fn take(&self) -> Option<(director::Take, f32)> {
+        (self.mode == CameraMode::Shot).then(|| self.shot.film.now())?
+    }
+    /// Whether the running take shows the one it was made for, with none of the `crowd` in front.
+    pub fn shows_subject(&self, world: &dyn CameraWorld, crowd: &[ThingId]) -> bool {
+        let Some((take, _)) = self.take() else {
+            return true;
+        };
+        let aspect = self.aspect.max(1.2);
+        director::shows(world, &self.picture(), aspect, take.subject, crowd)
+    }
+    /// In how many milliseconds the next cut is due, and whether it will show the one it was made for with none of the
+    /// `crowd` in front. All takes of a line are planned when it begins, and people walk while someone speaks.
+    pub fn coming(&self, world: &dyn CameraWorld, crowd: &[ThingId]) -> Option<(f32, bool)> {
+        self.take()?;
+        let motion = self.cinema.map_or(0., |c| c.motion).min(1.);
+        let (ms, take, frame) = self.shot.film.coming(world, motion, self.aspect)?;
+        let aspect = self.aspect.max(1.2);
+        let clear = director::shows(world, &frame, aspect, take.subject, crowd);
+        Some((ms, clear))
+    }
+    /// Those of the `crowd` whose heads the take on the screen shows past the walls, and where the heads are.
+    pub fn in_picture(&self, world: &dyn CameraWorld, crowd: &[ThingId]) -> Vec<(ThingId, Vec3)> {
+        if self.on_screen().is_none() {
+            return Vec::new();
+        }
+        let (frame, aspect) = (self.picture(), self.aspect.max(1.2));
+        (crowd.iter())
+            .filter_map(|&id| Some((id, director::seen(world, &frame, aspect, id)?)))
+            .collect()
+    }
+    fn picture(&self) -> director::Frame {
+        let fov = self.held().map_or(self.fov, |last| last.lens);
+        let half = (fov * 0.5).to_radians().tan() * 0.75;
+        director::Frame {
+            eye: self.eye,
+            look: self.look,
+            lens: 2. * half.atan().to_degrees(),
+            roll: 0.,
+        }
+    }
+    /// The free part of the picture above a text that covers `foot` of the height.
+    pub fn layout(&self, foot: f32) -> director::Layout {
+        director::Layout {
+            aspect: self.aspect.max(1.2),
+            foot,
+        }
+    }
+
+    /// Film one line of a conversation. Returns false when scenes use the original camera or no view was found.
+    pub fn direct(&mut self, world: &dyn CameraWorld, line: &director::Line) -> bool {
+        !self.film_line(world, line).is_empty() || self.cinema.is_some() && self.take().is_some()
+    }
+
+    /// The same, and the new takes. Without new ones the running take goes on.
+    pub fn film_line(
+        &mut self,
+        world: &dyn CameraWorld,
+        line: &director::Line,
+    ) -> Vec<director::Take> {
+        if self.cinema.is_none() {
+            return Vec::new();
+        }
+        let now = self.take();
+        let takes = self.director.direct(world, line, now);
+        if takes.is_empty() && now.is_none() {
+            return takes;
+        }
+        self.enter_shot();
+        self.shot.a = Some(line.actor);
+        self.shot.b = None;
+        self.shot.active = None;
+        self.shot.cache = Default::default();
+        self.shot.blend_ms = 0.;
+        self.shot.film.next_line(&takes);
+        self.film_pose(world, 0.);
+        self.retest_sector(world);
+        takes
+    }
+
     /// `Codex.BeginCutscene(viewer, _)`: shot mode without targets; the pose freezes until a shot is set up.
     pub fn begin_cutscene(&mut self) {
         self.enter_shot();
+        self.shot.film.clear();
         self.shot.a = None;
         self.shot.b = None;
         self.shot.active = None;
@@ -884,6 +1090,8 @@ impl Camera {
         if let Some(g) = &geometry {
             self.fov_goal = g.fov.clamp(0.0, 360.0);
         }
+        self.shot.film.clear();
+        self.focus = None;
         self.shot.active = Some(ActiveShot {
             kind,
             rise,
@@ -1014,8 +1222,10 @@ impl Camera {
         self.ease_fov(dt_s);
         self.follow.ease(dt_s);
         match self.mode {
+            CameraMode::Follow if self.holds() => self.hold(dt_ms),
             CameraMode::Follow => self.follow_pose(world, dt_s, dt_ms),
-            CameraMode::Path => self.path_pose(dt_s),
+            CameraMode::Path => self.path_pose(world, dt_s),
+            CameraMode::Shot if self.shot.film.runs() => self.film_pose(world, dt_ms),
             CameraMode::Shot => self.shot_pose(world, dt_ms),
             CameraMode::Other => self.head_pose(world),
             CameraMode::Free => {}
@@ -1066,6 +1276,7 @@ impl Camera {
     /// angle below the horizon in degrees are those of play unless they are given.
     pub fn frame_spot(&mut self, yaw: f32, distance: Option<f32>, down: Option<f32>) {
         self.mode = CameraMode::Follow;
+        self.held = None;
         self.follow.blend = None;
         self.follow.scale = 1.;
         self.frame_melee();
@@ -1084,6 +1295,7 @@ impl Camera {
     /// Hold the lens at a free place of the level. The next [`Camera::frame_spot`] returns to the party.
     pub fn frame_free(&mut self, eye: Vec3, yaw: f32, down: f32) {
         self.mode = CameraMode::Free;
+        self.held = None;
         self.cutaway = false;
         self.fov = 91.;
         self.fov_goal = self.fov;
@@ -1126,7 +1338,7 @@ impl Camera {
     /// A tactical view is anchored to a real floor. The eye is a virtual
     /// projection point and can safely pass through foreground scenery.
     pub fn tactical_focus(&self) -> Option<Vec3> {
-        (self.cutaway && self.mode == CameraMode::Follow).then_some(self.look)
+        (self.cutaway && self.mode() == CameraMode::Follow).then_some(self.look)
     }
 
     fn orbit_pitch(&self) -> f32 {
@@ -1422,7 +1634,7 @@ impl Camera {
     }
 
     /// The path pose rule.
-    fn path_pose(&mut self, dt_s: f32) {
+    fn path_pose(&mut self, world: &dyn CameraWorld, dt_s: f32) {
         let Some(p) = &mut self.path else { return };
         if let path::Step::Pose { eye, angles, ended } = p.step(dt_s) {
             let caller = p.caller;
@@ -1432,6 +1644,101 @@ impl Camera {
                 self.events.push(CameraEvent::PathEnded(caller));
             }
         }
+        let Some(cinema) = self.cinema else { return };
+        if cinema.motion > 0.
+            && let Some(fov) = self.path.as_mut().and_then(|p| p.creep(dt_s, self.fov))
+        {
+            self.fov = fov;
+            self.fov_goal = fov;
+        }
+        // A track that has come to its end still breathes. Start from the
+        // track itself, so the unrest never adds up.
+        if let Some(p) = &self.path {
+            let (eye, angles, _) = path::pose_at(&p.path, p.p.min(p.end_time()));
+            let lens = 2.
+                * ((self.fov * 0.5).to_radians().tan() * 0.75)
+                    .atan()
+                    .to_degrees();
+            let ([yaw, pitch], [aside, up]) =
+                director::sway(self.real_ms as f64, lens, cinema.motion);
+            self.set_pose(
+                eye,
+                Angles::new(angles.pitch + pitch, angles.roll, angles.yaw + yaw),
+            );
+            self.eye = add(
+                eye,
+                add(scale(self.basis.right, aside), scale(self.basis.up, up)),
+            );
+            self.look = self.eye;
+        }
+        self.focus_star(world, dt_s);
+    }
+
+    /// Ease the background out of focus while the speaker is in the picture of an original track.
+    fn focus_star(&mut self, world: &dyn CameraWorld, dt_s: f32) {
+        let t = (self.fov() * 0.5).to_radians().tan();
+        let face = |id| world.bare_face(id).or_else(|| world.head_point(id));
+        let seen = self.star.and_then(face).and_then(|p| {
+            let v = self.basis.to_view(self.eye, p);
+            (v[2] > 60.
+                && v[2] < 620.
+                && v[0].abs() < v[2] * t * 0.9
+                && v[1].abs() < v[2] * t / self.aspect * 0.9)
+                .then_some(v[2])
+        });
+        let old = self.focus.unwrap_or(Focus {
+            distance: seen.unwrap_or(300.),
+            softness: 0.,
+        });
+        let k = 1. - (-2.4 * dt_s).exp();
+        let goal = seen.map_or(0., |d| 0.5 * (1. - (d - 220.).max(0.) / 500.));
+        self.focus = Some(Focus {
+            distance: old.distance + (seen.unwrap_or(old.distance) - old.distance) * k,
+            softness: old.softness + (goal - old.softness) * k,
+        });
+    }
+
+    /// The film of a conversation, held by a hand that is never quite still.
+    fn film_pose(&mut self, world: &dyn CameraWorld, dt_ms: f32) {
+        let motion = self.cinema.map_or(0., |c| c.motion);
+        let Some(shown) = self
+            .shot
+            .film
+            .roll(world, dt_ms, motion.min(1.), self.aspect)
+        else {
+            return;
+        };
+        let frame = shown.frame;
+        let Some(basis) = Basis::look_at(frame.eye, frame.look) else {
+            return;
+        };
+        let ([yaw, pitch], [aside, up]) =
+            director::sway(self.real_ms as f64, frame.lens, motion * shown.unrest);
+        let far = length(sub(frame.look, frame.eye));
+        self.look = add(
+            frame.look,
+            add(
+                scale(basis.right, -yaw.to_radians().tan() * far),
+                scale(basis.up, pitch.to_radians().tan() * far),
+            ),
+        );
+        self.eye = add(
+            frame.eye,
+            add(scale(basis.right, aside * 0.5), scale(basis.up, up * 0.5)),
+        );
+        self.fov = 2.
+            * ((frame.lens * 0.5).to_radians().tan() / 0.75)
+                .atan()
+                .to_degrees();
+        self.fov_goal = self.fov;
+        if let Some(b) = Basis::look_at(self.eye, self.look) {
+            self.basis = b.rolled(frame.roll);
+            self.angles = self.basis.angles();
+        }
+        self.focus = Some(Focus {
+            distance: shown.distance,
+            softness: shown.softness,
+        });
     }
 
     /// The shot pose rule.

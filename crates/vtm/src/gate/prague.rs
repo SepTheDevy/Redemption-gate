@@ -100,7 +100,7 @@ mod stage;
 mod theatre;
 mod torch;
 mod watch;
-pub(super) use stage::Stage;
+pub(super) use stage::{CLICKED, MORNING, Stage, Then};
 pub(super) use theatre::speaker as speaker_name;
 pub(super) use torch::Anezka;
 pub(super) use watch::Watch;
@@ -339,6 +339,8 @@ pub(super) struct Journey {
     pub(super) saint_jude: bool,
     pub(super) farewell: bool,
     pub(super) reported: bool,
+    /// The people of Prague have thanked Christof for the mines.
+    pub(super) cheered: bool,
     pub(super) watch: Watch,
     pub(super) vitae: Option<vitae::Vitae>,
     pub(super) story: chronicle::Story,
@@ -446,14 +448,19 @@ impl Journey {
         }
     }
 
+    /// Christof looks in on Geza during the night of the raid.
+    fn late_visit(&self) -> bool {
+        self.room == Thomas && self.watch.sworn && !self.watch.locket
+    }
+
     pub(super) fn valid(&self, floor: u8) -> bool {
         let n = &self.night;
         if !self.watch.valid(self.reported)
             || self.watch.sworn
-                != matches!(
+                != (matches!(
                     self.room,
                     Patrol | NightGate | Assault | LastWalk | Refuge | Place(_)
-                )
+                ) || self.late_visit())
             || self.vitae.is_some() && !matches!(self.room, Refuge | Place(_))
             || !self.story.valid(self.room, self.vitae)
             || matches!(self.room, LastWalk | Refuge) && !self.watch.locket
@@ -478,6 +485,10 @@ impl Journey {
             Mines if self.oath.is_none() => {
                 self == &Self {
                     saint_jude: self.saint_jude,
+                    story: chronicle::Story {
+                        marks: self.story.marks.clone(),
+                        ..Default::default()
+                    },
                     ..Self::default()
                 }
             }
@@ -1051,6 +1062,10 @@ impl Gate {
 
     fn travel(&mut self, to: Room) {
         let room = self.campaign.journey.room;
+        if to == OldTown && self.campaign.journey.late_visit() {
+            self.reload = Some(self.snapshot().enter(Patrol, 5));
+            return;
+        }
         if let Some((_, _, key)) = room.exits().find(|(_, dest, _)| *dest == to) {
             self.reload = Some(self.snapshot().enter(to, key));
         }
@@ -1059,7 +1074,8 @@ impl Gate {
     pub(super) fn visit(&mut self, h: &Handle, i: usize, v: Visit) {
         use Visit::*;
         if v == Threshold && self.campaign.journey.room == LastWalk {
-            self.reload = Some(self.snapshot().enter(Refuge, 1));
+            self.stop(h);
+            self.story.road = Some((0, Box::new(self.snapshot().enter(Refuge, 1))));
             return;
         }
         let load = self.campaign.bag.weight_tenths();

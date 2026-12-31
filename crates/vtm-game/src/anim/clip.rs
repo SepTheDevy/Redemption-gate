@@ -134,7 +134,31 @@ impl ClipSource for ResourceClips<'_> {
 /// Loads a motion set from the install; `None` when the file cannot be opened.
 pub fn load_motion_set(fs: &GameFs, res: &Resources, name: &[u8]) -> Option<MotionSet> {
     let mut o = res.open_resource(fs, &Resource::MotionSet(name))?;
-    Some(nms::parse(&read_lines(&mut o.stream)))
+    let mut set = nms::parse(&read_lines(&mut o.stream));
+    if name.to_ascii_lowercase().starts_with(b"princerudolf") {
+        point_at_the_head(&mut set);
+    }
+    Some(set)
+}
+
+/// The list of Prince Brandl names bones 10 to 12 as head, helmet and jaw. In his model these are flaps of the coat. The
+/// mouth shapes of the same list turn the real jaw, and the head and the crown are the two bones before it.
+fn point_at_the_head(set: &mut MotionSet) {
+    let Some(jaw) = set
+        .mouths
+        .iter()
+        .flatten()
+        .next()
+        .map(|m| i32::from(m.value))
+    else {
+        return;
+    };
+    for (name, before) in [(&b"Head"[..], 2), (b"Helmet", 1), (b"Jaw", 0)] {
+        let id = nms::attach_id(name);
+        for a in set.attach.iter_mut().filter(|a| Some(a.id) == id) {
+            a.bone = jaw - before;
+        }
+    }
 }
 
 /// Loads a model from the install; `None` when it cannot be opened or does not load.
@@ -185,5 +209,25 @@ impl<S: ClipSource> ClipLibrary<S> {
         let c = Arc::new(clip);
         self.cache.insert(nad::cache_key(&c.name), Ok(c.clone()));
         c
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_list_that_names_the_coat_as_the_head_is_put_right() {
+        let line = |t: &str| t.as_bytes().to_vec();
+        let mut set = nms::parse(&[
+            line("tag Head 10"),
+            line("tag Helmet 11"),
+            line("tag Jaw 12"),
+            line("tag Weapon 30"),
+            line("mouth a 20 (0.0,0.0,0.0)"),
+        ]);
+        point_at_the_head(&mut set);
+        let bones: Vec<i32> = set.attach.iter().map(|a| a.bone).collect();
+        assert_eq!(bones, [18, 19, 20, 30]);
     }
 }

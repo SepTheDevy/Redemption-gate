@@ -225,6 +225,11 @@ impl Journey {
             Place(6) if self.story.university_first() => {
                 &[(33, "ecaterina", Visit::Mentor, "Ecaterina")]
             }
+            Place(12) => match self.libussa() {
+                Some(106) => &[(106, "libussa", Visit::Event(107), "Libussa")],
+                Some(_) => &[(107, "libussa", Visit::Event(107), "Libussa")],
+                None => &[],
+            },
             Convent if self.reported => &[
                 (41, "anezka", Visit::Anezka, "Anezka"),
                 (40, "archbishop", Visit::Archbishop, "Archbishop Geza"),
@@ -244,7 +249,6 @@ impl Gate {
                 .iter()
                 .any(|&i| matches!(self.units[i].key, 118 | 119 | 130))
         {
-            self.opening_sound("crow_shortCaw", self.hero().at, 0.28);
             self.stop(h);
             self.story.queued = Some(Cue::Raid);
             return true;
@@ -255,7 +259,8 @@ impl Gate {
         let c = &self.campaign;
         if c.journey.room == Night {
             if c.level().defeated.len() == 2 {
-                self.collapse(h);
+                self.stop(h);
+                self.story.queued = Some(Cue::Collapse);
             } else {
                 self.message("One Szlachta remains.");
                 self.detect(h);
@@ -273,9 +278,7 @@ impl Gate {
                 self.reload = Some(self.snapshot());
                 return;
             }
-            if cue == Cue::Cry {
-                self.opening_sound("Anezka_Scream_10", [257., -1280., 0.], 0.65);
-            } else if cue == Cue::Witness {
+            if cue == Cue::Witness {
                 self.log("The convent is safe   /   +30 XP".into());
             }
             self.story.queued = Some(cue);

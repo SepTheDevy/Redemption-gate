@@ -269,3 +269,36 @@ fn the_shem_recruits_once_and_the_reminder_never_pays() {
     story.court.progress = Commission::Delivered;
     assert_eq!(story.reward(), sample + 100);
 }
+
+/// Whom the original calls innocent: a tracked Cainite who kills one of these
+/// loses Humanity there. Ours have to be the same people.
+#[test]
+#[ignore = "uses the local game archives"]
+fn the_innocent_are_those_of_the_original() {
+    use vtm_game::rpg::combat::data::ActorCombatData;
+    /// The mark in the original's own list of names.
+    const HUMANITYLOSS: u32 = 0x4000;
+    let root = std::env::var_os("VTM_DATA").unwrap();
+    let mut install = Install::open(std::path::Path::new(&root)).unwrap();
+    let mut count = 0;
+    for i in 6..=114 {
+        let (level, src) = scene(i);
+        let Ok(w) = install.chronicle_location(
+            level.as_bytes(),
+            (!src.is_empty()).then_some(src.as_bytes()),
+            0,
+            b"christof",
+        ) else {
+            continue;
+        };
+        for (k, t) in w.things.iter().enumerate() {
+            let marked = ActorCombatData::from_mods(&t.modifiers).actor_flags & HUMANITYLOSS != 0;
+            // Others with the mark only stand there and never fight.
+            if let Some(kind) = occupant(i, k) {
+                assert_eq!(kind.neutral(), marked, "{i} {level} {k} {kind:?}");
+                count += usize::from(marked);
+            }
+        }
+    }
+    assert_eq!(count, 22);
+}

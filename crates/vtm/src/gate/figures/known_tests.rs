@@ -177,12 +177,12 @@ fn states_say_how_long_they_last() {
     c.powers.magic.awe = Some((Person::Christof, 2));
     g.units[i].wild_mut().pacified = 3;
     let list = g.states_of(i);
-    let left = |name: &str| list.iter().find(|s| s.name == name).unwrap().rounds;
+    let left = |name: &str| list.iter().find(|s| s.name == name).unwrap().lasts;
     assert!(g.units[i].condition.unbalanced_in(next));
-    assert!(left("Unbalanced").is_some());
-    assert_eq!(left("Disarmed"), None);
-    assert_eq!(left(discipline::Art::Awe.label()), Some(2));
-    assert_eq!(left(discipline::Art::Song.label()), Some(3));
+    assert_eq!(left("Unbalanced"), Lasts::Next);
+    assert_eq!(left("Disarmed"), Lasts::Fight);
+    assert_eq!(left(discipline::Art::Awe.label()), Lasts::Rounds(2));
+    assert_eq!(left(discipline::Art::Song.label()), Lasts::Rounds(3));
     assert!(
         list.iter()
             .all(|s| !s.text.is_empty() && !s.icon.is_empty())

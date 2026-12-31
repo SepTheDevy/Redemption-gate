@@ -51,6 +51,33 @@ class GameDataTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             data.validate_prepared(self.cache)
 
+    def test_refresh_copies_only_new_sounds(self):
+        def fake_decode(root, cache, ffmpeg, film):
+            (cache / "Video/Scene.rgv").write_bytes(b"RGV1" + struct.pack("<III", 640, 346, 15))
+
+        with patch.object(data, "_decode", fake_decode):
+            data.prepare(self.source, self.cache, self.ffmpeg, lambda _: None)
+        voice = self.cache / "Sounds/Dialog/Voice.mp3"
+        before = voice.stat().st_mtime_ns
+        for name in ("Restored.mp3", "Restored.nlp", "Shout_0_0_12.mp3", "Unused_0_0_13.mp3"):
+            (self.dialogue / name).write_bytes(b"restored")
+        with ZipFile(self.source / "Codex.nob", "a") as archive:
+            archive.writestr("Greeting.class", b"\x01\x00\x0cShout_0_0_12\x01\x00\x0dNobody_0_0_14")
+        self.tracks[0][1].append("Restored")
+        messages = []
+        data.refresh(self.source, self.cache, messages.append)
+        found = {p.name for p in (self.cache / "Sounds/Dialog").iterdir()}
+        self.assertEqual(found, {"Voice.mp3", "Restored.mp3", "Restored.nlp", "Shout_0_0_12.mp3"})
+        self.assertEqual(voice.stat().st_mtime_ns, before)
+        self.assertEqual(len(messages), 1)
+        self.assertFalse(list(self.cache.parent.glob("sounds-*")))
+        data.validate_prepared(self.cache)
+        data.refresh(self.source, self.cache, messages.append)
+        self.assertEqual(len(messages), 1)
+        voice.write_bytes(b"damaged")
+        with self.assertRaises(ValueError):
+            data.refresh(self.source, self.cache, messages.append)
+
     def test_rejects_bad_original_media(self):
         self.movie.write_bytes(b"BIKi" + struct.pack("<I", 100))
         with self.assertRaisesRegex(ValueError, "intro.bik"):

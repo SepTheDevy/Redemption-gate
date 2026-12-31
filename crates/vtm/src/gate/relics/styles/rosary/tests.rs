@@ -1,5 +1,6 @@
 use super::super::super::tests::{fight, logged, styles};
 use super::*;
+use crate::gate::badges::tests::mark;
 use resume::tests::reloaded;
 use series::{Series, Step};
 use tactics::{Follow, Plan};
@@ -123,10 +124,14 @@ fn another_kind_than_last_time_rolls_two_more_dice() {
 #[test]
 fn guards_and_feints_count_and_idle_turns_change_nothing() {
     let (mut g, h) = scene();
+    let told = |g: &Gate| mark(g, wearer(g), "Rosary").map(|m| m.0);
+    assert_eq!(told(&g), None);
     g.declare(&h, Plan::Guard(Defense::Dodge(0)));
     assert_eq!(last(&g), Some(Manner::Guard), "{}", g.note);
     again(&mut g);
     assert!(pays(&g, Attack::Strike) && pays(&g, Attack::Kick));
+    let guard = "Last action full defense. Your next attack gets 2 more dice";
+    assert_eq!(told(&g).as_deref(), Some(guard));
     g.declare(&h, Plan::Delay);
     assert_ne!(
         g.order[0],
@@ -140,6 +145,8 @@ fn guards_and_feints_count_and_idle_turns_change_nothing() {
     again(&mut g);
     g.declare(&h, Plan::Feint);
     assert_eq!(last(&g), Some(Manner::Trick));
+    let trick = "Last action a trick. Any other kind of attack gets 2 more dice";
+    assert_eq!(told(&g).as_deref(), Some(trick));
     again(&mut g);
     assert!(!pays(&g, Attack::Kick) && pays(&g, Attack::Hold));
     g.units[HERO].condition.relics.styles.last = Some(Manner::Grip);

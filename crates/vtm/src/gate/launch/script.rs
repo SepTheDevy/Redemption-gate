@@ -4,6 +4,7 @@
 //! `ui-scripts/README.txt` lists the words.
 use super::*;
 mod expect;
+mod film;
 mod parse;
 mod random;
 mod report;
@@ -46,6 +47,9 @@ pub(super) struct Script {
     pub step: u32,
     run: run::Run,
     report: report::Report,
+    /// The film that runs, and how long the whole script has played.
+    film: Option<film::Film>,
+    played: u32,
     profile: Profile,
 }
 /// The private folder of the run. It holds nothing of the player and goes away
@@ -114,6 +118,8 @@ impl Script {
             open: None,
             size: SIZE,
             run: Default::default(),
+            film: None,
+            played: 0,
             profile: Profile::default(),
         }))
     }
@@ -221,7 +227,7 @@ impl Script {
         }
         let shot = self.run.shot.is_some();
         desk.g.hud.views.capture = shot;
-        eng.core.want_capture = shot;
+        eng.core.want_capture = shot || self.rolls();
         Ok(Flow::Go)
     }
     /// Called after every frame, before anybody else looks at the picture.
@@ -229,10 +235,44 @@ impl Script {
         if let Some(g) = eng.core.gate.as_mut() {
             self.run.painted(g, &mut self.report);
         }
-        if let Some(name) = self.run.shot.take() {
+        let shot = self.run.shot.take();
+        if shot.is_some() || self.rolls() {
             let cap = eng.core.take_capture().ok_or("Missing GPU capture")?;
-            let png = encode_png_rgb(cap.width, cap.height, &cap.rgb).map_err(|e| e.to_string())?;
-            self.report.picture(&name, &png)?;
+            if let Some(name) = shot {
+                let png =
+                    encode_png_rgb(cap.width, cap.height, &cap.rgb).map_err(|e| e.to_string())?;
+                self.report.picture(&name, &png)?;
+            }
+            self.roll((cap.width, cap.height), &cap.rgb)?;
+        }
+        if self.run.film == Some(None) {
+            self.cut()?;
+        }
+        self.played += self.step;
+        Ok(())
+    }
+    /// Whether the next frame belongs into a film.
+    fn rolls(&self) -> bool {
+        match &self.run.film {
+            Some(change) => change.is_some(),
+            None => self.film.is_some(),
+        }
+    }
+    fn roll(&mut self, size: (u32, u32), rgb: &[u8]) -> Result<(), String> {
+        if let Some(name) = self.run.film.take_if(|f| f.is_some()).flatten() {
+            self.cut()?;
+            let file = self.report.film(&name);
+            self.film = Some(film::Film::open(&name, file, size, self.step)?);
+            self.report
+                .say(&format!("film {name} begins at {} ms", self.played));
+        }
+        self.film.as_mut().map_or(Ok(()), |f| f.add(size, rgb))
+    }
+    fn cut(&mut self) -> Result<(), String> {
+        self.run.film = None;
+        if let Some(film) = self.film.take() {
+            let what = film.end()?;
+            self.report.say(&what);
         }
         Ok(())
     }
@@ -250,6 +290,7 @@ impl Script {
     /// The last lines of the run. An error makes the program end with 1.
     pub fn finish(mut self) -> Result<(), String> {
         watch::turn(false);
+        self.cut()?;
         if let Some(why) = self.unplayed() {
             self.report.fail(&why);
         }

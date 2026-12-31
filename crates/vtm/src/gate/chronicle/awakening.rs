@@ -60,29 +60,3 @@ impl Campaign {
         next.valid().then_some(next)
     }
 }
-impl Gate {
-    pub(in crate::gate) fn first_member(&mut self, h: &Handle, line: usize) {
-        let key = self.hero().key;
-        let pos = [-714., -632., 8.];
-        match line {
-            1 => {
-                self.opening_sound("pistol_small_01", pos, 0.28);
-                if let Some(id) = h.run(|r, _| r.guid(223)) {
-                    Self::cast_motion(h, id, "pistol", false);
-                }
-            }
-            2 => {
-                h.run(|r, _| world::place(r, key, pos));
-            }
-            3 => {
-                if let Some(id) = h.run(|r, _| r.guid(key)) {
-                    Self::cast_motion(h, id, "punch", false);
-                }
-                if let Some(id) = h.run(|r, _| r.guid(223)) {
-                    Self::cast_motion(h, id, "deathquick", false);
-                }
-            }
-            _ => (),
-        }
-    }
-}

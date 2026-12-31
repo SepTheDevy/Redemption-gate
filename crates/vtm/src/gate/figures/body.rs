@@ -192,8 +192,15 @@ impl Gate {
             .note("Regret that keeps your Humanity."),
             plain("Self-control", v.control, "Holding back the hungry Beast."),
             plain("Courage", v.courage, "Standing against fire and fear."),
-            plain("Humanity", v.humanity, "How human they still are."),
+            Figure::count("Humanity", |_| v.humanity.into()).note(self.road_note(&c)),
         ]
+    }
+    /// What Humanity means now, and the last deeds that weighed on it.
+    fn road_note(&self, c: &Campaign) -> String {
+        let mut told = c.road_words();
+        let all = c.road_history();
+        told.extend(all.into_iter().rev().take(3).rev());
+        told.join("\n")
     }
     pub(in crate::gate) fn disciplines(&self, i: usize) -> Vec<Discipline> {
         let c = self.sheet_of(i);

@@ -148,6 +148,19 @@ impl Basis {
         })
     }
 
+    /// The same view with a tilted horizon. A positive roll lowers the right side of the camera.
+    pub fn rolled(self, degrees: f32) -> Basis {
+        if degrees == 0. {
+            return self;
+        }
+        let (s, c) = degrees.to_radians().sin_cos();
+        Basis {
+            right: sub(scale(self.right, c), scale(self.up, s)),
+            up: add(scale(self.up, c), scale(self.right, s)),
+            ..self
+        }
+    }
+
     /// The Euler angles extracted from forward and right, each normalised to [0, 360), not rounded.
     pub fn angles(&self) -> Angles {
         let [rx, ry, rz] = self.right;

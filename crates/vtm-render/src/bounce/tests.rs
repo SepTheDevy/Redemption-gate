@@ -46,6 +46,7 @@ fn lamp(at: Vec3, power: f32) -> Light {
         fall: 8.,
         shadow: false,
         brief: 0.,
+        faces: false,
     }
 }
 

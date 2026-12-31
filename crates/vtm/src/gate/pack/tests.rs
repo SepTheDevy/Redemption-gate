@@ -167,6 +167,40 @@ fn one_holds_and_the_next_strikes() {
     assert!((12..=35).contains(&seen), "{seen}");
 }
 
+/// The new screen writes the shout over the leader itself.
+#[test]
+fn the_old_marks_leave_the_shout_to_the_new_screen() {
+    use crate::present::UiImages;
+    use canvas::{Canvas, View};
+    let mut seen = 0;
+    planned(close, |g, _| {
+        let Some((leader, _)) = g.order_given() else {
+            return;
+        };
+        let size = (1600, 900);
+        g.display.pixels = size;
+        g.phase = Phase::Enemy;
+        g.hud
+            .views
+            .look_from([-500., -500., 700.], [50., 0., 40.], size);
+        let mut drawn = |new: bool, over: bool| {
+            g.hud.new_screen = new;
+            g.units[leader].acted = over;
+            let mut images = UiImages::new(None);
+            let view: View = g.screen((0., 0.));
+            let mut c = Canvas::new(&mut images, view);
+            g.unit_marks(&mut c);
+            c.frame().corners().len()
+        };
+        let old = [false, true].map(|over| drawn(false, over));
+        let new = [false, true].map(|over| drawn(true, over));
+        assert!(old[0] > old[1], "the old screen shows it once: {old:?}");
+        assert_eq!(new[0], new[1], "a second one below the new one");
+        seen += 1;
+    });
+    assert!(seen > 0);
+}
+
 #[test]
 fn the_first_fights_know_no_such_orders() {
     let first = || {

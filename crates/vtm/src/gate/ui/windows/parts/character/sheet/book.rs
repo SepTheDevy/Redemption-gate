@@ -2,13 +2,14 @@
 //! stays true. Drawing and tooltips only read it.
 use super::*;
 use crate::gate::{
-    Attack, Campaign, Fighter, FireMode, HERO,
+    Attack, Campaign, Fighter, FireMode, HERO, Lasts,
     figures::{
         Figure, Worth,
         body::{Discipline, HealthBox, Trait},
         growth::{Growth, Lesson, Standing, StudyPlan},
         known::Condition,
     },
+    humanity::HUMANITY,
     training::{self, BOOKS, VIRTUE, chapter},
     vitae::Vitae,
 };
@@ -300,7 +301,7 @@ impl View {
             name,
             icon,
             text: text.to_owned(),
-            rounds: None,
+            lasts: Lasts::Unsaid,
         };
         if i == HERO && g.campaign.infected {
             self.states.push(note(
@@ -392,11 +393,11 @@ impl View {
             .enumerate()
             .map(|(n, f)| {
                 let name = f.name.clone();
-                // Conscience is the one virtue that experience raises.
-                let key = if n == 0 {
-                    VIRTUE as u32
-                } else {
-                    VIRTUES + n as u32
+                // Experience raises only these two.
+                let key = match n {
+                    0 => VIRTUE as u32,
+                    _ if name == "Humanity" => HUMANITY as u32,
+                    _ => VIRTUES + n as u32,
                 };
                 let mut line = entry(key, "Virtue", name, f);
                 if line.name == "Humanity" {
@@ -418,7 +419,7 @@ impl View {
             .collect();
         // Those that can be begun are listed too.
         for l in grown.into_iter().flat_map(|g| &g.lessons) {
-            if (l.slot >= training::POWER && l.slot != VIRTUE)
+            if (l.slot >= training::POWER && !matches!(l.slot, VIRTUE | HUMANITY))
                 && !lines.iter().any(|e| e.key == l.slot as u32)
             {
                 let figure = Figure::count(l.name, |_| 0).note("Not learned yet.");

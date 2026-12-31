@@ -67,6 +67,10 @@ fn mistakes_name_the_line_and_the_word() {
         "expect not phase Nonsense",
         "until panel World",
         "shot a/b",
+        "film",
+        "film a/b",
+        "scene",
+        "scene Nobody",
         "cost",
         "random 5",
         "step 0",
@@ -79,6 +83,9 @@ fn starting_points_open_a_run_and_gestures_do_not() {
     let all = read("chapter 3\ncompany Wilhem, Serena\nseed 7\nxp 200\ncamp\nsave a b.json\ntitle")
         .unwrap();
     assert!(all.iter().all(|l| l.cmd.opens()));
+    let town = |room: &str, later| Command::Start(Start::Prague(room.into(), later));
+    assert_eq!(one("prague OldTown"), town("OldTown", false));
+    assert_eq!(one("prague OldTown later"), town("OldTown", true));
     assert_eq!(all[0].cmd, Command::Start(Start::Chapter(3)));
     assert_eq!(
         all[1].cmd,
@@ -140,6 +147,24 @@ fn gestures_take_targets_buttons_and_modifiers() {
     };
     assert_eq!(one("down alt"), Command::Stay(alt.clone(), true));
     assert_eq!(one("up alt"), Command::Stay(alt, false));
+}
+#[test]
+fn a_film_and_a_scene_are_read_by_name() {
+    use crate::gate::prague::dialogue::Cue;
+    assert_eq!(
+        one("film meet-luther"),
+        Command::Film(Some("meet-luther".into()))
+    );
+    assert_eq!(one("film end"), Command::Film(None));
+    assert_eq!(one("scene MeetLuther"), Command::Scene(Cue::MeetLuther));
+    assert_eq!(
+        one("before EtriusFirst"),
+        Command::Start(Start::Before(Cue::EtriusFirst))
+    );
+    assert!(wrong("before Nobody").contains("Nobody"));
+    for cue in Cue::ALL {
+        assert_eq!(Cue::named(&format!("{cue:?}")), Some(*cue));
+    }
 }
 #[test]
 fn a_response_tells_keys_from_actions() {
@@ -399,6 +424,8 @@ fn a_game_that_closes_early_fails_and_leaves_no_profile() {
         step: STEP,
         run: Default::default(),
         report: report::Report::bare(),
+        film: None,
+        played: 0,
         profile: Profile::default(),
     };
     let (mut c, mut quick, mut title, mut seed) = (Campaign::default(), None, true, 1);
@@ -478,6 +505,8 @@ fn the_new_screen_holds_for_the_whole_file() {
         step: STEP,
         run: Default::default(),
         report: report::Report::bare(),
+        film: None,
+        played: 0,
         profile: Profile::default(),
     };
     let first = |s: &mut Script| {

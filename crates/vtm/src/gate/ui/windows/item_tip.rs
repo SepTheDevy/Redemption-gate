@@ -5,7 +5,11 @@ use crate::gate::ui::{
     spot::{Button as Press, List as Rows},
     tip::{Row, Tip},
 };
-use inventory::{Piece, gems::Family};
+use inventory::{
+    Piece,
+    gems::Family,
+    shelves::{DELIVERY, SOLD_OUT},
+};
 use relics::styles::ROSARY;
 use transfer::{Figures, Tried};
 
@@ -177,7 +181,14 @@ impl Gate {
             Grid::Bag(p) | Grid::Worn(p) if cell.worn => format!("Equipped by {}", p.name()),
             Grid::Bag(p) | Grid::Worn(p) => format!("In {} bag", of(p)),
             Grid::Storage => "In storage".into(),
-            Grid::Trader => "For sale".into(),
+            Grid::Trader => match cell.left {
+                None => "For sale".into(),
+                Some(0) => "For sale, none left".into(),
+                Some(_) => match cell.held() {
+                    1 => "For sale, the last one".into(),
+                    n => format!("For sale, {n} left"),
+                },
+            },
             Grid::Sold => "Sold here".into(),
             Grid::Goods => "Arrows and supplies".into(),
             Grid::Found(n) => match self.items.found_place(n) {
@@ -329,6 +340,7 @@ impl Gate {
     fn why_not(&self, grid: Grid, cell: &Cell) -> Option<String> {
         let who = self.items.who?;
         match grid {
+            Grid::Trader if cell.left == Some(0) => return Some(format!("{SOLD_OUT} {DELIVERY}")),
             Grid::Trader | Grid::Sold => {
                 let short = cell
                     .price

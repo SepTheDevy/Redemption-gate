@@ -95,7 +95,8 @@ impl Part for Pelt {
 }
 
 impl Gate {
-    fn pelt_returns(&self, i: usize, to: usize) -> bool {
+    /// This hero has wounded that foe, walked away and not come back yet.
+    pub(in crate::gate) fn pelt_returns(&self, i: usize, to: usize) -> bool {
         self.units[i]
             .condition
             .relics

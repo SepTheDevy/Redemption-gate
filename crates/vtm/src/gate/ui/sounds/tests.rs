@@ -272,6 +272,8 @@ fn every_file_is_there() {
     let mut system = SoundSystem::new(data, Default::default(), None, None);
     let missing: Vec<_> = Sound::all()
         .map(|s| s.play().file)
+        // The laboratory's own list misspells these two (`sound::true_name`).
+        .chain(["Screams_Anezka_tk8.wav", "Screams_Anezka_tk10.wav"])
         .filter(|f| !system.has_sound(f))
         .collect();
     assert_eq!(missing, Vec::<&str>::new());

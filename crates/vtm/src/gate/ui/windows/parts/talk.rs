@@ -5,7 +5,7 @@ use crate::gate::{
     Action, Unit,
     portrait::Face,
     prague::{dialogue::Cue, speaker_name},
-    story::talk::{Board, Press, Reply as Answer, Risk},
+    story::talk::{Board, Press, Reply as Answer},
     ui::{
         gesture::Ms,
         look::{Button as Push, Size, hue::*, plain, sign::Sign, strong, title},
@@ -13,6 +13,10 @@ use crate::gate::{
         tip::Row,
     },
 };
+
+mod film;
+pub(in crate::gate) use film::covers;
+use film::film;
 
 /// Whether this window has taken over from the old one.
 pub const READY: bool = true;
@@ -40,6 +44,10 @@ const FOOT: f32 = 46.;
 const REST: Ms = 350;
 /// How long the foot says why nothing was saved.
 const TOLD: Ms = 4000;
+/// Buttons of a film leave the picture when the hand rests for so long, and
+/// how long they take to go.
+const CALM: Ms = 3200;
+const LEAVE: Ms = 500;
 
 /// What it remembers between two pictures.
 #[derive(Default)]
@@ -61,8 +69,25 @@ pub struct State {
     /// It was just opened, or other words are spoken now.
     newest: bool,
     top: bool,
+    /// When the hand moved last, and where to. A scene that begins counts.
+    stirred: Ms,
+    hand: [f32; 2],
+    scene: bool,
+    /// The spoken line under the picture of a film.
+    film: film::Film,
 }
 impl State {
+    /// How strong the buttons of a film stand in the picture, 0 to 1.
+    pub(in crate::gate) fn awake(&self) -> f32 {
+        let calm = self.now.saturating_sub(self.stirred);
+        let left = (CALM + LEAVE).saturating_sub(calm);
+        (left as f32 / LEAVE as f32).min(1.)
+    }
+    /// The last words of a film still stand under its picture.
+    pub(super) fn rests(&self) -> bool {
+        self.film.open()
+    }
+
     fn answer(&mut self, press: Press) -> Vec<Does> {
         self.answered = Some(self.now);
         pressed(press)
@@ -83,6 +108,10 @@ impl State {
 impl State {
     pub(in crate::gate) fn test_board(&self) -> Option<&Board> {
         self.board.as_ref()
+    }
+    /// Who is seen to say what under the picture of a film, and how strongly.
+    pub(in crate::gate) fn test_film(&self) -> Option<(&str, &str, f32)> {
+        self.film.test_shown()
     }
     pub(in crate::gate) fn test_back(&self) -> bool {
         self.back
@@ -209,13 +238,22 @@ impl Page for Own {
         let board = g.talk_board(s.now);
         let words = |b: &Option<Board>| b.as_ref().map(|b| (b.speaker.clone(), b.text.clone()));
         s.top |= words(&s.board) != words(&board);
-        s.face = board.as_ref().and_then(|b| face(g, &b.speaker));
+        let whose = board.as_ref().and_then(|b| face(g, &b.speaker));
+        s.face = whose.filter(|f| g.hud.views.ready(*f));
         s.board = board;
     }
     fn watch(&self, g: &mut Gate, _: &Handle) {
         let now = g.ui.wire.now;
+        let (hand, scene) = (g.ui.gesture.at, g.cinematic());
         let s = &mut g.ui.screen.windows.talk;
         s.now = now;
+        if hand != s.hand || scene && !s.scene {
+            (s.hand, s.stirred) = (hand, now);
+        }
+        s.scene = scene;
+        if !scene {
+            s.film.close();
+        }
         if g.story.talk.is_none() {
             (s.board, s.back, s.refused) = (None, false, None);
         }
@@ -231,6 +269,11 @@ pub(in crate::gate) fn covered(g: &Gate, k: Dik) -> bool {
     goes_on && g.story.talk.is_some()
 }
 
+/// Who speaks at this moment and has not sat for a portrait yet.
+pub(in crate::gate) fn missing(g: &mut Gate) -> Option<Face> {
+    let board = g.talk_board(g.ui.wire.now)?;
+    face(g, &board.speaker).filter(|f| !g.hud.views.ready(*f))
+}
 /// The picture of who speaks. None where the game has none.
 fn face(g: &Gate, speaker: &str) -> Option<Face> {
     // Christof chooses where nobody speaks.
@@ -240,40 +283,105 @@ fn face(g: &Gate, speaker: &str) -> Option<Face> {
         speaker_name(speaker)
     };
     let standing = g.units.iter().find(|u| u.name() == name);
-    standing
-        .map(Unit::portrait)
-        .or_else(|| (name == "Anezka").then_some(Face::Anezka))
+    if let Some(unit) = standing {
+        return Some(unit.portrait());
+    }
+    if name == "Anezka" && g.ally.is_some() {
+        return Some(Face::Anezka);
+    }
+    if let Some(person) = Person::called(name) {
+        return Some(Face::Companion(person));
+    }
+    // Whoever is not here lends the key of the hero, and that is no face.
+    let key = g.story.heard?;
+    let own = g.units.iter().any(|u| u.person.is_some() && u.key == key);
+    (!own).then_some(Face::Cast(key))
 }
 
 /// Draws the talk over the running scene. Nothing while a shop is open.
 pub(in crate::gate) fn over(g: &Gate, p: &mut Paint<'_, '_>) {
-    let Some(talk) = &g.story.talk else {
-        return;
-    };
     let (w, h) = g.layout().pixels;
     let unit = p.c.unit();
     let screen = [w as f32 / unit, h as f32 / unit];
+    let Some(talk) = &g.story.talk else {
+        if g.story.shop.is_some() {
+            // The last line goes with its picture.
+            p.ui.screen.windows.talk.film.close();
+        } else if let Some(board) = p.ui.screen.windows.talk.board.take() {
+            film(g, p, &board, screen);
+            p.ui.screen.windows.talk.board = Some(board);
+        } else if g.cinematic() {
+            film::pause(p, screen);
+        } else {
+            p.ui.screen.windows.talk.film.close();
+        }
+        return;
+    };
     p.put([0., 0., screen[0], screen[1]], other(SCENE), Traits::NONE);
     // A pause of the scene: only its bands.
-    if talk.delay || talk.text.is_empty() && !talk.waiting {
-        quiet(g, p, talk.cue, screen);
+    if talk.silent() {
+        let called = g.subtitled() && g.story.originals.bark().is_some();
+        match p.ui.screen.windows.talk.board.take() {
+            Some(board) if called => {
+                film(g, p, &board, screen);
+                p.ui.screen.windows.talk.board = Some(board);
+            }
+            _ => quiet(g, p, talk.cue, screen),
+        }
         return;
     }
     let Some(board) = p.ui.screen.windows.talk.board.take() else {
         return;
     };
-    let lay = Lay::new(p, &board, talk.cue, screen);
-    band(g, p, &board, talk.cue, &lay);
+    let r = if g.subtitled() && board.answers.is_empty() {
+        film(g, p, &board, screen)
+    } else {
+        p.ui.screen.windows.talk.film.close();
+        let lay = Lay::new(p, &board, talk.cue, screen);
+        band(g, p, &board, talk.cue, &lay);
+        lay.r
+    };
     if p.ui.screen.windows.talk.back {
-        history(p, &board, &lay, screen);
+        history(p, &board, r, screen);
     }
     p.ui.screen.windows.talk.board = Some(board);
+}
+
+/// The name of the speaker on wine, held by two garnets.
+fn plate(p: &mut Paint<'_, '_>, r: Rect, name: &str, size: f32, gem: f32) {
+    p.around(r, 1., 3., 0x66000000);
+    p.fall(r, &[(0., 0xff5f1b30), (1., 0xff2f0d19)]);
+    p.around(r, 0., 1., NIGHT);
+    p.border(r, SILVER);
+    let ink = title(size, IVORY).center();
+    p.say([r[0] + 12., r[1], r[2] - 24., r[3]], name, ink);
+    p.garnet(r[0], r[1] + r[3] / 2., gem);
+    p.garnet(r[0] + r[2], r[1] + r[3] / 2., gem);
 }
 
 fn quiet(g: &Gate, p: &mut Paint<'_, '_>, cue: Cue, [sw, sh]: [f32; 2]) {
     const INK: u32 = 0xff0c0a10;
     if cue == Cue::Collapse {
-        p.fill([0., 40., sw, sh - 90.], 0xe106040a);
+        let all = if g.subtitled() {
+            [0., 0., sw, sh]
+        } else {
+            [0., 40., sw, sh - 90.]
+        };
+        p.fill(all, 0xe106040a);
+    }
+    if g.subtitled() {
+        if cue == Cue::Collapse {
+            p.ui.screen.windows.talk.film.close();
+        } else {
+            film::pause(p, [sw, sh]);
+        }
+        let up = sh - 34. - Size::Small.high();
+        let awake = p.ui.screen.windows.talk.awake();
+        p.faded(awake, |p| {
+            let skip = Push::new(other(SKIP), "Skip").key("Esc");
+            p.button_left_of([sw - 28., up], skip.size(Size::Small));
+        });
+        return;
     }
     p.fill([0., 0., sw, 40.], INK);
     let ink = strong(15., SILVER).center();
@@ -406,20 +514,12 @@ fn heading(board: &Board, cue: Cue) -> &str {
     }
 }
 
-/// What an answer with a roll stakes, under its words.
-fn stakes(r: &Risk) -> String {
-    format!(
-        "{} dice at {}. If it fails: {}",
-        r.dice, r.difficulty, r.fail
-    )
-}
-
 /// How high the words of an answer stand, with what it stakes.
 fn told_high(p: &Paint<'_, '_>, a: &Answer, room: f32) -> f32 {
     let words = p.tall(&a.text, room, plain(18., IVORY));
     let under = a.risk.as_ref().map(|r| {
         let ink = plain(14., LABEL);
-        p.tall(&stakes(r), room, ink) + 2.
+        p.tall(&r.told(), room, ink) + 2.
     });
     words + under.unwrap_or(0.)
 }
@@ -449,28 +549,15 @@ fn band(g: &Gate, p: &mut Paint<'_, '_>, board: &Board, cue: Cue, lay: &Lay) {
     body(g, p, board, lay);
     foot(p, board, lay);
     if let Some(r) = lay.face {
-        portrait(p, r);
+        portrait(p, r, p.ui.screen.windows.talk.face);
     }
-    let r = lay.plate;
-    p.around(r, 1., 3., 0x66000000);
-    p.fall(r, &[(0., 0xff5f1b30), (1., 0xff2f0d19)]);
-    p.around(r, 0., 1., NIGHT);
-    p.border(r, SILVER);
-    let name = heading(board, cue);
-    p.say(
-        [r[0] + 20., r[1], r[2] - 40., r[3]],
-        name,
-        title(26., IVORY).center(),
-    );
-    p.garnet(r[0], r[1] + r[3] / 2., 7.);
-    p.garnet(r[0] + r[2], r[1] + r[3] / 2., 7.);
+    plate(p, lay.plate, heading(board, cue), 26., 7.);
 }
 
 /// The face of the speaker, or the heart that is spoken about.
-fn portrait(p: &mut Paint<'_, '_>, r: Rect) {
+fn portrait(p: &mut Paint<'_, '_>, r: Rect, face: Option<Face>) {
     p.around(r, 1., 4., 0x66000000);
     p.fall(r, &[(0., 0xff3a1424), (1., 0xff121017)]);
-    let face = p.ui.screen.windows.talk.face;
     // A face is square: the box shows its middle.
     let side = r[2].max(r[3]);
     let square = [
@@ -552,12 +639,12 @@ fn answer(p: &mut Paint<'_, '_>, i: usize, a: &Answer, r: Rect) {
     p.lines([x + LEAD_IN, top, room], &a.text, 9, ink);
     if let Some(risk) = &a.risk {
         let ink = plain(14., LABEL);
-        p.lines([x + LEAD_IN, under, room], &stakes(risk), 9, ink);
+        p.lines([x + LEAD_IN, under, room], &risk.told(), 9, ink);
     }
     let mut end = x + w - 12.;
     if let Some(risk) = &a.risk {
-        let chance = crate::gate::figures::percent(risk.chance);
-        p.say([end - 64., y, 64., h], &chance, strong(18., IVORY).right());
+        let number = risk.number();
+        p.say([end - 64., y, 64., h], &number, strong(18., IVORY).right());
         end -= 76.;
         let long = p.wide(risk.skill, strong(15., LABEL)) + 1.;
         p.say(
@@ -645,7 +732,7 @@ fn foot(p: &mut Paint<'_, '_>, board: &Board, lay: &Lay) {
         let ink = strong(15., AMBER).right();
         let long = p.wide(why, ink) + 1.;
         p.say([bx + bw - 30. - long, top, long, FOOT], why, ink);
-    } else if board.answers.iter().any(|a| a.risk.is_some()) {
+    } else if (board.answers.iter()).any(|a| a.risk.as_ref().is_some_and(|r| r.roll.is_some())) {
         let note = "The number is your chance";
         let ink = strong(15., SILVER).right();
         let long = p.wide(note, ink) + 1.;
@@ -656,8 +743,10 @@ fn foot(p: &mut Paint<'_, '_>, board: &Board, lay: &Lay) {
 }
 
 /// What was said before, above the band where there is room for it.
-fn history(p: &mut Paint<'_, '_>, board: &Board, lay: &Lay, [_, sh]: [f32; 2]) {
-    let [bx, by, bw, _] = lay.r;
+fn history(p: &mut Paint<'_, '_>, board: &Board, r: Rect, [sw, sh]: [f32; 2]) {
+    let by = r[1];
+    let bw = (sw - 32.).min(1240.);
+    let bx = ((sw - bw) / 2.).round();
     let mut low = by - 50.;
     if low < 220. {
         low = sh - 16.;

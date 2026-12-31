@@ -14,8 +14,10 @@ import traceback
 
 from . import data, move_tree, neural
 
-# Add the amulet scene and the restored campaign papers to old media caches.
-SETUP_VERSION = "2"
+# Version 2 added the amulet scene and the restored campaign papers. Version 3 adds the voices and music of the
+# restored talks and scenes: a cache of version 2 only needs those files and keeps its films.
+SETUP_VERSION = "3"
+SOUNDS_ONLY = "2"
 BASE_ID = ".gate-source"
 HD_ID = ".gate-neural.json"
 # Four rows of actions, the combat log, names over things and a map that turns with the camera.
@@ -33,13 +35,13 @@ def _identity(path):
     return hashlib.sha256(os.fsencode(os.path.normcase(path.resolve()))).hexdigest()
 
 
-def _base_id(game):
-    return SETUP_VERSION + "-" + _identity(game)
+def _base_id(game, version=None):
+    return (version or SETUP_VERSION) + "-" + _identity(game)
 
 
-def _cached(root, game):
+def _cached(root, game, version=None):
     try:
-        if (root / BASE_ID).read_text("ascii") != _base_id(game):
+        if (root / BASE_ID).read_text("ascii") != _base_id(game, version):
             return False
         data.validate_prepared(root)
         return True
@@ -116,10 +118,12 @@ def prepare(game, campaign, ffmpeg, *, original=False, selected=None, repair=Fal
         raise ValueError(f"Unmanaged textures found. Move {existing} aside and select them in the launcher.")
 
     progress("Checking campaign files")
-    rebuild = repair or not _cached(root, game)
-    if rebuild:
+    refresh = not repair and _cached(root, game, SOUNDS_ONLY)
+    rebuild = repair or not (refresh or _cached(root, game))
+    if rebuild or refresh:
         if not (game / "Levels.nob").is_file() or not (game / "Local_Eng.nob").is_file():
             raise ValueError("Choose the English Redemption folder containing Levels.nob and Local_Eng.nob.")
+    if rebuild:
         if shutil.disk_usage(campaign).free < 2_100_000_000:
             raise OSError("Free at least 2.1 GB on your Windows profile drive to prepare the campaign.")
     pack = None
@@ -131,6 +135,9 @@ def prepare(game, campaign, ffmpeg, *, original=False, selected=None, repair=Fal
     if install_hd and not pack:
         raise ValueError("The texture cache is incomplete. Select the Neural Redemption pack or use Original.")
 
+    if refresh:
+        data.refresh(game, root, progress)
+        (root / BASE_ID).write_text(_base_id(game), encoding="ascii")
     with tempfile.TemporaryDirectory(prefix="setup-", dir=campaign) as work:
         new_data = Path(work) / "Data"
         new_hd = Path(work) / "HD"

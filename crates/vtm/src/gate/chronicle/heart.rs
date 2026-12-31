@@ -121,18 +121,11 @@ impl Campaign {
             _ => return false,
         };
         if fate == Fate::Drained {
-            let v = if self.party.lead == Person::Christof {
-                self.journey.vitae.as_mut()
-            } else {
-                self.party
-                    .others
-                    .iter_mut()
-                    .find(|p| p.person == Person::Christof)
-                    .and_then(|p| p.vitality.as_mut())
+            let Some(v) = self.vitae_mut_of(Person::Christof) else {
+                return false;
             };
-            let Some(v) = v else { return false };
             v.generation -= 1;
-            v.humanity = v.humanity.saturating_sub(3);
+            self.mark(Person::Christof, humanity::Cause::Heart, -3);
         }
         self.journey.story.heart.fate = Some(fate);
         true
@@ -263,6 +256,12 @@ impl Gate {
                 if let Some(site) = self.sites.iter_mut().find(|a| a.key == 102) {
                     site.used = true
                 }
+                // The guard takes the company straight to his mistress.
+                let there = self.snapshot().enter(P(89), 0);
+                if there.valid() {
+                    self.reload = Some(there);
+                    return true;
+                }
             }
             Cue::BarterHeart if a.carried() && a.guard => {
                 a.barter = true;
@@ -275,14 +274,19 @@ impl Gate {
                     self.story.queued = Some(Cue::HeartChoice);
                     return true;
                 }
+                self.serpent_dies(h, false);
                 self.log(
                     if self.campaign.journey.story.heart.drained() {
-                        "You drained the heart. Generation 8, Humanity −3."
+                        "You drained the heart. Generation 8."
                     } else {
                         "You destroyed the heart. Lily is free."
                     }
                     .into(),
                 );
+                // At Humanity 0 the chronicle ends here.
+                if self.campaign.road.falling() {
+                    return true;
+                }
                 self.story.queued = Some(Cue::PinkExit);
             }
             Cue::PinkExit if a.decided() && !a.pink => a.pink = true,

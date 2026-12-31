@@ -44,9 +44,11 @@ DIALOGUE = (
     "4_1_Geza", "4_1_Geza2", "4_1_Smithy", "4_1_Stranger",
     "4_1_Unorna", "4_1_UnornaFirstGoodbye", "5_1_GateKnights", "5_1_Ahzra", "5_1_AhzraDeath", "5_1_Locket",
     "6_1_Geza1", "6_1_GateKnights",
+    "4_1_SmithyAfterUnorna", "5_1_RatAttack", "5_1_Shield", "6_1_Bartender", "6_1_Residents", "6_1_Smithy", "6_1_Unorna", "6_1_UnornaAsk", "7_1_Geza", "8_1_Unorna", "8_2_Wounds",
+    "10_2_LibussaRant1", "10_2_LibussaRant2", "10_2_LibussaRant3", "10_2_LibussaRant4", "11_1_TooLate2", "11_1_UnornaLetter", "28_4_PinkFast",
 )
-MUSIC = "Prague_JosefTunnels DA_Boss_3 RedemptionTheme Prague_SilverMines Prague_Petrin Anezka_Theme DA_Conversation_1 DA_Conversation_2 DA_MagicStore_1 DA_PubTheme DA_WeaponStore Prague_Hub Prague_Hub2 Haven Prague_NQGolem Prague_ArdanChantry Vienna_Hub Vienna_Orsi Vienna_Stephansdom DA_Boss_1 Vienna_Teutonic DA_MagicStore_2 Vienna_Haus Prague_Vysehrad Christof_Theme MD_ChristofTheme2 London_Society London_Hub London_ClubTen_Outside London_ClubTen MD_MagicStore MD_Conversation_1 MD_Conversation_2 MD_WeaponStore_1 MD_Boss_2 London_Brothel London_Setite London_Tower MD_Hunter NYC_Hub_Rap NYC_Hub MD_NewAge NYC_Sewers MD_HipDaddy NYC_Giovanni MD_Boss_1 NYC_Factory MD_Boss_4 NYC_Cathedral RedemptionTheme_Modern"
-AMBIENT = "wetCave_amb towerOfLondon_amb amb_night_crickets amb_roomTone_med crowd_fourStags_amb gentleBirds_amb smithy_amb stThomas_amb village_day_amb waterAndWind_amb magicalHum_amb village_night_amb wind_eerie_amb wind_whistly_amb amb_night_crickets_02 amb_snow_wind creakingBuilding_amb orsiParty_amb crowd_greenFrog_amb amb_roomTone_large amb_hausdehexe amb_pragueInFlames amb_cathedralCrumble bloodPump_amb amb_londonStreet harbor_city_amb clubTenebrae_amb amb_industrialRoom amb_rainfall_medium amb_setiteTemple snakePit_amb amb_cargoShip city_lightTraffic_amb crowd_timesSquare_amb city_heavyTraffic_amb unorna_amb sewer_amb nosferatu_amb factory_amb amb_heartbeat"
+MUSIC = "Prague_JosefTunnels DA_Boss_3 RedemptionTheme Prague_SilverMines Prague_Petrin Anezka_Theme DA_Conversation_1 DA_Conversation_2 DA_MagicStore_1 DA_PubTheme DA_WeaponStore Prague_Hub Prague_Hub2 Haven Prague_NQGolem Prague_ArdanChantry Vienna_Hub Vienna_Orsi Vienna_Stephansdom DA_Boss_1 Vienna_Teutonic DA_MagicStore_2 Vienna_Haus Prague_Vysehrad Christof_Theme MD_ChristofTheme2 London_Society London_Hub London_ClubTen_Outside London_ClubTen MD_MagicStore MD_Conversation_1 MD_Conversation_2 MD_WeaponStore_1 MD_Boss_2 London_Brothel London_Setite London_Tower MD_Hunter NYC_Hub_Rap NYC_Hub MD_NewAge NYC_Sewers MD_HipDaddy NYC_Giovanni MD_Boss_1 NYC_Factory MD_Boss_4 NYC_Cathedral RedemptionTheme_Modern DA_Boss_1_Modern DA_Boss_2 MD_BeterGit MD_Boss_3 MD_ChristofPrelude MD_TheFly"
+AMBIENT = "wetCave_amb towerOfLondon_amb amb_night_crickets amb_roomTone_med crowd_fourStags_amb gentleBirds_amb smithy_amb stThomas_amb village_day_amb waterAndWind_amb magicalHum_amb village_night_amb wind_eerie_amb wind_whistly_amb amb_night_crickets_02 amb_snow_wind creakingBuilding_amb orsiParty_amb crowd_greenFrog_amb amb_roomTone_large amb_hausdehexe amb_pragueInFlames amb_cathedralCrumble bloodPump_amb amb_londonStreet harbor_city_amb clubTenebrae_amb amb_industrialRoom amb_rainfall_medium amb_setiteTemple snakePit_amb amb_cargoShip city_lightTraffic_amb crowd_timesSquare_amb city_heavyTraffic_amb unorna_amb sewer_amb nosferatu_amb factory_amb amb_heartbeat amb_emptyViennaHouse amb_laboratory amb_monastery amb_rainfall_heavy amb_silverMine cathedralOfFlesh_amb thunderstorm_amb wind_heavy_amb"
 
 
 def voices(data=DATA):
@@ -61,7 +63,21 @@ def voices(data=DATA):
         for conv in DIALOGUE:
             source = scripts.read("conversations/" + conv + ".nco").decode("cp1252", "replace")
             keys.update(re.findall(r"^\s*(?:LINE|ANSWERGOTO|ANSWERRETURN):\s+(\S+)", source, re.MULTILINE))
-        return sorted({table[key.lower()] for key in keys})
+        # The smith's question about being honest was cut before anyone recorded it.
+        return sorted({table[key.lower()] for key in keys if key.lower() != "jiri_4_2_59"})
+
+
+def called(data=DATA):
+    """Lines which the original scripts play without a conversation, such as a greeting or a shout.
+
+    Not every one of them was recorded, so a missing file is no error.
+    """
+    names = set()
+    with ZipFile(data / "Codex.nob") as scripts:
+        for entry in scripts.namelist():
+            if entry.lower().endswith(".class"):
+                names.update(re.findall(rb"[A-Z][A-Za-z0-9]{1,20}_\d{1,2}_\d{1,2}_\d{1,4}(?![\w])", scripts.read(entry)))
+    return {name.decode("ascii").casefold() for name in names}
 
 
 def tracks(dialogue, data=DATA):
@@ -70,7 +86,7 @@ def tracks(dialogue, data=DATA):
                     if p.lower().startswith("sounds/voice/") and p.lower().endswith(".wav") and english.getinfo(p).file_size > 44}
     # Silent choices, a caption-only line, and Orsi's embedded fall scream.
     external = [key for key in dialogue if key.casefold() not in embedded and key not in {"Christof_16_1_2501", "Christof_20_1_698", "Christof_39_1_2551", "Christof_39_1_2552", "Orsi_39_1_2504"}]
-    papers = ["Anezka_10_1_454", "Ardan_17_4_597", "Orsi_20_3_712"]
+    papers = ["Anezka_10_1_454", "Ardan_17_4_597", "Orsi_20_3_712", "Garinol_8_2_369", "Mercurio_8_3_384"]
     papers.extend(f"Urdo_26_3_{i}" for i in range(905, 909))
     papers.extend(f"Libussa_26_3_{i}" for i in range(909, 913))
     return [("Dialog", external + papers + ["Society1_27_2_946", "Society1_27_2_947", "UnkSociety_27_3_952", "Maynard_27_3_953", "Leo_27_3_954", "Leo_27_3_955", "Leo_27_3_956", "Leo_27_3_957", "Leo_27_3_958", "Leo_27_3_959", "Leo_27_3_960", "Anezka_14_1_522", "DABart2_20_3_706", "Luther_21_1_776", "Christof_39_1_1487", "MDVict1_40_4_1551"]), ("Music", MUSIC.split()), ("StereoAmbient", AMBIENT.split())]
@@ -83,6 +99,9 @@ def sound_files(root, data=DATA):
     for folder, names in tracks(dialogue, data):
         source = root / "Sounds" / folder
         files = {path.name.casefold(): path for path in source.iterdir() if path.is_file()}
+        if folder == "Dialog":
+            packed = {name.casefold() for name in names}
+            names = names + [files[key + ".mp3"].stem for key in sorted(called(data) - packed) if key + ".mp3" in files]
         for name in dict.fromkeys(names):
             # Voice keys are read from game data. They may only name one file.
             if not re.fullmatch(r"[a-zA-Z0-9_ -]+", name):

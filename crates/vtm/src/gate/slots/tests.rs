@@ -448,7 +448,8 @@ fn real_saves_load_and_take_a_name() {
         let name = e.file_name().into_string().unwrap();
         let bytes = std::fs::read(e.path()).unwrap();
         std::fs::write(f.0.join(&name), &bytes).unwrap();
-        if ["controls.json", "interface.json", "lighting.json"].contains(&name.as_str()) {
+        let other = ["controls.json", "interface.json", "lighting.json"].contains(&name.as_str());
+        if other || !name.ends_with(".json") {
             continue;
         }
         let (c, q) = resume::decode_slot(&bytes).unwrap_or_else(|e| panic!("{name}: {e}"));

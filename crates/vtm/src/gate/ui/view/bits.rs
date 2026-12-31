@@ -1,6 +1,6 @@
 //! Small data that several parts of the main screen share: health, a lasting
 //! effect, a button.
-use super::super::super::{Action, Adjust, Gate, HERO, Panel, Phase, Unit, badges::Effect};
+use super::super::super::{Action, Adjust, Gate, HERO, Lasts, Panel, Phase, Unit, badges::Effect};
 use super::super::{
     menu::{Does, Line},
     screen::place::Part,
@@ -76,6 +76,8 @@ pub struct Mark {
     pub active: bool,
     /// Something is missing: the picture gets a break.
     pub broken: bool,
+    /// Points on the lower edge, one for every round.
+    pub lasts: Lasts,
     pub tip: Tip,
 }
 impl Mark {
@@ -89,11 +91,13 @@ impl Mark {
             },
             active: e.active,
             broken: false,
+            lasts: e.lasts,
             tip: Tip {
                 icon: Some(e.icon),
                 title: e.label,
                 kind: e.state.into(),
                 rows: vec![Row::Text(e.text)],
+                foot: e.lasts.words().unwrap_or_default(),
                 ..Tip::default()
             },
         }
@@ -116,7 +120,7 @@ impl Mark {
             .map(|(n, e)| Self::of(id(n), e))
             .collect();
         let rows: Vec<_> = rest
-            .map(|e| Row::Text(format!("{}: {}", e.label, e.text)))
+            .map(|e| Row::Text(format!("{}: {}", e.label, e.lasts.after(&e.text))))
             .collect();
         if !rows.is_empty() && room > 0 {
             marks.push(Self {
@@ -125,6 +129,7 @@ impl Mark {
                 text: format!("+{}", rows.len()),
                 active: false,
                 broken: false,
+                lasts: Lasts::Unsaid,
                 tip: Tip {
                     title: "More effects".into(),
                     rows,

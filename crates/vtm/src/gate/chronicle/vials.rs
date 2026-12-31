@@ -118,8 +118,9 @@ impl Gate {
     pub(super) fn meet_josef(&mut self, h: &Handle) {
         let s = &self.campaign.journey.story;
         let cue = match s.court.progress {
-            Quest if s.court.met_josef => Cue::RequestReturn,
-            Quest => Cue::Request,
+            // Whoever has met him before only hears what he wants.
+            Quest if s.court.met_josef => Cue::Request,
+            Quest => Cue::RequestReturn,
             Asked => Cue::WrongVitae,
             Carrying => Cue::Exchange,
             Delivered => {

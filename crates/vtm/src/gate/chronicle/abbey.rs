@@ -140,27 +140,24 @@ impl Gate {
             {
                 Cue::LivingTree
             }
-            P(32)
-                if self.campaign.journey.story.chantry.tree & 2 == 0
-                    && close([-896., 1984., 336.]) =>
-            {
-                Cue::TreeSecond
-            }
-            P(32)
-                if self.campaign.journey.story.chantry.tree & 4 == 0
-                    && close([-512., 2912., 0.]) =>
-            {
-                Cue::Laboratory
-            }
             P(29) if a.heard & 4 == 0 && close([2088., 344., -246.]) => Cue::Mural,
             P(29) if a.heard & 8 == 0 && close([-1352., -620., -252.]) => Cue::Clan,
             P(29) if a.heard & 1 == 0 && close([1702., 104., -345.]) => Cue::MercuryFight,
             P(30) if a.heard & 16 == 0 && close([-1160., 726., 128.]) => Cue::Earth,
             P(31) if !a.study && !a.open && close([-3383., 1532., -16.]) => Cue::Study,
-            _ => return false,
+            _ => {
+                if self.step_out(h) {
+                    return true;
+                }
+                match self.step_talk(h) {
+                    Some(cue) => cue,
+                    None => return false,
+                }
+            }
         };
         self.stop(h);
         self.story.queued = Some(cue);
+        self.story.introduce(cue);
         true
     }
     pub(in crate::gate) fn chronicle_death(&mut self, key: usize, at: Pos) {
@@ -260,7 +257,7 @@ impl Gate {
                 None
             }
             204 if a.open => {
-                self.start_talk(h, Cue::GarinolBook);
+                self.start_talk(h, Cue::Document(pages::GARINOL));
                 return;
             }
             205 if a.open && !a.skull => {
@@ -276,7 +273,7 @@ impl Gate {
                 None
             }
             203 if a.unlocked => {
-                self.start_talk(h, Cue::MercurioBook);
+                self.start_talk(h, Cue::Document(pages::MERCURIO));
                 return;
             }
             230 if a.unlocked && !a.challenged => {
@@ -304,53 +301,6 @@ impl Gate {
             self.save(false);
         }
     }
-    // DA20 pp. 115, 123. Choosing to conspire against a companion is
-    // adjudicated here as a planned violation, at level three.
-    pub(in crate::gate) fn conscience(&mut self, sin: u8) {
-        let Some((i, dice, difficulty)) = self.conscience_test(sin) else {
-            return;
-        };
-        let Some(v) = self.campaign.sheet(i).vitae() else {
-            return;
-        };
-        let roll = vtm_game::rpg::dark_ages::Roll::action(
-            dice,
-            difficulty,
-            false,
-            false,
-            self.campaign.exploding,
-            &mut || self.die(),
-        );
-        let lost = roll.successes == 0;
-        if lost {
-            self.campaign.swap_sheet(i);
-            self.campaign.journey.vitae.as_mut().unwrap().humanity = v.humanity.saturating_sub(1);
-            self.campaign.swap_sheet(i);
-        }
-        self.record_test(
-            i,
-            "Conscience",
-            &roll,
-            difficulty,
-            format!("Conscience {}", v.conscience),
-            if lost {
-                "Lost 1 Humanity."
-            } else {
-                "Humanity held."
-            },
-        );
-        self.trace(format!(
-            "Conscience   {}d vs {}   {:?}   /   {}",
-            v.conscience,
-            difficulty,
-            roll.dice,
-            if lost {
-                "Humanity −1"
-            } else {
-                "Humanity held"
-            }
-        ));
-    }
     pub(super) fn end_abbey(&mut self, h: &Handle, cue: Cue, branch: &[u8]) -> bool {
         let a = &mut self.campaign.journey.story.abbey;
         match cue {
@@ -364,7 +314,7 @@ impl Gate {
                 let sin = story::talk::sin(cue, branch, 0);
                 a.betrayed = sin.is_some();
                 if let Some(sin) = sin {
-                    self.conscience(sin);
+                    self.weigh(Person::Christof, sin);
                 }
                 self.log("Mercurio lowers his staff. Dodge or parry his sweep.".into());
             }
@@ -374,6 +324,15 @@ impl Gate {
             Cue::Clan => a.heard |= 8,
             Cue::Earth => a.heard |= 16,
             Cue::Fragment => a.read = true,
+            // The page is closed. Now they speak about it.
+            Cue::Document(pages::GARINOL) => {
+                self.story.queued = Some(Cue::GarinolBook);
+                return true;
+            }
+            Cue::Document(pages::MERCURIO) => {
+                self.story.queued = Some(Cue::MercurioBook);
+                return true;
+            }
 
             _ => return false,
         }

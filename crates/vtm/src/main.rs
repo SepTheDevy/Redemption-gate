@@ -14,7 +14,9 @@ struct StderrLog;
 
 impl log::Log for StderrLog {
     fn enabled(&self, m: &log::Metadata) -> bool {
+        // The graphics libraries print whole shaders at that level.
         m.level() <= log::max_level()
+            && (m.level() < log::Level::Debug || m.target().starts_with("vtm"))
     }
 
     fn log(&self, r: &log::Record) {

@@ -23,6 +23,8 @@ pub(super) enum Target {
     Ground(f32, f32),
     /// Some free spot this many metres away.
     Free(f32),
+    /// A point of the level in its own units, as the logs write them.
+    Map([f32; 3]),
 }
 impl Target {
     pub fn read(s: &str) -> Result<Self, String> {
@@ -47,6 +49,12 @@ impl Target {
             ("hero", "") => Self::Hero(None),
             ("hero", r) => Self::Hero(Some(person(r)?)),
             ("thing", r) => Self::Thing(squeezed(r)),
+            ("map", r) => {
+                let all: Result<Vec<f32>, _> =
+                    r.split(',').map(|n| number(n.trim(), "a place")).collect();
+                let three = all?.try_into();
+                Self::Map(three.map_err(|_| "write three numbers as map -1890,695,-348")?)
+            }
             ("ground", r) => match split(r) {
                 ("free", m) => Self::Free(number(m, "metres")?),
                 _ => {
@@ -85,7 +93,7 @@ impl Target {
             Self::Foe(_) | Self::NearestFoe => unit(g, self.unit(g)?),
             Self::Hero(_) => unit(g, self.unit(g)?),
             &Self::Ground(x, y) => ground(g, h, x, y),
-            Self::Thing(_) => {
+            Self::Thing(_) | Self::Map(_) => {
                 let mut at = self.place(g)?.0;
                 at[2] += METRE * 0.3;
                 let p = g.hud.views.screen(at);
@@ -96,6 +104,9 @@ impl Target {
     }
     /// Where somebody or something stands, and the name.
     pub fn place(&self, g: &Gate) -> Result<(Pos, String), String> {
+        if let &Self::Map(at) = self {
+            return Ok((at, "this point".into()));
+        }
         let Self::Thing(name) = self else {
             let u = &g.units[self.unit(g)?];
             return Ok((u.at, u.name().into()));

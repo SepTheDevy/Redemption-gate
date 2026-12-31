@@ -225,6 +225,7 @@ impl Facts {
                 title: e.label.clone(),
                 kind: e.state.into(),
                 rows: vec![Row::Text(e.text.clone())],
+                foot: e.lasts.words().unwrap_or_default(),
                 ..Tip::default()
             });
         }

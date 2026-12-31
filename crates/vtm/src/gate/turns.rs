@@ -7,7 +7,7 @@ mod stones;
 pub(super) const ASKS: &str = "Defend or keep your action.";
 #[cfg(test)]
 pub(super) use motions::caught;
-pub(super) use motions::{Release, Repertoire, cue as play_first, death, restore_standing};
+pub(super) use motions::{Bite, Release, Repertoire, cue as play_first, death, restore_standing};
 
 // A missing presentation cue must never abort a roll or lose a checkpoint.
 // The animation player can also return None when this actor lacks the clip.
@@ -305,6 +305,7 @@ impl Gate {
                     n => format!("{n} foes"),
                 }
             ));
+            self.women_cower(h);
         }
         // Only a directly triggered ambusher can surprise the party. A
         // reinforcement, a scripted battle or an opening shot cannot add
@@ -320,6 +321,7 @@ impl Gate {
         } else {
             None
         };
+        self.break_wall(h, &group);
         self.engage_group(h, at, &group, start);
         if start {
             if let Some(i) = opener {
@@ -412,6 +414,7 @@ impl Gate {
         }
         for &i in group {
             self.wake_actor(h, i);
+            self.breaks_off(h, self.units[i].id);
             let u = &mut self.units[i];
             if u.unseen() {
                 u.condition.powers.veil = true;
@@ -779,6 +782,7 @@ impl Gate {
             if i == HERO {
                 self.phase = Phase::Player;
                 self.leash();
+                self.hold_beast();
             }
             let u = &self.units[i];
             if i == HERO {
@@ -787,7 +791,9 @@ impl Gate {
                     self.armed = None;
                 }
                 let key = self.keys.hint(Bind::Skills);
-                self.note = if let Some(s) = u.hostile().spell {
+                self.note = if self.beast_rides() {
+                    self.beast_note()
+                } else if let Some(s) = u.hostile().spell {
                     format!("{}   /   {}", s.art.label(), s.effect())
                 } else if u.condition.powers.late {
                     "Celerity   /   One physical action".into()
@@ -1314,6 +1320,7 @@ impl Gate {
                     .grip
                     .is_none_or(|g| !g.clinch && g.holder == HERO)
                 && !self.hero().condition.prone
+                && !self.ridden(HERO)
             {
                 self.phase = Phase::React;
                 let habit = self.keys.habit_for(self.against_kind(who, kind));
@@ -1681,7 +1688,7 @@ impl Gate {
     }
 
     fn player_defense(&mut self, who: usize, kind: Attack) -> Defense {
-        if self.rules.enemy_ambush == Some((who, true)) {
+        if self.rules.enemy_ambush == Some((who, true)) || self.ridden(HERO) {
             return Defense::None;
         }
         self.raise_kept(kind);
@@ -1741,7 +1748,9 @@ impl Gate {
         let (from, at) = (self.units[who].at, self.units[to].at);
         self.units[who].condition.face(from, at);
         CombatWorld::face(h, id, at);
-        if (self.round + self.units[who].key as u32).is_multiple_of(3) {
+        // A cry would keep the mouth busy when the teeth go in.
+        let bites = matches!(kind, Attack::Bite | Attack::Feed(_));
+        if !bites && (self.round + self.units[who].key as u32).is_multiple_of(3) {
             self.sound
                 .voices
                 .ask(&self.units[who], acoustics::Line::Swing);
@@ -1958,7 +1967,9 @@ impl Gate {
             self.release_spell("The clash breaks the trance");
         }
         self.units[to].hostile_mut().iron = false;
-        self.contact_sound(who, to, kind, defense, &s);
+        if !s.connected || s.counter || !self.bites_aloud(h, who, kind) {
+            self.contact_sound(who, to, kind, defense, &s);
+        }
         // A crush rolls nothing to hit, so the lost die waits for an attack that does.
         if kind != Attack::Crush {
             self.units[who].condition.stumble = false;
@@ -2158,16 +2169,16 @@ impl Gate {
     ) -> Pop {
         voices.ask(
             u,
-            if u.alive() {
-                acoustics::Line::Pain
-            } else {
-                acoustics::Line::Fallen
+            match kind {
+                _ if !u.alive() && !aftermath::writhes(u) => acoustics::Line::Fallen,
+                PopKind::Fire => acoustics::Line::Burnt,
+                _ => acoustics::Line::Pain,
             },
         );
         if u.alive() {
             motions::hurt(h, u);
         } else {
-            aftermath::play(h, u.id, u.fall, false);
+            aftermath::struck_down(h, u);
         }
         Pop {
             remaining: 1150,
@@ -2311,6 +2322,7 @@ impl Gate {
                 0
             };
             let away = distance(self.units[who].at, self.units[to].at) / METRE;
+            let cry = acoustics::Line::cry(action, self.units[source].kind);
             let u = &mut self.units[victim];
             let was_alive = u.alive();
             let toll = u.suffer(s.damage_type, s.lost, self.round);
@@ -2332,6 +2344,9 @@ impl Gate {
                     PopKind::Wound,
                     &mut self.sound.voices,
                 ));
+                if u.alive() {
+                    self.sound.voices.ask(u, cry);
+                }
             }
             if s.broken {
                 if action.hits_helmet() {
@@ -2368,7 +2383,13 @@ impl Gate {
                 self.log(format!("{} {then}.", self.log_name(victim)));
                 self.daze_entry(&s, note);
             }
-            if !self.units[victim].alive() && source < self.team() && self.units[source].alive() {
+            // Whoever dies of a bite is let go first. The words come after that.
+            let bitten = source == who && matches!(kind, Attack::Bite | Attack::Feed(_));
+            if !bitten
+                && !self.units[victim].alive()
+                && source < self.team()
+                && self.units[source].alive()
+            {
                 self.sound
                     .voices
                     .ask(&self.units[source], acoustics::Line::Kill);
@@ -2400,6 +2421,7 @@ impl Gate {
             if s.lost > 0 && source >= self.team() && victim < self.team() {
                 self.lands(source);
             }
+            self.wake_beasts(h, (source, victim), action, (s.damage_type, s.lost));
             if s.lost > 0
                 && victim == HERO
                 && !self.hero().f.vampire
@@ -2410,10 +2432,18 @@ impl Gate {
                 self.campaign.infected = true;
                 self.log("Fever   /   Dexterity -1   /   Take an antidote or visit Anezka.".into());
             }
-            if s.connected && !s.counter && who >= self.team() {
+            let landed = s.connected && !s.counter;
+            if landed && who >= self.team() {
                 motions::caught(h, &self.units[who], &self.units[to]);
             }
-            self.feeding_pose(h, who, to, kind, s.connected && !s.counter);
+            let taken = if who < self.team()
+                && let Attack::Feed(amount) = kind
+            {
+                self.finish_drink(h, who, to, amount, landed)
+            } else {
+                landed.then_some(0)
+            };
+            self.feeding_pose(h, who, to, kind, taken);
             if kind == Attack::Disarm && s.disarmed > 0 && to >= self.team() {
                 let c = &mut self.units[to].condition;
                 c.disarmed = true;
@@ -2422,11 +2452,7 @@ impl Gate {
                     r.world.things[k].wielded = None
                 });
             }
-            if who < self.team()
-                && let Attack::Feed(amount) = kind
-            {
-                self.finish_drink(h, who, to, amount, s.connected && !s.counter);
-            }
+
             if s.connected && !s.counter && self.units[to].alive() {
                 let slipped = self.slipped(who, to, kind);
                 if slipped {
@@ -2584,6 +2610,7 @@ impl Gate {
             self.settle_turns();
             return;
         }
+        self.settle_bites(h);
         let (mut boss, mut looted) = (false, false);
         // The dead who crumble with their master can stand before him in the
         // list, so it is gone through twice.
@@ -2703,10 +2730,6 @@ impl Gate {
             self.loot_gun(i);
             self.chronicle_death(key, at);
             if self.campaign.journey.room == prague::Room::Place(77) && key == 126 {
-                if let Some(v) = self.campaign.journey.vitae.as_mut() {
-                    v.humanity = v.humanity.saturating_sub(1);
-                }
-                self.log("Allatius killed / Humanity -1".into());
                 self.open_society(h);
             }
             // Which of several with this name.
@@ -2718,6 +2741,7 @@ impl Gate {
                 None => {
                     self.log(format!("{name} defeated."));
                     self.feel_loss(i);
+                    self.weigh_death(i);
                 }
                 Some(nerve::Way::Yield) => self.log(format!("{name} gives up the fight.")),
                 Some(_) => self.log(format!("{name} escapes.")),
@@ -2820,6 +2844,13 @@ impl Gate {
             {
                 self.phase = Phase::Enemy;
                 self.timer = pace::RESUME;
+            } else if !ending_tie
+                && self.current() == HERO
+                && self.hero().acted
+                && self.ridden(HERO)
+            {
+                // Nobody is there to end this turn by hand.
+                self.end_turn();
             } else if self.goes_on() && !ending_tie {
                 self.go_on();
             } else if !ending_tie && self.walk_on() {
@@ -2904,6 +2935,7 @@ impl Gate {
         self.tempo.spare = spare;
         match self.phase {
             Phase::Player if self.compelled() => self.play_forced(h),
+            Phase::Player if self.beast_rides() => self.beast_acts(h),
             // Walking and scouting already trigger detection. A restored
             // checkpoint stays quiet until the player chooses to move.
             Phase::Player if self.rules.opening.is_none() => {
@@ -2998,7 +3030,7 @@ mod arena {
     use super::*;
     pub(in crate::gate) mod company;
 }
-pub(super) use arena::company::chapter;
+pub(super) use arena::company::{before, chapter};
 #[cfg(test)]
 pub(super) use arena::{retell, story};
 #[cfg(test)]
@@ -3328,6 +3360,9 @@ mod tests {
                 g.history
             );
             heal_all(&mut g);
+            if g.give_in(&h) {
+                continue;
+            }
             let held = g.rules.grip.is_some_and(|p| p.holder >= g.team());
             match g.phase {
                 Phase::Enemy | Phase::Ally | Phase::Resolve => g.advance(&h, 10_000),
@@ -4079,6 +4114,9 @@ mod tests {
             let rounds = g.campaign.rounds;
             if rounds > 100 {
                 return (Outcome::Limit, rounds - 1);
+            }
+            if g.give_in(h) {
+                continue;
             }
             match g.phase {
                 Phase::Explore => {

@@ -140,6 +140,7 @@ export default function road(app) {
     const [date, title, lines] = data.updates[n];
     $$("button", line).forEach((one, k) => (k === n ? one.setAttribute("aria-current", "true") : one.removeAttribute("aria-current")));
     story.replaceChildren(el("p.note", null, date), el("h3.plainword", null, title), el("ul.gems", null, lines.map((text) => el("li", null, text))));
+    if (title === `Version ${data.version} is out`) story.append(el("p", null, el("a.link", { href: "#download" }, $("meta[name=gate-version]") ? "Read the full changelog" : "Get the Windows release")));
     if (title.startsWith("Version 1.2.0 ")) story.append(el("p", null, el("a.link", { href: "#roadmap/preview" }, "See the 1.2 screenshots")));
     story.scrollTop = 0;
     if (phone()) line.scrollTo({ left: line.children[n].offsetLeft, behavior: app.quiet ? "auto" : "smooth" });
@@ -153,7 +154,7 @@ export default function road(app) {
   );
 
   return {
-    title: () => $("[data-panel=preview].on", page) ? "New in 1.2" : "Roadmap",
+    title: () => $("[data-panel=preview].on", page) ? "Screenshots" : "Roadmap",
     leave: () => viewer.close(),
     enter(sub) {
       if (sub !== "preview") viewer.close();

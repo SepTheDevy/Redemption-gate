@@ -93,6 +93,10 @@ pub struct Playback {
     /// The path parameter p.
     pub p: f32,
     pub caller: PathCaller,
+    /// Slow down before the last key instead of stopping dead.
+    pub soft_stop: bool,
+    /// Seconds since the last key, and the field of view that belongs to it.
+    pub(super) rest: (f32, f32),
 }
 
 /// The result of one path update.
@@ -114,7 +118,22 @@ impl Playback {
             speed,
             p: 0.0,
             caller,
+            soft_stop: false,
+            rest: (0.0, 0.0),
         }
+    }
+
+    /// The field of view while the last picture stands: it closes in, slowly at first, and comes to rest.
+    pub(super) fn creep(&mut self, dt_s: f32, fov: f32) -> Option<f32> {
+        if !self.is_past_end() {
+            return None;
+        }
+        if self.rest.0 == 0.0 {
+            self.rest.1 = fov;
+        }
+        self.rest.0 += dt_s;
+        let t = self.rest.0 * self.rest.0;
+        Some(self.rest.1 * (1.0 - 0.16 * t / (t + 60.0)))
     }
 
     /// The end time L (the last key's time, `ncp` §4).
@@ -131,7 +150,14 @@ impl Playback {
         if self.is_past_end() {
             return Step::Hold;
         }
-        self.p += dt_s * self.speed;
+        let mut speed = self.speed;
+        if self.soft_stop && self.path.keys.len() > 1 {
+            // An even deceleration over the last part of the way.
+            let left = (self.end_time() - self.p) / self.speed.max(0.01);
+            let brake = (self.end_time() / self.speed.max(0.01) * 0.25).clamp(0.05, 0.5);
+            speed *= (left / brake).clamp(0.01, 1.0).sqrt();
+        }
+        self.p += dt_s * speed;
         let (eye, angles, ended) = pose_at(&self.path, self.p);
         Step::Pose { eye, angles, ended }
     }
@@ -139,5 +165,34 @@ impl Playback {
     /// Developer speed change: kept within [10, 1000].
     pub fn change_speed(&mut self, delta: f32) {
         self.speed = (self.speed + delta).clamp(10.0, 1000.0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_last_picture_closes_in_slowly_and_comes_to_rest() {
+        let mut p = Playback::new(
+            ncp::Path::default(),
+            30.0,
+            PathCaller {
+                instance: 0,
+                viewer: 0,
+            },
+        );
+        assert_eq!(p.creep(0.1, 90.0), None);
+        p.p = 1.0;
+        let mut last = 90.0;
+        let mut fastest = 0f32;
+        for _ in 0..1200 {
+            let fov = p.creep(1.0 / 60.0, last).unwrap();
+            assert!(fov <= last);
+            fastest = fastest.max((last - fov) * 60.0);
+            last = fov;
+        }
+        assert!(fastest < 1.5, "{fastest}");
+        assert!((76.0..80.0).contains(&last), "{last}");
     }
 }

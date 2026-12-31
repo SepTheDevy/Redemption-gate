@@ -16,6 +16,7 @@ pub mod console;
 pub mod conv;
 pub mod items;
 pub mod misc;
+pub mod mouths;
 pub mod netrpg;
 pub mod networlds;
 pub mod party;
@@ -236,8 +237,7 @@ impl Systems {
         self.misc.prop_flags.clear();
         self.seq.region_flags.clear();
         self.codex.shops.clear();
-        self.lips.active.clear();
-        self.lips.samples.clear();
+        self.lips.forget();
     }
 }
 

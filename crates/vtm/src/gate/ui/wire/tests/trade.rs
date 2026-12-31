@@ -2,6 +2,7 @@
 use super::album::{Shot, album, fits};
 use super::*;
 use crate::gate::{
+    acoustics::Line,
     inventory::Item,
     party::Person,
     prague::{self, Visit},
@@ -42,6 +43,14 @@ fn trading_on(v: Visit, shape: album::Shape, change: impl FnOnce(&mut Gate)) -> 
 }
 fn shop() -> Table {
     trading(Visit::Smith, 100, |_| {})
+}
+/// Leaves so many lots of a kind on the shelf.
+fn thin(g: &mut Gate, v: Visit, item: Item, lots: u8) {
+    while g.left(&g.campaign, v, item) > lots {
+        let mut next = g.campaign.clone();
+        g.take_lot(&mut next, v, item);
+        g.campaign = next;
+    }
 }
 
 impl Table {
@@ -96,7 +105,7 @@ impl Table {
         self.frame();
         self.rest(id);
         let tip = self.g.with_ui(|ui, game| ui.tip(ui.wire.now, game));
-        format!("{:?}", tip.map(|t| t.0.rows))
+        format!("{:?}", tip.map(|t| (t.0.place, t.0.rows)))
     }
     fn good(&self, item: Item) -> (u16, u32) {
         let goods = self.g.goods();
@@ -250,9 +259,112 @@ fn shift_asks_how_many_lots_and_offers_what_can_be_paid() {
     assert_eq!(t.coins(), 1);
     // With nothing left the thing says why, and a click takes nothing.
     let saves = t.g.shelf.saves;
+    t.g.sound.voices = Default::default();
     t.click(ware);
     assert_eq!(t.g.note, "Not enough silver.");
+    assert_eq!(t.g.sound.voices.waits(), Some(Line::Broke));
     assert_eq!((t.coins(), t.g.shelf.saves), (1, saves));
+}
+
+#[test]
+fn shift_offers_no_more_than_the_shelf_holds() {
+    let v = Visit::Smith;
+    let mut t = trading(v, 100, |g| thin(g, v, Item::Arrow, 3));
+    let (lot, price) = t.good(Item::Arrow);
+    let ware = t.cell(Grid::Trader, Item::Arrow);
+    let shown = t.read(ware);
+    let line = format!("For sale, {} left", 3 * lot);
+    assert!(shown.contains(&line), "{line} in {shown}");
+    t.click_with(Dik::LSHIFT, ware);
+    let ask = t.g.ui.ask.as_ref().expect("a question");
+    let each = [1, 2, 3].map(|n| format!("Buy {} for {} silver", n * lot, n * price as u16));
+    assert_eq!(ask.worth, each);
+}
+
+#[test]
+fn a_sold_out_ware_keeps_its_place_and_says_when_there_is_more() {
+    const WHY: &str = "Sold out. New goods arrive when you finish a quest.";
+    let v = Visit::Smith;
+    let mut t = trading(v, 100, |g| thin(g, v, Item::Arrow, 1));
+    let ware = t.cell(Grid::Trader, Item::Arrow);
+    let (lot, price) = t.good(Item::Arrow);
+    let (has, rich) = (t.has(Item::Arrow), t.coins());
+    t.click(ware);
+    let now = |t: &Table| (t.has(Item::Arrow), t.coins(), t.g.shelf.saves);
+    let after = now(&t);
+    assert_eq!((after.0, after.1), (has + lot, rich - price));
+    t.wait(600);
+    // Nothing is taken for it any more, whatever the hand does.
+    assert_eq!(t.cell(Grid::Trader, Item::Arrow), ware);
+    let shown = t.read(ware);
+    for words in ["For sale, none left", WHY] {
+        assert!(shown.contains(words), "{words} in {shown}");
+    }
+    assert!(!shown.contains("Not enough"), "{shown}");
+    t.click(ware);
+    assert_eq!(t.g.note, WHY);
+    t.wait(600);
+    t.double(ware);
+    t.click_with(Dik::LSHIFT, ware);
+    assert!(t.g.ui.ask.is_none());
+    let bag = t.middle(t.cell(t.mine(), Item::Minor));
+    t.carry(ware, bag);
+    t.release();
+    t.wait(600);
+    assert_eq!(now(&t), after, "{}", t.g.note);
+    t.menu(ware);
+    let rows = &t.g.ui.menu.as_ref().expect("a menu").rows;
+    let off = |text: &str| {
+        let row = rows.iter().find(|r| r.text == text);
+        row.expect(text).off.clone()
+    };
+    for text in ["Buy", "Buy several"] {
+        assert!(off(text).is_some_and(|w| w.contains("Sold out")), "{text}");
+    }
+    t.key(Dik::ESCAPE);
+    // My own things can be laid on its place and are sold.
+    let (minor, brings) = (t.cell(t.mine(), Item::Minor), t.worth(Item::Minor, 4));
+    let rich = t.coins();
+    let there = t.middle(ware);
+    t.carry(minor, there);
+    t.release();
+    t.wait(100);
+    assert_eq!(
+        (t.has(Item::Minor), t.coins()),
+        (0, rich + brings),
+        "{}",
+        t.g.note
+    );
+    // The next quest brings new ones.
+    let quests = |t: &Table| crate::gate::story::goals::finished(&t.g.campaign);
+    let before = quests(&t);
+    let s = &mut t.g.campaign.journey.story;
+    let first = !(s.joined && s.coffin && s.fed);
+    (s.joined, s.coffin, s.fed) = (first, first, first);
+    assert_ne!(quests(&t), before);
+    t.wait(100);
+    let has = t.has(Item::Arrow);
+    t.click(ware);
+    assert_eq!(t.has(Item::Arrow), has + lot, "{}", t.g.note);
+}
+
+/// Two wares are marked and one of them is sold out: the other is bought.
+#[test]
+fn a_batch_leaves_out_what_is_sold_out() {
+    let v = Visit::Smith;
+    let mut t = trading(v, 100, |g| thin(g, v, Item::Shield, 0));
+    let gone = t.cell(Grid::Trader, Item::Shield);
+    let there = t.cell(Grid::Trader, Item::Arrow);
+    let (lot, price) = t.good(Item::Arrow);
+    let had = (t.has(Item::Shield), t.has(Item::Arrow), t.coins());
+    t.click_with(Dik::LCONTROL, gone);
+    t.click_with(Dik::LCONTROL, there);
+    let bag = t.middle(t.cell(t.mine(), Item::Minor));
+    t.carry(there, bag);
+    t.release();
+    t.wait(100);
+    let now = (t.has(Item::Shield), t.has(Item::Arrow), t.coins());
+    assert_eq!(now, (had.0, had.1 + lot, had.2 - price), "{}", t.g.note);
 }
 
 #[test]
@@ -468,6 +580,8 @@ fn a_face_says_who_buys() {
     assert_eq!(count(&t), had + lot, "{}", t.g.note);
     assert_eq!((t.has(Item::Arrow), t.coins()), (mine, rich - price));
     assert_ne!(other, Person::Christof);
+    // Everybody buys from the same shelf.
+    assert_eq!(t.g.left(&t.g.campaign, Visit::Smith, Item::Arrow), 11);
 }
 
 #[test]
@@ -644,7 +758,9 @@ pub(super) fn busy(t: &mut Table, v: Visit) {
 
 /// Rests on the trader's first thing, turning to his side if need be.
 fn look_at_his(t: &mut Table) {
-    let id = Id::Cell(Grid::Trader, 0);
+    look_at(t, Id::Cell(Grid::Trader, 0));
+}
+fn look_at(t: &mut Table, id: Id) {
     if !t.g.ui.spots.iter().any(|s| s.id == id) {
         tap(t, Id::Button(Button::Other(SIDE + 1)), LEFT);
     }
@@ -669,6 +785,14 @@ const SHOTS: &[Shot] = &[
     ("trade-tip", "world", Fill::Full, |t| {
         busy(t, Visit::Smith);
         look_at_his(t);
+    }),
+    ("trade-sold", "world", Fill::Full, |t| {
+        let v = Visit::Smith;
+        for (item, lots) in [(Item::Shield, 1), (Item::Helm, 0), (Item::Arrow, 0)] {
+            thin(&mut t.g, v, item, lots);
+        }
+        busy(t, v);
+        look_at(t, t.cell(Grid::Trader, Item::Arrow));
     }),
     ("trade-empty", "world", Fill::Plain, |t| {
         pack(&mut t.g);

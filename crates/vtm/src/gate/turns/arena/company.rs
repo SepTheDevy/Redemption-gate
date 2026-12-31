@@ -53,6 +53,42 @@ pub(in crate::gate) fn chapter(n: u8) -> Option<Campaign> {
     direct.or(branch)
 }
 
+/// The campaign as it stands when this scene begins by itself, or where it waits for the company.
+pub(in crate::gate) fn before(cue: prague::dialogue::Cue) -> Option<Campaign> {
+    let at = |c: &Campaign, ready: &dyn Fn(&chronicle::Story, u8) -> bool| match c.journey.room {
+        prague::Room::Place(n) => ready(&c.journey.story, n) && c.valid(),
+        _ => false,
+    };
+    route::play(|c, _| at(c, &|s, n| s.entry(n) == Some(cue)))
+        .or_else(|| at_court(cue))
+        .or_else(|| route::play(|c, _| at(c, &|s, n| s.awaits(n, cue))))
+}
+
+/// From the nightmare to the last errand nobody fights, so the short route skips it.
+fn at_court(cue: prague::dialogue::Cue) -> Option<Campaign> {
+    use chronicle::Commission::{Audience, Carrying, Delivered, Missing, Window};
+    use prague::{Room::Place, dialogue::Cue};
+    let (room, now) = match cue {
+        Cue::MissingWindow => (20, Window),
+        Cue::Missing => (6, Missing),
+        Cue::Brandl => (23, Audience),
+        Cue::Exchange => (21, Carrying),
+        Cue::ReturnArm => (23, Delivered),
+        _ => return None,
+    };
+    let mut c = route::play(|c, _| c.party.has(Serena) && c.journey.room == Place(17))?;
+    let story = &mut c.journey.story;
+    story.court.progress = now;
+    if cue == Cue::ReturnArm {
+        (story.tunnels.met, story.tunnels.aftermath) = (true, true);
+        story.tunnels.arm = true;
+        // Václav, who kept it.
+        story.floors.entry(38).or_default().defeated.push(211);
+    }
+    let c = c.enter(Place(room), 0);
+    c.valid().then_some(c)
+}
+
 /// Christof, Wilhem and Serena at their haven, as the save check wants them.
 #[cfg(test)]
 pub(in crate::gate) fn at_home() -> Campaign {

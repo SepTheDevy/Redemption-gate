@@ -21,7 +21,10 @@
 
 pub mod hands;
 pub mod lips;
+pub mod mouth;
+pub mod performance;
 pub mod ports;
+pub mod reading;
 pub mod screen;
 pub mod timing;
 

@@ -77,6 +77,8 @@ pub struct Shown {
     pub traced: bool,
     /// A surface with a kind, not a shadow, a light picture, a particle or the sky.
     pub surface: bool,
+    /// Part of a person or a beast. While one fades the others still see it and not the wall behind.
+    pub figure: bool,
 }
 
 /// How a draw in a pass with a G-buffer writes it.
@@ -125,6 +127,12 @@ impl RtWrite {
             None if depth_write && owns => RtWrite::All,
             None if depth_write && shown.surface => RtWrite::Kind,
             Some((Blend::DestColor, Blend::Zero)) if owns => RtWrite::Albedo,
+            // With the paint of the wall behind it a fading body would be lit as if it were that wall.
+            Some((Blend::SrcAlpha, Blend::InvSrcAlpha))
+                if depth_write && shown.figure && shown.gbuffer == GBuffer::Surfaces =>
+            {
+                RtWrite::All
+            }
             Some(blend) if shown.surface && shows(blend).is_some() => RtWrite::Blended,
             _ => RtWrite::Masked,
         }
@@ -1067,6 +1075,7 @@ mod tests {
             gbuffer,
             traced,
             surface,
+            figure: false,
         };
         // What ray tracing lights; glass or a fading thing; the sky, a shadow or a particle.
         let traced = [(true, true), (false, true), (false, false)]
@@ -1093,6 +1102,14 @@ mod tests {
                 "{shows:?}, {blend:?}, depth {depth_write}"
             );
         }
+        // A body that fades is still what the pixel shows, but not its glow or what lies on it.
+        let body = Shown {
+            figure: true,
+            ..surface
+        };
+        assert_eq!(RtWrite::of(body, MIX, true), RtWrite::All);
+        assert_eq!(RtWrite::of(body, MIX, false), RtWrite::Blended);
+        assert_eq!(RtWrite::of(body, ADD, true), RtWrite::Blended);
         // Both G-buffers keep the same of what is blended over a surface, and nothing of what is none.
         for depth_write in [false, true] {
             for blend in [MIX, ADD, WATER] {

@@ -6,6 +6,7 @@ use crate::gate::ui::{
     look::Held,
     spot::List as Rows,
 };
+use inventory::shelves::SOLD_OUT;
 
 /// What letting go of the carried things here means.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -266,6 +267,15 @@ impl Gate {
             }
             Goal::Buy(_) | Goal::Back => {
                 self.shop_open()?;
+                // What is sold out stays behind.
+                let there = cells.iter().filter(|c| c.left != Some(0));
+                let there: Vec<Cell> = there.cloned().collect();
+                if there.len() < cells.len() {
+                    return match &there[..] {
+                        [] => Err(SOLD_OUT.into()),
+                        some => self.word_of(goal, grid, some),
+                    };
+                }
                 let price = |c: &Cell| c.price.map_or(0, |p| p.coins);
                 let sum: u32 = cells.iter().map(price).sum();
                 if sum > self.campaign.bag.wealth() {

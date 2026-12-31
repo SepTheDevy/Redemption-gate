@@ -3,6 +3,8 @@
 use super::super::*;
 use super::expect::Condition;
 use super::target::Target;
+use crate::gate::frenzy::Spur;
+use crate::gate::prague::dialogue::Cue;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Line {
@@ -23,6 +25,10 @@ pub(super) enum Start {
     Training,
     Camp,
     Chapter(u8),
+    /// A room of the first act by its name, and whether the mines are free.
+    Prague(String, bool),
+    /// The place and the moment where this conversation begins by itself.
+    Before(Cue),
     Save(String),
 }
 #[derive(Clone, Debug, PartialEq)]
@@ -67,6 +73,10 @@ pub(super) enum Command {
     Until(Condition, u32),
     Expect(Condition),
     Shot(String),
+    /// A moving picture under this name, or the end of the one that runs.
+    Film(Option<String>),
+    /// A conversation of the room the script stands in.
+    Scene(Cue),
     CostOn,
     CostReport(String),
     Response(Probe),
@@ -75,7 +85,14 @@ pub(super) enum Command {
     SkipScene,
     /// The test window with this many things on each side.
     Crowd(usize),
+    /// The Beast breaks loose in whoever is in control.
+    Beast(Spur),
+    /// The blood pool of whoever is in control.
+    Blood(u8),
+    /// The wounds somebody has already taken.
+    Wounds(u8, Target),
     Regions,
+    Life,
 }
 impl Command {
     /// The commands that choose the starting point of a run.
@@ -149,6 +166,17 @@ fn command(text: &str) -> Result<Command, String> {
         "training" => return none(Command::Start(Start::Training)),
         "camp" => return none(Command::Start(Start::Camp)),
         "chapter" => Command::Start(Start::Chapter(number(rest, "a chapter number")?)),
+        "before" => Command::Start(Start::Before(
+            Cue::named(rest).ok_or_else(|| format!("no conversation is called \"{rest}\""))?,
+        )),
+        "prague" => {
+            let (room, later) = match rest.split_once(' ') {
+                Some((room, "later")) => (room, true),
+                Some(_) => return Err("write a room of Prague, then perhaps \"later\"".into()),
+                None => (rest, false),
+            };
+            Command::Start(Start::Prague(filled(room, "a room of Prague")?, later))
+        }
         "save" => Command::Start(Start::Save(filled(rest, "a file")?)),
         "company" => Command::Company(
             rest.split([' ', ','])
@@ -221,6 +249,14 @@ fn command(text: &str) -> Result<Command, String> {
         }
         "expect" => Command::Expect(Condition::read(rest)?),
         "shot" => Command::Shot(name(rest)?),
+        "film" => Command::Film((rest != "end").then(|| name(rest)).transpose()?),
+        "scene" => Command::Scene(
+            // A page is a talk with a number.
+            rest.strip_prefix("Document ")
+                .and_then(|n| n.trim().parse().ok().map(Cue::Document))
+                .or_else(|| Cue::named(rest))
+                .ok_or_else(|| format!("no conversation is called \"{rest}\""))?,
+        ),
         "cost" => match split(rest) {
             ("on", "") => Command::CostOn,
             ("report", n) => Command::CostReport(name(n)?),
@@ -244,7 +280,19 @@ fn command(text: &str) -> Result<Command, String> {
         }
         "skip" if rest == "scene" => Command::SkipScene,
         "crowd" => Command::Crowd(number(rest, "how many things")?),
+        "beast" => Command::Beast(match rest {
+            "hunger" => Spur::Taste,
+            "rage" => Spur::Wound,
+            "terror" => Spur::Burned,
+            _ => return Err("hunger, rage or terror is missing".into()),
+        }),
+        "blood" => Command::Blood(number(rest, "blood")?),
+        "wounds" => {
+            let (n, who) = split(rest);
+            Command::Wounds(number(n, "a count")?, Target::read(who)?)
+        }
         "regions" => return none(Command::Regions),
+        "life" => return none(Command::Life),
         _ => return Err(format!("unknown command \"{word}\"")),
     })
 }

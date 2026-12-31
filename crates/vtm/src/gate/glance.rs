@@ -78,18 +78,12 @@ impl Gate {
                 ),
                 None => format!("Range   {reach:.1} m"),
             });
-            let dmg = k.damage_pool(f, 1);
-            if dmg > 0 && !matches!(k, Attack::Hold | Attack::Disarm) {
-                let auto = k.automatic_damage(f, 1);
-                let mut hit = if auto > 0 {
-                    format!(
-                        "{}d + {auto} guaranteed {}",
-                        dmg - auto,
-                        k.enchanted_damage(f, v, 1).label()
-                    )
-                } else {
-                    format!("{dmg}d {} on one hit", k.enchanted_damage(f, v, 1).label())
-                };
+            let (dice, sure) = dice::hit_dice(k, f, v);
+            if dice + sure > 0 && !matches!(k, Attack::Hold | Attack::Disarm) {
+                let mut hit = dice::one_hit(k, f, v);
+                if sure == 0 {
+                    hit.push_str(" on one hit");
+                }
                 if target.is_some() {
                     hit.push_str(&format!("   /   {}d soak", k.soak_pool(f, v)));
                     let sure = dice::sure_soak(k, v);
@@ -191,6 +185,9 @@ impl Gate {
             return vec![self.plan_reason(p).into()];
         }
         let mut lines = match p {
+            Plan::Will if self.beast_rides() => {
+                vec![format!("{}   /   1 Willpower", self.rein_words())]
+            }
             Plan::Will => vec!["+1 success   /   1 Willpower".into()],
             Plan::Pain => vec!["Ignore wound penalties   /   1 Willpower".into()],
             Plan::Run => vec!["Double movement   /   Full turn".into()],
@@ -412,7 +409,7 @@ impl Gate {
                 }
                 if more {
                     for b in effects {
-                        info.push(format!("{}   /   {}", b.title, b.explain(u)));
+                        info.push(format!("{}   /   {}", b.title, self.badge_line(i, b)));
                     }
                 }
                 info

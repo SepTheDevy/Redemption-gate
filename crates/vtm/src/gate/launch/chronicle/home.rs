@@ -119,6 +119,7 @@ impl JourneyAudit {
                 }
                 last.journey.story.vienna.home = true;
                 let mut want = last.enter(P(63), 0);
+                want.journey.story.marks.insert(prague::MORNING);
                 let mut actual = g.snapshot();
                 Self::discovered(g, &mut want, &actual);
                 for m in [&mut want, &mut actual] {

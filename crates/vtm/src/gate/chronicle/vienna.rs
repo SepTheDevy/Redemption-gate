@@ -1,6 +1,8 @@
 //! Ringstrasse. Access follows Triplets, not possession of a piece of clothing.
 use super::*;
 
+const HAUS_GATE: &str = "SOUT_20_1_HausGate";
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(in crate::gate) struct Vienna {
@@ -13,6 +15,12 @@ pub(in crate::gate) struct Vienna {
     pub mission: bool,
     pub haus_seen: bool,
     pub home: bool,
+    /// Arrivals already shown. One bit for the inn, one for the reception.
+    #[serde(skip_serializing_if = "unseen")]
+    pub intros: u8,
+}
+fn unseen(bits: &u8) -> bool {
+    *bits == 0
 }
 impl Vienna {
     pub fn reward(&self) -> u32 {
@@ -110,12 +118,33 @@ impl Gate {
             (54, Event(40 | 43)) if !city.met => Cue::MeetOrsi,
             (54, Event(43)) => Cue::KaziReturn,
             (54, Event(40)) => Cue::OrsiReturn,
-            (58, Event(53)) => Cue::HausGate,
+            (58, Event(53)) => {
+                // The gate's bolt is only seen. In a game of turns it costs no blood.
+                if !self.room_answers(h, HAUS_GATE, CLICKED, 53)
+                    && self.story.queued.is_none()
+                    && !self.campaign.told(self.campaign.flag(71))
+                {
+                    self.start_talk(h, Cue::HausGate);
+                }
+                return true;
+            }
             _ => return false,
         };
         self.start_talk(h, cue);
         true
     }
+    /// Swings the gate of the Haus de Hexe out of the way before the company goes on.
+    pub(super) fn haus_gate_opens(&mut self, h: &Handle) -> bool {
+        self.open_originals(h);
+        if self.story.originals.kept(HAUS_GATE, "bOpen") != 0
+            || !self.room_answers(h, HAUS_GATE, CLICKED, 53)
+        {
+            return false;
+        }
+        self.story.originals.then = Some(Then::Visit(Door(P(59))));
+        true
+    }
+
     pub(super) fn end_vienna(&mut self, h: &Handle, cue: Cue, branch: &[u8]) -> bool {
         let city = &mut self.campaign.journey.story.vienna;
         match cue {
@@ -125,12 +154,8 @@ impl Gate {
             }
             Cue::Triplets if !city.invited => {
                 city.invited = true;
-                h.run(|r, _| {
-                    r.gone[57] = false;
-                    for k in [56, 60, 61, 62] {
-                        r.discard_thing(k);
-                    }
-                });
+                // The sisters stay at their table. They are gone when the company comes back.
+                h.run(|r, _| r.gone[57] = false);
                 for site in &mut self.sites {
                     if site.key == 56 {
                         site.used = true;

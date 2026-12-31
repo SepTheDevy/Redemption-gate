@@ -11,6 +11,7 @@ pub(super) mod forge;
 pub(super) mod gems;
 pub(super) mod pieces;
 pub(super) mod rewards;
+pub(super) mod shelves;
 pub(super) use pieces::{District, Piece, Stock};
 pub(super) mod finds;
 pub(crate) use finds::new_seed;

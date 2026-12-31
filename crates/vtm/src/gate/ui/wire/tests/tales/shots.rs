@@ -1,5 +1,6 @@
 //! Pictures of the journal, the log, the map and talks, and their shapes.
 use super::super::album::{Shot, album, fits};
+use super::super::sheet::road;
 use super::talk::*;
 use super::*;
 use crate::gate::{story::notes::MarkKind, ui::look::words};
@@ -51,6 +52,14 @@ const SHOTS: &[Shot] = &[
     ("goals", "world", Fill::Full, |t| page(t, GOALS)),
     ("people", "world", Fill::Full, |t| page(t, PEOPLE)),
     ("clues", "world", Fill::Full, |t| page(t, CLUES)),
+    ("clues-road", "world", Fill::Full, |t| {
+        road(&mut t.g);
+        page(t, CLUES);
+        let own = journal(t).listed().find(|e| e.title == "Humanity");
+        let id = own.expect("Humanity has an entry").id.clone();
+        t.click(row_of(t, &id));
+        t.wait(450);
+    }),
     ("clues-empty", "world", Fill::Plain, |t| {
         units_hand(t);
         t.g.ui.wire.probe = None;
@@ -103,6 +112,13 @@ const SHOTS: &[Shot] = &[
         set_up(t);
         long_talk(t);
         t.wait(450);
+    }),
+    ("talk-heart", "world", Fill::Full, |t| {
+        set_up(t);
+        tempted(t);
+        t.wait(450);
+        t.over(answer(0));
+        t.wait(700);
     }),
     ("talk-line", "world", Fill::Full, |t| {
         set_up(t);

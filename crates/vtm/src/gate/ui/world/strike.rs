@@ -167,6 +167,10 @@ impl Gate {
             let talks = self.campaign.journey.scene_waiting(self.units[i].key);
             let what = ["Starts a fight.", "They speak before they fight."];
             aim.warn.push(what[usize::from(talks)].into());
+            if humanity::innocent(self.units[i].kind).is_some() {
+                let what = "An innocent. Killing them tests Humanity.";
+                aim.warn.push(what.into());
+            }
         }
         self.facing_from(stand, i, |g| g.weigh_strike(h, &mut aim, i, k));
         aim

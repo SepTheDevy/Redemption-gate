@@ -5,3 +5,4 @@ pub mod events;
 pub mod host;
 pub mod jvm;
 pub mod natives;
+pub mod playback;

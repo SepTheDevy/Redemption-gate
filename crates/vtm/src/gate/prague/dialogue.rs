@@ -1,5 +1,7 @@
 //! Run the dialogue nodes from the installed chapter. The game scripts supply
 //! the words, order and branches. The tactical campaign owns their consequences.
+pub(in crate::gate) mod pages;
+
 use super::super::*;
 use vtm_formats::{
     archive::request::Resource,
@@ -8,8 +10,28 @@ use vtm_formats::{
     voice::VoiceTables,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::gate) enum Cue {
+/// Every conversation of the story by the name the code and the text files
+/// around it use.
+macro_rules! cues {
+    ($($name:ident),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub(in crate::gate) enum Cue {
+            /// A paper that is read aloud.
+            Document(u8),
+            $($name),+
+        }
+        impl Cue {
+            pub const ALL: &'static [Self] = &[$(Self::$name),+];
+            pub fn named(name: &str) -> Option<Self> {
+                match name {
+                    $(stringify!($name) => Some(Self::$name),)+
+                    _ => None,
+                }
+            }
+        }
+    };
+}
+cues! {
     WallWhisper,
     LastCry,
     OfferVuk,
@@ -116,7 +138,6 @@ pub(in crate::gate) enum Cue {
     MeetMembers,
     Relics,
     FirstMember,
-    Document(u8),
     MountainMob,
     Revenants,
     CastleFall,
@@ -248,6 +269,24 @@ pub(in crate::gate) enum Cue {
     GezaAgain,
     Report,
     GateReturn,
+    Residents,
+    RatAttack,
+    Shield,
+    BartenderReturn,
+    SmithReturn,
+    SmithAfterUnorna,
+    UnornaAsk,
+    UnornaMenu,
+    UnornaReturn,
+    UnornaLetter,
+    GezaNight,
+    TooLateAgain,
+    FirstWounds,
+    PinkFast,
+    Rant1,
+    Rant2,
+    Rant3,
+    Rant4,
     Smith,
     Stranger,
     Shop,
@@ -261,6 +300,7 @@ pub(in crate::gate) enum Cue {
 impl Cue {
     pub fn file(self) -> &'static str {
         match self {
+            Self::Document(n @ pages::GARINOL..) => pages::file(n),
             Self::Document(n) => [
                 "Society1_27_2_946",
                 "Society1_27_2_947",
@@ -525,6 +565,24 @@ impl Cue {
             Self::GezaAgain => "4_1_Geza2",
             Self::Report => "6_1_Geza1",
             Self::GateReturn => "6_1_GateKnights",
+            Self::Residents => "6_1_Residents",
+            Self::RatAttack => "5_1_RatAttack",
+            Self::Shield => "5_1_Shield",
+            Self::BartenderReturn => "6_1_Bartender",
+            Self::SmithReturn => "6_1_Smithy",
+            Self::SmithAfterUnorna => "4_1_SmithyAfterUnorna",
+            Self::UnornaAsk => "6_1_UnornaAsk",
+            Self::UnornaMenu => "6_1_Unorna",
+            Self::UnornaReturn => "8_1_Unorna",
+            Self::UnornaLetter => "11_1_UnornaLetter",
+            Self::GezaNight => "7_1_Geza",
+            Self::TooLateAgain => "11_1_TooLate2",
+            Self::FirstWounds => "8_2_Wounds",
+            Self::PinkFast => "28_4_PinkFast",
+            Self::Rant1 => "10_2_LibussaRant1",
+            Self::Rant2 => "10_2_LibussaRant2",
+            Self::Rant3 => "10_2_LibussaRant3",
+            Self::Rant4 => "10_2_LibussaRant4",
             Self::Smith => "4_1_Smithy",
             Self::Stranger => "4_1_Stranger",
             Self::Shop => "4_1_Unorna",
@@ -557,8 +615,8 @@ impl Cue {
                     name: b"ev_0".to_vec(),
                     nodes: vec![Node::Line {
                         key: name.to_vec(),
-                        speaker: if matches!(self, Self::Document(..)) {
-                            b"Journal".to_vec()
+                        speaker: if let Self::Document(n) = self {
+                            pages::title(n).into()
                         } else if self == Self::WallWhisper {
                             b"MDVict1".to_vec()
                         } else if self == Self::LutherDawn {
@@ -621,6 +679,7 @@ pub(super) fn voices(install: &Install) -> VoiceTables {
             .open_resource(&install.fs, &Resource::VoiceTable(id))?;
         Some(read_lines_max(&mut file.stream, 1023))
     });
+    table.keep_heard();
     // The retail toss script references two deleted lines. Use Christof's
     // recorded efforts here, with sound captions that match those recordings.
     for (n, sound, text) in [
@@ -668,6 +727,7 @@ pub(super) fn voices(install: &Install) -> VoiceTables {
                 .file()
                 .as_bytes()
                 .eq_ignore_ascii_case(sound)
+                && !pages::read_in(sound)
             {
                 continue;
             }
@@ -704,6 +764,21 @@ pub(super) fn caption(bytes: &[u8]) -> String {
         .to_owned()
 }
 
+/// The rest of a talk, as far as it is certain.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Ahead {
+    /// Who speaks next.
+    pub speaker: Option<String>,
+    /// Lines up to the next decision or the end.
+    pub left: usize,
+    /// The hero answers right after this line.
+    pub answers: bool,
+    /// A decision comes later on, so the end is not known.
+    pub open: bool,
+    /// The script waits a moment before the next line.
+    pub pause: bool,
+}
+
 #[derive(Clone)]
 pub(in crate::gate) struct Talk {
     pub cue: Cue,
@@ -724,6 +799,10 @@ pub(in crate::gate) struct Talk {
 }
 
 impl Talk {
+    /// Nobody speaks and nobody is asked: the scene goes on by itself.
+    pub fn silent(&self) -> bool {
+        self.delay || self.text.is_empty() && !self.waiting
+    }
     pub fn load(cue: Cue, install: &Install) -> Option<Self> {
         Some(Self {
             cue,
@@ -785,6 +864,97 @@ impl Talk {
         self.pc.1.checked_sub(1).map(|node| (self.pc.0, node))
     }
 
+    /// The answers that are waiting for a decision: their event and their nodes.
+    pub(super) fn offered(&self) -> Option<(usize, std::ops::Range<usize>)> {
+        let (event, first) = self.pc;
+        self.waiting
+            .then(|| (event, first..first + self.choices.len()))
+    }
+
+    /// The script names of everybody who speaks in this talk.
+    pub(super) fn voices(&self) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        for node in self.conversation.events.iter().flat_map(|e| &e.nodes) {
+            if let Node::Line { speaker, .. } = node {
+                let name = caption(speaker);
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
+        }
+        out
+    }
+
+    /// Every spoken line: event, node, speaker and text.
+    #[cfg(test)]
+    pub fn lines(&self, table: &VoiceTables) -> Vec<(usize, usize, String, String)> {
+        let mut out = vec![];
+        for (e, event) in self.conversation.events.iter().enumerate() {
+            for (n, node) in event.nodes.iter().enumerate() {
+                let speaker = match node {
+                    Node::Line { speaker, .. } => caption(speaker),
+                    _ => "Christof".into(),
+                };
+                if let Some(key) = node.key() {
+                    out.push((e, n, speaker, caption(&table.lookup(key).text)));
+                }
+            }
+        }
+        out
+    }
+
+    /// The nodes in which nobody speaks: event, node and how long they last.
+    #[cfg(test)]
+    pub fn silences(&self) -> Vec<(usize, usize, u32)> {
+        let mut out = vec![];
+        for (e, event) in self.conversation.events.iter().enumerate() {
+            for (n, node) in event.nodes.iter().enumerate() {
+                if let Node::Delay { ms } = node {
+                    out.push((e, n, *ms));
+                }
+            }
+        }
+        out
+    }
+
+    /// What follows after the line that is heard now.
+    pub(super) fn ahead(&self) -> Ahead {
+        let mut ahead = Ahead::default();
+        let mut pc = self.pc;
+        // A loop in a script ends after some steps.
+        for _ in 0..160 {
+            let node = self
+                .conversation
+                .events
+                .get(pc.0)
+                .and_then(|e| e.nodes.get(pc.1));
+            match node {
+                Some(Node::Line { speaker, .. }) => {
+                    if ahead.left == 0 {
+                        ahead.speaker = Some(caption(speaker));
+                    }
+                    ahead.left += 1;
+                    pc.1 += 1;
+                }
+                Some(Node::Delay { .. }) => {
+                    ahead.pause |= ahead.left == 0;
+                    pc.1 += 1;
+                }
+                Some(Node::Jump {
+                    target: Some(target),
+                    ..
+                }) => pc = (*target, 0),
+                Some(Node::AnswerGoto { .. } | Node::AnswerReturn { .. }) => {
+                    ahead.answers = ahead.left == 0;
+                    ahead.open = true;
+                    break;
+                }
+                Some(Node::Jump { target: None, .. }) | None => break,
+            }
+        }
+        ahead
+    }
+
     fn node(&self) -> Option<&Node> {
         self.conversation
             .events
@@ -829,7 +999,9 @@ impl Talk {
                     .map(|k| caption(&table.lookup(k).text))
                     .collect();
                 let nodes = &self.conversation.events[self.pc.0].nodes[self.pc.1..];
-                self.pages.offer(nodes, &self.branch, self.result);
+                // Lily counts the answers instead of naming a result.
+                let result = (self.cue != Cue::MeetLily).then_some(self.result);
+                self.pages.offer(nodes, &self.branch, result);
                 self.waiting = true;
                 return Some(vec![]);
             }
@@ -936,16 +1108,243 @@ mod tests {
         assert!(t.delivered_node().is_none());
         t.next(&table, Action::Advance).unwrap();
         assert_eq!(t.delivered_node(), Some((0, 0)));
+        assert_eq!(t.offered(), None);
         t.next(&table, Action::Skip).unwrap();
         assert!(t.waiting && t.delivered_node().is_none());
+        assert_eq!(t.offered(), Some((0, 1..2)));
         t.next(&table, Action::Answer(0)).unwrap();
-        assert!(t.delivered_node().is_none());
+        assert!(t.delivered_node().is_none() && t.offered().is_none());
         t.next(&table, Action::Advance).unwrap();
         assert_eq!(t.delivered_node(), Some((1, 0)));
         t.next(&table, Action::Advance).unwrap();
         assert_eq!(t.delivered_node(), Some((1, 1)));
         assert_eq!(t.timer, 400);
         assert!(t.next(&table, Action::Skip).is_none());
+    }
+
+    #[test]
+    fn a_talk_knows_who_speaks_next_and_when_it_ends() {
+        let line = |who: &str| Node::Line {
+            key: b"key".to_vec(),
+            speaker: who.as_bytes().to_vec(),
+            flags: 0,
+            extra_ms: 0,
+        };
+        let mut t = Talk::scripted(
+            Cue::Witness,
+            vec![Event {
+                name: b"first".to_vec(),
+                nodes: vec![
+                    line("Christof"),
+                    Node::Delay { ms: 100 },
+                    line("Serena"),
+                    line("Wilhem"),
+                ],
+            }],
+        );
+        let table = VoiceTables::default();
+        t.next(&table, Action::Advance).unwrap();
+        let a = t.ahead();
+        assert_eq!((a.speaker.as_deref(), a.left), (Some("Serena"), 2));
+        assert!(a.pause && !a.answers && !a.open);
+        for _ in 0..3 {
+            t.next(&table, Action::Advance).unwrap();
+        }
+        assert_eq!(t.ahead(), Ahead::default());
+    }
+
+    /// Write the whole script with `-- --ignored --nocapture the_script`.
+    #[test]
+    #[ignore = "requires local Prague data in VTM_DATA"]
+    fn the_script_of_every_talk() {
+        let dir = PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
+        let install = Install::open(&dir).unwrap();
+        let table = voices(&install);
+        for &cue in Cue::ALL {
+            let talk = Talk::load(cue, &install).unwrap_or_else(|| panic!("{cue:?}"));
+            for (e, event) in talk.conversation.events.iter().enumerate() {
+                for (n, node) in event.nodes.iter().enumerate() {
+                    let (key, who) = match node {
+                        Node::Line { key, speaker, .. } => (key, caption(speaker)),
+                        Node::AnswerGoto { key, .. } | Node::AnswerReturn { key, .. } => {
+                            (key, "> Christof".into())
+                        }
+                        _ => continue,
+                    };
+                    let voice = table.lookup(key);
+                    println!("{cue:?}\t{e}\t{n}\t{who}\t{}", caption(&voice.text));
+                }
+            }
+        }
+    }
+
+    /// The only note for the scene that the original left in a line is cut off. Orsi gave the shackles, and what he
+    /// does next is played, not read.
+    #[test]
+    #[ignore = "requires local Prague data in VTM_DATA"]
+    fn no_line_tells_what_nobody_says() {
+        let dir = PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
+        let install = Install::open(&dir).unwrap();
+        let table = voices(&install);
+        let mut lines = 0;
+        for &cue in Cue::ALL {
+            let talk = Talk::load(cue, &install).unwrap();
+            for (event, node, who, text) in talk.lines(&table) {
+                lines += 1;
+                let glued = text.as_bytes().windows(3).any(|w| {
+                    w[0].is_ascii_lowercase()
+                        && matches!(w[1], b'.' | b'!' | b'?')
+                        && w[2].is_ascii_uppercase()
+                });
+                assert!(!glued, "{cue:?} {event}.{node} {who}: {text}");
+                if cue == Cue::OrsiMission && (event, node) == (0, 7) {
+                    assert!(text.starts_with("Here are chains"), "{text}");
+                    assert!(text.ends_with("will retrieve thy slaves."), "{text}");
+                }
+            }
+        }
+        assert!(lines > 1400, "{lines}");
+    }
+
+    /// The original scripts hear of every answer that the player can be offered, and of no other line.
+    #[test]
+    #[ignore = "requires local Prague data in VTM_DATA"]
+    fn every_question_is_offered_with_all_its_answers() {
+        use std::collections::BTreeSet;
+        let dir = PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
+        let install = Install::open(&dir).unwrap();
+        let table = voices(&install);
+        let (mut files, mut lost) = (BTreeSet::new(), vec![]);
+        let (mut questions, mut answers) = (0, 0);
+        for &cue in Cue::ALL {
+            if !files.insert(cue.file()) {
+                continue;
+            }
+            let mut told = BTreeSet::new();
+            // Every way through the talk, as the answers that lead there.
+            let mut ways = vec![vec![]];
+            while let Some(way) = ways.pop() {
+                let mut talk = Talk::load(cue, &install).unwrap();
+                let mut given = way.iter().copied();
+                let asked = loop {
+                    let command = if !talk.waiting {
+                        Action::Advance
+                    } else if let Some(answer) = given.next() {
+                        Action::Answer(answer)
+                    } else {
+                        break talk.offered();
+                    };
+                    if talk.next(&table, command).is_none() {
+                        break None;
+                    }
+                    assert_eq!(talk.waiting, talk.offered().is_some());
+                };
+                // The same question may come up again after another answer.
+                if let Some((event, nodes)) = asked
+                    && told.insert((event, nodes.start, nodes.end))
+                {
+                    ways.extend(nodes.enumerate().map(|(n, _)| [&way[..], &[n]].concat()));
+                }
+            }
+            questions += told.len();
+            let told: BTreeSet<_> = told
+                .into_iter()
+                .flat_map(|(event, from, to)| (from..to).map(move |node| (event, node)))
+                .collect();
+            answers += told.len();
+            let talk = Talk::load(cue, &install).unwrap();
+            for (e, event) in talk.conversation.events.iter().enumerate() {
+                for (n, node) in event.nodes.iter().enumerate() {
+                    let answer =
+                        matches!(node, Node::AnswerGoto { .. } | Node::AnswerReturn { .. });
+                    match (answer, told.contains(&(e, n))) {
+                        (true, false) => lost.push((cue, e, n)),
+                        (false, true) => panic!("{cue:?} {e}.{n} is no answer"),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        println!("{questions} questions with {answers} answers, never asked: {lost:?}");
+        assert!(lost.is_empty(), "{lost:?}");
+    }
+
+    /// Write who stands in every room with `-- --ignored --nocapture the_cast`:
+    /// the key, the template, its script with what that script is given, the
+    /// place, and the frames it can walk to.
+    #[test]
+    #[ignore = "requires local Prague data in VTM_DATA"]
+    fn the_cast_of_every_room() {
+        use crate::gate::prague::campaign_scenes;
+        use vtm_formats::world::nsd::ParamValue;
+        use vtm_game::world::thing::{Key, Origin};
+        let dir = PathBuf::from(std::env::var_os("VTM_DATA").unwrap());
+        let mut install = Install::open(&dir).unwrap();
+        for (room, level, scene) in campaign_scenes() {
+            let Ok(world) = install.chronicle_location(
+                level.as_bytes(),
+                (!scene.is_empty()).then_some(scene.as_bytes()),
+                0,
+                b"christof",
+            ) else {
+                println!("ROOM\t{room:?}\t{level}\t{scene}\tNONE");
+                continue;
+            };
+            println!("ROOM\t{room:?}\t{level}\t{scene}");
+            let index = |t: &vtm_game::world::Thing| match t.scene_key() {
+                Key::Scene { index, .. } => Some(*index),
+                _ => None,
+            };
+            for p in world.conversation_places() {
+                println!("MARK\t{}\t{}\t{:?}", p.key, p.order, p.position);
+            }
+            for (k, t) in world.things.iter().enumerate() {
+                let slot = usize::from(t.origin == Origin::LocationScene);
+                let rec = index(t).and_then(|i| {
+                    world.scenes[slot]
+                        .as_ref()
+                        .and_then(|s| s.things.get(i as usize))
+                });
+                let given: Vec<String> = rec
+                    .iter()
+                    .flat_map(|r| &r.params)
+                    .map(|p| match (&p.value, p.ty) {
+                        (ParamValue::Word(w), 3 | 4 | 5 | 8 | 9 | 10 | 11) => world
+                            .things
+                            .iter()
+                            .position(|o| o.origin == t.origin && index(o) == Some(*w))
+                            .map_or("none".into(), |k| format!("#{k}")),
+                        (ParamValue::Word(w), 2) => f32::from_bits(*w).to_string(),
+                        (ParamValue::Word(w), _) => (*w as i32).to_string(),
+                        (ParamValue::Str(s), _) => String::from_utf8_lossy(s)
+                            .trim_end_matches('\0')
+                            .to_string(),
+                        (ParamValue::None, _) => "-".into(),
+                    })
+                    .collect();
+                let text = |b: &Option<Vec<u8>>| {
+                    b.as_ref()
+                        .map_or(String::new(), |b| String::from_utf8_lossy(b).into_owned())
+                };
+                println!(
+                    "THING\t{k}\t{:?}\t{}\t{}\t{}\t{}\t{:.0?}\t{:.0?}\t{}\t{:.0?}",
+                    t.origin,
+                    t.tmpl,
+                    text(&t.model),
+                    text(&t.class),
+                    given.join(","),
+                    t.position,
+                    t.euler.unwrap_or_default(),
+                    t.thing_type,
+                    rec.map(|r| r
+                        .frames
+                        .iter()
+                        .map(|f| (f.position, f.angles[2]))
+                        .collect::<Vec<_>>())
+                        .unwrap_or_default(),
+                );
+            }
+        }
     }
 
     #[test]
@@ -956,7 +1355,7 @@ mod tests {
         let table = voices(&install);
         let mut lines = std::collections::BTreeSet::new();
         let mut cameras = std::collections::BTreeSet::new();
-        let mut answers = 0;
+        let (mut answers, mut odd) = (0, vec![]);
         use Cue::*;
         for cue in [
             WallWhisper,
@@ -1086,6 +1485,13 @@ mod tests {
             Document(19),
             Document(20),
             Document(21),
+            Document(100),
+            Document(101),
+            Document(102),
+            Document(103),
+            Document(104),
+            Document(105),
+            Document(106),
             FirstMember,
             MountainMob,
             Revenants,
@@ -1218,6 +1624,24 @@ mod tests {
             GezaAgain,
             Report,
             GateReturn,
+            Residents,
+            RatAttack,
+            Shield,
+            BartenderReturn,
+            SmithReturn,
+            SmithAfterUnorna,
+            UnornaAsk,
+            UnornaMenu,
+            UnornaReturn,
+            UnornaLetter,
+            GezaNight,
+            TooLateAgain,
+            FirstWounds,
+            PinkFast,
+            Rant1,
+            Rant2,
+            Rant3,
+            Rant4,
             Smith,
             Stranger,
             Shop,
@@ -1232,7 +1656,25 @@ mod tests {
             super::super::stage::check_cameras(&install, cue, &talk.conversation, &mut cameras);
             answers += story::talk::tests::walk(&talk, &table);
             for event in &talk.conversation.events {
+                for node in &event.nodes {
+                    let Node::Line { speaker, .. } = node else {
+                        continue;
+                    };
+                    let raw = caption(speaker);
+                    let shown = crate::gate::prague::speaker_name(&raw);
+                    // The files' own names run together or count: "DATrem2".
+                    let inner = shown.split(' ').any(|w| {
+                        w.chars()
+                            .skip(1)
+                            .any(|c| c.is_uppercase() || c.is_numeric())
+                    });
+                    assert!(!shown.is_empty() && !inner, "{cue:?} is told by {shown}");
+                }
                 for key in event.nodes.iter().filter_map(Node::key) {
+                    // No answer leads to this one, and the original never recorded it.
+                    if key == b"Jiri_4_2_59" {
+                        continue;
+                    }
                     let v = table.lookup(key);
                     assert!(
                         v.resolved && !v.text.is_empty() && !v.sound.is_empty(),
@@ -1267,23 +1709,27 @@ mod tests {
                     | Fealty
                     | Vigil
                     | Smith
+                    | SmithAfterUnorna
+                    | UnornaMenu
             ) {
                 assert!(talk.next(&table, Action::Skip).is_some());
                 assert_eq!(
                     talk.choices.len(),
-                    if matches!(cue, Fealty | MeetLily | OfferVuk) {
-                        3
-                    } else {
-                        2
+                    match cue {
+                        Fealty | MeetLily | OfferVuk => 3,
+                        UnornaMenu => 5,
+                        _ => 2,
                     }
                 );
                 assert!(talk.next(&table, Action::Skip).is_some());
                 assert!(talk.waiting);
-            } else {
-                assert!(talk.next(&table, Action::Skip).is_none(), "{cue:?}");
+            } else if talk.next(&table, Action::Skip).is_some() {
+                odd.push((cue, talk.choices.len()));
             }
         }
-        assert_eq!(lines.len(), 1370); // Includes eleven papers and the amulet on the way out.
+        assert!(odd.is_empty(), "These ask too: {odd:?}");
+
+        assert_eq!(lines.len(), 1419); // 1390 spoken lines and 29 papers.
         println!("{} dialogue camera tracks checked", cameras.len());
         assert!(cameras.len() >= 45, "Missing dialogue cameras: {cameras:?}");
         println!("{answers} answers tried");

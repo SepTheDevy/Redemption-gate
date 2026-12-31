@@ -233,6 +233,9 @@ impl Gate {
             return Some("Nothing here.");
         }
         let action = self.face(tile).3;
+        if self.beast_bars(action) {
+            return Some(frenzy::RIDDEN);
+        }
         match action {
             Action::Blood(p) => self.power_reason(p),
             // Stones and scrolls open the Armoury at any time. What has no use,

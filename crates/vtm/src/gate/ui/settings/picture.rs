@@ -65,6 +65,13 @@ pub(super) const SCALER: &[Choice] = &[
         "Use the lowest internal resolution for more speed.",
     ),
 ];
+const SCENES: &[Choice] = &[
+    (
+        "Cinema",
+        "A film camera with moving shots, close views and soft backgrounds.",
+    ),
+    ("Original", "The fixed views and text boxes of before."),
+];
 const TEXTURES: &[Choice] = &[
     (
         "Original",
@@ -145,6 +152,16 @@ pub(super) const ITEMS: &[Item] = &[
         source: Source::Settings(|s| s.hd_textures.into()),
         write: |g, v| g.adjust(Adjust::Hd(v == 1)),
         blocked: |g, _| (!g.display.hd_available).then_some("No HD texture pack loaded."),
+    },
+    Item {
+        id: "scenes",
+        group: "Scenes",
+        name: "Story scenes",
+        hint: "How conversations and story scenes are filmed.",
+        kind: Kind::Choice(SCENES),
+        source: Source::Settings(|s| s.taste.scenes.into()),
+        write: |g, v| g.tune(|s| s.taste.scenes = v.clamp(0, 1) as u8),
+        blocked: free,
     },
 ];
 

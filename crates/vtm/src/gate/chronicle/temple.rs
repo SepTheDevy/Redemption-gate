@@ -82,23 +82,16 @@ impl Story {
         }
     }
 }
-impl Campaign {
-    pub(in crate::gate) fn christof_morality(&mut self, change: i8) {
-        let v = if self.party.lead == Person::Christof {
-            self.journey.vitae.as_mut()
-        } else {
-            self.party
-                .others
-                .iter_mut()
-                .find(|p| p.person == Person::Christof)
-                .and_then(|p| p.vitality.as_mut())
-        };
-        if let Some(v) = v {
-            v.humanity = v.humanity.saturating_add_signed(change).min(10);
-        }
-    }
-}
 impl Gate {
+    /// She asks for help. Only a refusal or a promise weighs on Christof.
+    fn answer_lily(&mut self, answer: u8) {
+        let cause = match answer {
+            0 => humanity::Cause::Lily,
+            2 => humanity::Cause::Protected,
+            _ => return,
+        };
+        self.weigh(Person::Christof, cause);
+    }
     pub(in crate::gate) fn temple_scene(&self, r: &mut Running) {
         let j = &self.campaign.journey;
         let P(n @ 85..=89) = j.room else { return };
@@ -200,17 +193,17 @@ impl Gate {
                 }
             }
             Cue::MeetLily if t.meeting.is_none() => {
-                t.meeting = Some(result.clamp(0, 2) as u8);
+                let answer = result.clamp(0, 2) as u8;
+                t.meeting = Some(answer);
                 self.story.queued = Some(Cue::LilyClue);
+                self.answer_lily(answer);
             }
             Cue::LilyClue if !t.lily => {
-                let delta = match t.meeting {
-                    Some(0) => -1,
-                    Some(2) => 1,
-                    _ => 0,
-                };
+                // Saves between the two talks have not weighed the answer yet.
+                if let Some(answer) = t.meeting {
+                    self.answer_lily(answer);
+                }
                 let mut c = self.snapshot();
-                c.christof_morality(delta);
                 c.recruit_lily();
                 self.reload = Some(c);
                 return true;
@@ -221,7 +214,7 @@ impl Gate {
                 t.met = true;
                 t.peace = branch == b"ev_1";
                 if t.peace {
-                    self.campaign.christof_morality(1);
+                    self.weigh(Person::Christof, humanity::Cause::Lucretia);
                 }
                 self.log("Temple found".into());
             }

@@ -550,7 +550,7 @@ impl Cutscenes for Handle {
     fn begin(&self, _viewer: Guid) {
         // Only when the camera is not already in shot mode; entering shot mode closes the status bar.
         self.camera_do(|c| {
-            if c.mode() != vtm_game::camera::CameraMode::Shot {
+            if c.holds() || c.mode() != vtm_game::camera::CameraMode::Shot {
                 c.begin_cutscene();
             }
         });

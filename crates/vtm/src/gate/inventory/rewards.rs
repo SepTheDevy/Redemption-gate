@@ -19,6 +19,9 @@ pub(in crate::gate) struct Ledger {
     pub dealt: Vec<String>,
     #[serde(default)]
     sales: Vec<(String, Item, u32)>,
+    /// What the merchants have sold since they last got new goods.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) shelves: Vec<super::shelves::Shelf>,
 }
 impl Ledger {
     pub(in crate::gate) fn valid(&self, book: &super::super::salvage::Record) -> bool {
@@ -31,6 +34,7 @@ impl Ledger {
         };
         known(&self.partial)
             && known(&self.dealt)
+            && super::shelves::valid(&self.shelves)
             && self.sales.len() <= 512
             && self.sales.iter().enumerate().all(|(j, (name, item, n))| {
                 name.len() <= 32

@@ -94,8 +94,9 @@ impl Campaign {
         mortal.quests = 1200 * u32::from(self.done())
             + 100 * (u32::from(j.reported) + u32::from(w.reunion))
             + 300 * u32::from(w.rescued());
-        mortal.events =
-            50 * (u32::from(j.oath.is_some()) + u32::from(w.reunion) + u32::from(w.locket));
+        mortal.events = 50
+            * (u32::from(j.oath.is_some()) + u32::from(w.reunion) + u32::from(w.locket))
+            + s.small_talk();
         // NQD completions are the paid part of each script's non-combat total.
         // Removed reminders (the haven and the return to Prague) pay nothing.
         // FindShipping and ReturnHeart close together. This split never adds XP.

@@ -1,6 +1,7 @@
 //! The party of the story against real groups in the installed rooms, without a window.
 //! It judges enemy decisions, so the player side and the enemy side each use
 //! their own random numbers. Combat dice come only from [`Gate::die`].
+//! Results and how to use it: `ENEMY-AI.md`.
 use super::choice::Choice;
 use super::*;
 use digest::place;

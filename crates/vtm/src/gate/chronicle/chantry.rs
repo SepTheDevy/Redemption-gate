@@ -69,9 +69,11 @@ impl Gate {
             return;
         }
         if s.floor(34).defeated.contains(&34) {
-            self.opening_sound("disciplineCast_crystalWind", self.hero().at, 0.32);
-            self.start_talk(h, Cue::ErikFreed);
-        } else if let Some(i) = self
+            self.story.queued = Some(Cue::ErikFreed);
+            return;
+        }
+        self.wake_gargoyle(h);
+        if let Some(i) = self
             .units
             .iter()
             .position(|u| u.kind == Kind::Resident(Resident::Gargoyle) && u.alive())

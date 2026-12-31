@@ -1301,6 +1301,7 @@ pub(crate) fn apply(
         quality: settings.quality,
         finish: Default::default(),
         weather: Default::default(),
+        focus: frame.focus,
     });
 }
 

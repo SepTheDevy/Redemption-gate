@@ -100,10 +100,16 @@ pub(in crate::gate) struct Cell {
     pub new: bool,
     pub number: u32,
     pub price: Option<Price>,
+    /// How many lots a merchant has left. None where there is only this one.
+    pub left: Option<u8>,
 }
 impl Cell {
     pub fn key(&self) -> Key {
         self.pick.into()
+    }
+    /// How many lie here. A merchant sells them by the lot.
+    pub fn held(&self) -> u16 {
+        self.left.map_or(self.n, |lots| u16::from(lots) * self.n)
     }
     /// Tenths of a kilogram for the whole field.
     pub fn weight(&self) -> u32 {
@@ -235,6 +241,7 @@ impl Campaign {
                 Some(p) => price::of_piece(p, modern),
                 None => price::plain(item, modern),
             },
+            left: None,
         }
     }
     /// Everything a holder has, unsorted.

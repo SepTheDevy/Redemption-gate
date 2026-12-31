@@ -77,6 +77,30 @@ class GateSetupTests(unittest.TestCase):
         self.assertEqual(self.install.call_count, 1)
         self.assertEqual((self.cache / "HD/materials/stone/a.tga").read_bytes(), b"HD")
 
+    def test_update_adds_only_the_new_sounds(self):
+        def add(source, root, progress):
+            (root / "sound").write_bytes(b"new")
+
+        with patch.object(setup, "SETUP_VERSION", setup.SOUNDS_ONLY):
+            self.run_setup()
+        with patch.object(setup.data, "refresh", side_effect=add) as refresh:
+            self.run_setup()
+            self.run_setup()
+            refresh.assert_called_once()
+        self.assertEqual(self.converter.call_count, 1)
+        self.assertEqual((self.cache / "film").read_bytes(), b"converted")
+        self.assertEqual((self.cache / "sound").read_bytes(), b"new")
+
+    def test_failed_update_is_tried_again(self):
+        with patch.object(setup, "SETUP_VERSION", setup.SOUNDS_ONLY):
+            self.run_setup()
+        with patch.object(setup.data, "refresh", side_effect=[OSError("No space"), None]) as refresh:
+            with self.assertRaisesRegex(OSError, "No space"):
+                self.run_setup()
+            self.run_setup()
+            self.assertEqual(refresh.call_count, 2)
+        self.assertEqual(self.converter.call_count, 1)
+
     def test_transient_windows_file_lock(self):
         lock = PermissionError("locked")
         lock.winerror = 5

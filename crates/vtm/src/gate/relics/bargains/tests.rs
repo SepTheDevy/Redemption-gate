@@ -1,6 +1,7 @@
 //! The five bargains in play: what they give, what they take, and every way a
 //! fight can come between the two.
 use super::*;
+use crate::gate::badges::tests::{mark, number};
 use District::*;
 use relics::tests::{Script, fight, logged, probe};
 use resume::tests::reloaded;
@@ -141,7 +142,12 @@ fn he_pays_four_times_and_takes_it_back_after_the_fight() {
         g.act(&h, Action::Blood(p));
         assert_eq!(g.pact(0).loans, n as u8 + 1);
         reloaded(&mut g);
+        assert_eq!(number(&g, 0, "The Moneylender"), Some(n as u8 + 1));
     }
+    let owed = format!("Potence and Celerity on credit. {DEBT} blood each are due after the fight");
+    let told = mark(&g, 0, "The Moneylender");
+    assert_eq!(told, Some((owed, Lasts::Fight)));
+    assert_eq!(mark(&g, 1, "The Moneylender"), None);
     assert!(logged(&g, "The Moneylender pays. 2 blood after the fight"));
     assert!(!logged(&g, "-1 blood"));
     assert_eq!(g.hero().condition.powers.pending, 2);
@@ -282,6 +288,29 @@ fn a_second_turn_in_round_one_and_none_in_round_two() {
     assert!(logged(&g, " no turn"), "the line of the round says it");
     close(&mut g);
     assert!(g.round == 3 && !(0..2).any(|i| g.burnt_out(i) || g.units[i].acted));
+}
+
+/// Next to the portrait the price is announced in the second turn already.
+#[test]
+fn the_mark_of_the_candle_tells_which_round_it_costs() {
+    let title = "Both Ends of the Candle";
+    let (mut g, h) = first(&[SWORD]);
+    don(&mut g, &h, 0, Bargain::Candle);
+    let who = g.units[0].person;
+    let told = |g: &Gate| {
+        let i = (0..2).find(|&i| g.units[i].person == who).unwrap();
+        assert_eq!(mark(g, 1 - i, title), None);
+        mark(g, i, title)
+    };
+    let price = |l| Some(("No turn and no defense".to_string(), l));
+    assert_eq!(told(&g), None);
+    close(&mut g);
+    assert!(g.second_turn(HERO));
+    assert_eq!(told(&g), price(Lasts::Next));
+    close(&mut g);
+    assert_eq!((g.round, told(&g)), (2, price(Lasts::Rounds(1))));
+    close(&mut g);
+    assert_eq!((g.round, told(&g)), (3, None));
 }
 
 #[test]
@@ -448,6 +477,41 @@ fn the_first_wound_sets_the_wearer_off_for_two_turns() {
     strip(&mut g, &h, 0, item);
 }
 
+/// The rounds on the mark are the rounds in which no defence is possible,
+/// whether the wound comes before the hero's turn, in it or after it.
+#[test]
+fn the_mark_of_the_muzzle_counts_the_rounds_without_a_defence() {
+    let title = "The Red Muzzle";
+    let told = |g: &Gate| match mark(g, 0, title) {
+        Some((_, Lasts::Rounds(n))) => n,
+        None => 0,
+        other => panic!("{other:?}"),
+    };
+    for (turn, acted, rounds) in [(2, false, 2), (0, false, 3), (2, true, 3)] {
+        let (mut g, h) = fight(&DEAD);
+        don(&mut g, &h, 0, Bargain::Muzzle);
+        assert_eq!(told(&g), 0);
+        g.units[0].acted = acted;
+        g.turn = turn;
+        g.set_off(0, 1);
+        for left in (1..=rounds).rev() {
+            assert_eq!(told(&g), left, "turn {turn}, acted {acted}");
+            assert!(g.no_defence(0).is_some());
+            if !g.units[0].acted {
+                g.relic_turn_over(0, Turn::Regular);
+                g.units[0].acted = true;
+                assert_eq!(told(&g), left, "still the same round");
+            }
+            // A save needs the hero's own turn.
+            g.turn = g.order.iter().position(|&i| i == HERO).unwrap();
+            reloaded(&mut g);
+            g.round_start();
+        }
+        assert_eq!(told(&g), 0);
+        assert!(g.no_defence(0).is_none());
+    }
+}
+
 #[test]
 fn a_wound_in_the_own_turn_does_not_use_it_up() {
     let (mut g, h) = fight(&DEAD);
@@ -479,7 +543,11 @@ fn a_companion_loses_his_guard_and_the_price_outlasts_the_piece() {
     g.guard = Defense::None;
     g.take_control(1);
     assert!(g.numb(0) && !g.numb(1));
+    let dice = "2 more attack dice and no wound penalties. No defense";
+    let told = |g: &Gate| mark(g, 0, "The Red Muzzle").unwrap().0;
+    assert_eq!(told(&g), dice);
     strip(&mut g, &h, 0, item);
+    assert_eq!(told(&g), "No defense");
     assert!(!g.numb(0) && rows(&g, Attack::Strike, 2).is_empty());
     assert_eq!(
         g.relic_refusal(Plan::Guard(Defense::Dodge(0)), None),
@@ -562,6 +630,13 @@ fn the_first_foe_attacked_is_sworn_until_it_is_gone() {
     assert_eq!(rows(&g, Attack::Strike, 2), own);
     assert_eq!(rows(&g, Attack::Strike, 3), others);
     assert_eq!(rows(&g, Attack::Crush, 3), []);
+    // Both sides of the oath have a mark. Each names the other one.
+    let marks = |g: &Gate| [0, 1, 2, 3].map(|i| mark(g, i, "Sworn Enemy").map(|m| m.0));
+    let hero = g.units[0].name().to_string();
+    let gain = |foe: &str| format!("2 more attack dice against {foe}, 2 fewer against others");
+    let on_foe = Some(format!("{hero} has 2 more attack dice against it"));
+    let first = g.log_name(2);
+    assert_eq!(marks(&g), [Some(gain(&first)), None, on_foe, None]);
     assert!(g.relic_words(single, Some(3)).is_empty());
     assert!(!g.bargain_counts(1, Bargain::Sworn));
     // Striking somebody else changes nothing, and neither does a fall it gets
@@ -580,6 +655,8 @@ fn the_first_foe_attacked_is_sworn_until_it_is_gone() {
     strip(&mut g, &h, 0, item);
     assert_eq!(rows(&g, Attack::Strike, 2), others);
     assert_eq!(rows(&g, Attack::Strike, 3), []);
+    let price = format!("2 fewer attack dice against anyone but {}", g.log_name(3));
+    assert_eq!(marks(&g), [Some(price), None, None, None]);
     win(&mut g, &h);
     assert!(g.sworn(0).is_none() && g.pact(0).sworn.is_none());
 }

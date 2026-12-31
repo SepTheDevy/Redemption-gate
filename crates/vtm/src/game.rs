@@ -23,6 +23,7 @@ use vtm_game::anim::dump::anim_entries;
 use vtm_game::anim::motion::{self, StandardInputs};
 use vtm_game::anim::num::dt_from_ms;
 use vtm_game::anim::player::{AnimEvent, EVENT_LOOP_END, Player};
+use vtm_game::anim::pose::HeadSpan;
 use vtm_game::anim::random::{CRand, RandomSource};
 use vtm_game::camera::{
     Basis, Camera, CameraMode as CamMode, CameraWorld, FrameDelta, ThingId, Vec3,
@@ -46,12 +47,13 @@ use vtm_trace::writer::CheckpointData;
 use self::camera_keys::camera_keys;
 use crate::hooks::{CodexCall, Ctx, Game, Location, LocationRequest, Mode};
 use crate::live::{Handle, HostWorld, Live, State, UiLink};
-use crate::scene3d::{SharedScene, build_frame};
+use crate::scene3d::{SharedScene, build_frame, object_of};
 use crate::script::{JArg, Receiver2, RefTable, Scripts};
 use crate::sound::SharedSound;
 
 pub(crate) mod chron;
 
+mod bulky;
 mod camera_keys;
 mod netclient;
 mod nethost;
@@ -452,6 +454,7 @@ pub struct Running {
     pub sim: MoveSim,
     pub geo: GeoLevel,
     pub(crate) camera_walls: Option<vtm_game::camera::collision::Walls>,
+    camera_shelves: Option<bulky::Shelves>,
     pub camera: Camera,
     /// Per thing (world order): its animation state.
     pub anims: Vec<Option<Animated>>,
@@ -482,11 +485,16 @@ pub struct Running {
     pub debris_ramps: HashMap<usize, i64>,
     /// Things whose clips run faster or slower than usual, with the factor.
     pub clip_rates: HashMap<usize, f32>,
+    /// The people who look at something of their own accord, whatever their clip does.
+    pub gazes: HashMap<usize, Looking>,
     /// The portrait heads of the party members, by the member's thing index.
     pub heads: HashMap<usize, HeadAnim>,
     /// The hands-variant model part shown on an actor, by thing index: the part's
     /// file name; its model's `fist_lshape` / `fist_rshape` meshes are hidden meanwhile.
     pub hands: HashMap<usize, Vec<u8>>,
+    /// A scene of the campaign is on the screen. Whoever has put a weapon away stands and walks
+    /// with empty hands. The original game never sets this.
+    pub calm: bool,
     /// Per thing: its own script instance.
     pub scripts: Vec<Option<i32>>,
     /// Per thing: the regions (thing indices) it is inside, as last remembered (movement §9.1).
@@ -568,6 +576,16 @@ impl Running {
             pl.normal[0] * local[0] + pl.normal[1] * local[1] + pl.normal[2] * local[2] - pl.d
                 <= 0.0
         })
+    }
+
+    /// Whether thing `ti` stands in a region that its sector knows.
+    pub(crate) fn stands_in(&self, region: usize, ti: usize) -> bool {
+        let t = &self.world.things[ti];
+        let listed = t
+            .sector
+            .and_then(|s| self.world.sectors.get(s))
+            .is_some_and(|s| s.regions.contains(&region));
+        listed && self.in_region(region, t.position)
     }
 
     /// Marks thing `ti` for the region test of the next pass (movement rev 7 §9.1: a walk or tracker step, a throw, an
@@ -1282,6 +1300,7 @@ impl WorldGame {
         if let Some(gate) = gate {
             gate.conceal_scouted(&self.handle, &mut unseen);
         }
+        let filmed = gate.and_then(|g| g.filmed_rooms(&self.handle));
         let mut st = self.live.st.borrow_mut();
         // `world` rev 28 §8 "Things in a conversation": the participants that carry
         // `THING_AF2_CONVERSATION` at this draw; the hold is kept on the model, so one without a model is not held.
@@ -1347,6 +1366,7 @@ impl WorldGame {
                 |g| g.reflected_light(),
             );
             run.scene.gentle_flashes = gate.is_some_and(|g| g.gentle_flashes());
+            run.scene.filmed.follow(filmed);
             // Gate framing also attenuates foreground foliage. Apply perception first.
             run.scene.intensity.extend(factors);
             if let Some(gate) = gate
@@ -2229,7 +2249,7 @@ impl crate::script::Namer for LiveNamer<'_> {
 
 /// The constructor arguments of a scripted scene thing from its scene record's parameters (contract §4.3,
 /// `nsd` §5.3): read by the declared parameter types; thing parameters name things of the same scene file.
-fn scene_args(r: &Running, ti: usize, types: &[String]) -> Vec<Stored> {
+pub(crate) fn scene_args(r: &Running, ti: usize, types: &[String]) -> Vec<Stored> {
     let t = &r.world.things[ti];
     let Some(rec) = scene_record(&r.world, t) else {
         return Vec::new();
@@ -2421,8 +2441,10 @@ fn build_unseen(install: &Install, world: World, rand: &SharedRand) -> Running {
         to_delete: Vec::new(),
         debris_ramps: HashMap::new(),
         clip_rates: HashMap::new(),
+        gazes: HashMap::new(),
         heads: HashMap::new(),
         hands: HashMap::new(),
+        calm: false,
         scripts: vec![None; n],
         regions_in: vec![Vec::new(); n],
         region_test: vec![false; n],
@@ -2436,6 +2458,7 @@ fn build_unseen(install: &Install, world: World, rand: &SharedRand) -> Running {
         lightmaps: Rc::new(world.level.lightmaps.clone()),
         geo: GeoLevel::new(&world.level),
         camera_walls: None,
+        camera_shelves: None,
         world,
         sim,
         camera: Camera::new(),
@@ -2476,6 +2499,10 @@ pub(crate) fn standard_inputs(
         .start_weapon
         .as_deref()
         .or(t.wielded.as_deref())
+        .filter(|_| {
+            let put_away = |t: &crate::scene3d::ScriptThing| t.hide_weapon;
+            !(run.calm && run.scene.script_things.get(&ti).is_some_and(put_away))
+        })
         .map(|w| weapon_anim_type(install, w).unwrap_or(0));
     // Step 1: the weapon type counts for the player, an actor without AI and an actor whose AI is in its enemy mode
     // (the brain's current mode, or the mode the wake-up's request names). Rev 17: the wielded weapon includes the
@@ -2693,6 +2720,35 @@ fn player_update(
         // `animation` §6.4 rev 19: a frozen model is not evaluated by its thing's update, only when drawn.
         a.player.ensure_pose(frame_no);
     }
+    if let Some(look) = run.gazes.get_mut(&ti)
+        && let Some(a) = run.anims[ti].as_mut()
+    {
+        look.turn(a, dt_from_ms(game_ms));
+    }
+}
+
+/// Somebody whose head follows what goes on around them.
+#[derive(Debug, Default)]
+pub struct Looking {
+    pub gaze: vtm_game::anim::gaze::Gaze,
+    neck: Option<Option<vtm_game::anim::gaze::Neck>>,
+}
+
+impl Looking {
+    /// Turns the head on top of the pose of this frame.
+    fn turn(&mut self, a: &mut Animated, dt: f32) {
+        let neck = self.neck.get_or_insert_with(|| {
+            a.set
+                .as_deref()
+                .and_then(|set| vtm_game::anim::gaze::Neck::of(&a.model, set))
+        });
+        a.player.unbend();
+        let Some(neck) = neck else { return };
+        let world = vtm_game::anim::pose::bone_world(&a.model, &a.player.pose);
+        let add = self.gaze.step(neck.facing(&world), dt);
+        let turned = neck.turned(&a.model, &a.player.pose, &world, add);
+        a.player.bend(&turned);
+    }
 }
 
 /// The animation part of bringing things alive and of the scene begin: every animated
@@ -2897,13 +2953,29 @@ impl<'a> View<'a> {
         };
         for (i, t) in run.world.things.iter().enumerate() {
             let m = &run.sim.things[i];
-            if Some(t.thing_type) != prop || m.disable_collide {
+            let is_prop = Some(t.thing_type) == prop;
+            // The films know furniture that stands around people by its faces.
+            let shelf = (run.camera_shelves.as_ref()).is_some_and(|s| s.things.contains(&i));
+            if shelf || run.gone.get(i) == Some(&true) {
                 continue;
             }
+            let pane = bulky::pane(run, i);
+            let glass = pane.is_some();
+            let body = if glass {
+                pane
+            } else if m.disable_collide {
+                let seen = run.scene.looks.get(i).is_none_or(|l| l.alpha > 0.2);
+                seen.then(|| bulky::clutter(run, i)).flatten()
+            } else if is_prop || m.shape == ShapeKind::Box {
+                Some(Body::of(m, m.pos))
+            } else {
+                bulky::van(run, i)
+            };
+            let Some(body) = body else { continue };
             obstacles.props.push(Prop {
                 sector: m.sector,
-                body: Body::of(m, m.pos),
-                camera_block: m.camera_block,
+                body,
+                camera_block: glass || is_prop && m.camera_block,
             });
         }
         View { run, obstacles }
@@ -2921,6 +2993,12 @@ impl CameraWorld for View<'_> {
             level: &self.run.geo,
             obstacles: &self.obstacles,
         })
+    }
+
+    fn enclosure(&self) -> Option<&vtm_game::camera::collision::Walls> {
+        let shelves = self.run.camera_shelves.as_ref()?;
+        let gone = |&i: &usize| self.run.gone.get(i) == Some(&true);
+        (!shelves.things.iter().any(gone)).then_some(&shelves.faces)
     }
 
     fn thing_position(&self, id: ThingId) -> Option<Vec3> {
@@ -2944,22 +3022,22 @@ impl CameraWorld for View<'_> {
     }
 
     fn helmet_point(&self, id: ThingId) -> Option<Vec3> {
-        // `camera` §8.3, §6.9: the world position of the `Helmet` attachment point in the thing's current animated
-        // pose when its model and motion set define it.
-        let i = id.0 as usize;
-        let t = self.thing(id)?;
-        let a = self.run.anims.get(i).and_then(Option::as_ref)?;
-        let set = a.set.as_ref()?;
-        let helmet = vtm_formats::nms::attach_id(b"Helmet")?;
-        let rot = t.rotation;
-        let object = vtm_game::anim::pose::Affine {
-            r: std::array::from_fn(|r| std::array::from_fn(|c| f64::from(rot[c][r]))),
-            t: t.position.map(f64::from),
-        };
-        let bones = vtm_game::anim::pose::bone_world(&a.model, &a.player.pose);
-        vtm_game::anim::pose::attachment_point(set, helmet, &bones, &object)
-            .filter(|p| p.iter().all(|v| v.is_finite()))
-            .map(|p| p.map(|v| v as f32))
+        self.thing(id)?;
+        self.run.helmet(id.0 as usize)
+    }
+
+    fn bare_face(&self, id: ThingId) -> Option<Vec3> {
+        self.run.bare_face(id.0 as usize)
+    }
+
+    fn head_span(&self, id: ThingId) -> Option<HeadSpan> {
+        self.thing(id)?;
+        let a = self.run.anims.get(id.0 as usize)?.as_ref()?;
+        HeadSpan::of(&a.model, a.set.as_ref()?)
+    }
+
+    fn built_backwards(&self, id: ThingId) -> bool {
+        self.run.built_backwards(id.0 as usize)
     }
 
     fn head_point(&self, id: ThingId) -> Option<Vec3> {
@@ -3184,6 +3262,38 @@ impl Running {
         self.yaws[ti] = yaw;
     }
 
+    /// Whether the face of a thing's model looks over its back.
+    pub(crate) fn built_backwards(&self, i: usize) -> bool {
+        let a = self.anims.get(i).and_then(Option::as_ref);
+        a.is_some_and(|a| {
+            a.set
+                .as_deref()
+                .is_some_and(|set| vtm_game::anim::gaze::built_backwards(&a.model, set))
+        })
+    }
+
+    /// `camera` §8.3, §6.9: the world position of the `Helmet` attachment point in the thing's current animated
+    /// pose when its model and motion set define it.
+    pub(crate) fn helmet(&self, i: usize) -> Option<Vec3> {
+        let t = self.world.things.get(i)?;
+        let a = self.anims.get(i).and_then(Option::as_ref)?;
+        let set = a.set.as_ref()?;
+        let helmet = vtm_formats::nms::attach_id(b"Helmet")?;
+        let bones = vtm_game::anim::pose::bone_world(&a.model, &a.player.pose);
+        vtm_game::anim::pose::attachment_point(set, helmet, &bones, &object_of(t))
+            .filter(|p| p.iter().all(|v| v.is_finite()))
+            .map(|p| p.map(|v| v as f32))
+    }
+
+    /// Where the face of somebody without a body hangs just now.
+    pub(crate) fn bare_face(&self, i: usize) -> Option<Vec3> {
+        let t = self.world.things.get(i)?;
+        let a = self.anims.get(i).and_then(Option::as_ref)?;
+        let p = vtm_game::anim::pose::bare_face(&a.model, a.set.as_ref()?, &a.player.pose)?;
+        let p = object_of(t).apply(p);
+        (p.iter().all(|v| v.is_finite())).then(|| p.map(|v| v as f32))
+    }
+
     /// Writes the movement state back to the world things: position, sector, and the orientation of a thing whose
     /// facing (walkers) or track angles (trackers) changed.
     pub(crate) fn sync_from_sim(&mut self) {
@@ -3323,6 +3433,10 @@ impl Game for WorldGame {
         // §2.4) and before the world update (scripts, AI, thing updates), the UI update and the draw.
         self.sound_update(ctx);
         self.update_world(ctx, false);
+        // The camera has found its picture. The light of a scene goes along.
+        if let Some(gate) = ctx.gate.as_deref_mut() {
+            gate.light_face(&self.handle, ctx.game_dt_ms);
+        }
         // Include animation tags started this frame before the device pump.
         if let (Some(gate), Some(sound)) = (ctx.gate.as_deref_mut(), self.sound.as_ref()) {
             gate.place_sound(&self.handle, &mut sound.borrow_mut(), ctx.events, ctx.t);

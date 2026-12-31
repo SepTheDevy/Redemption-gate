@@ -175,6 +175,11 @@ impl Gate {
                 let entry = PORTALS[k - 31];
                 self.reload = Some(self.snapshot().enter(P(38), entry));
             }
+            (38, 202..=206) => {
+                if let Some(n) = pages::tablet(k) {
+                    self.start_talk(h, Cue::Document(n));
+                }
+            }
             (38, 209) => {
                 let t = &mut self.campaign.journey.story.tunnels;
                 if !t.aftermath {
@@ -199,26 +204,14 @@ impl Gate {
     pub(super) fn end_tunnel(&mut self, h: &Handle, cue: Cue, branch: &[u8]) -> bool {
         let t = &mut self.campaign.journey.story.tunnels;
         match cue {
-            Cue::Derelict | Cue::PrinceReturn => (),
+            Cue::Derelict | Cue::PrinceReturn | Cue::Document(pages::CAINE..) => (),
             Cue::Vaclav => t.met = true,
             Cue::AfterVaclav => t.aftermath = true,
             Cue::ReturnArm if t.arm && !t.reported => {
                 t.reported = true;
                 t.mercy = branch == b"ev_lib";
                 if t.mercy {
-                    let c = &mut self.campaign;
-                    let v = if c.party.lead == Person::Christof {
-                        c.journey.vitae.as_mut()
-                    } else {
-                        c.party
-                            .others
-                            .iter_mut()
-                            .find(|m| m.person == Person::Christof)
-                            .and_then(|m| m.vitality.as_mut())
-                    };
-                    if let Some(v) = v {
-                        v.humanity = (v.humanity + 1).min(10);
-                    }
+                    self.weigh(Person::Christof, humanity::Cause::Reliquary);
                 }
                 self.log("Reliquary returned".into());
             }
@@ -229,8 +222,10 @@ impl Gate {
         if matches!(cue, Cue::Vaclav) {
             if let Some((to, k)) = self.story.opener.take() {
                 self.open_attack(h, to, k)
-            } else {
-                self.detect(h);
+            } else if !self.detect(h) {
+                // He has said his last word, whether or not the company was still hidden.
+                let foe = self.units.iter().position(|u| u.key == 211 && u.alive());
+                self.alert(h, foe);
             }
         }
         true

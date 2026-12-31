@@ -166,6 +166,8 @@ pub(super) struct Condition {
     pub relics: relics::State,
     #[serde(default, skip_serializing_if = "wonders::Marks::empty")]
     pub marks: wonders::Marks,
+    #[serde(default, skip_serializing_if = "frenzy::Beast::empty")]
+    pub beast: frenzy::Beast,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Grip {
@@ -428,7 +430,7 @@ impl Gate {
             f.mods.active_fortitude = self.rules.fortified;
             f.mods.willpower = self.rules.willpower;
         }
-        f.mods.ignore_pain |= self.numb(i);
+        f.mods.ignore_pain |= self.numb(i) || self.ridden(i);
         f
     }
     /// The fighter with the gear that helps them now. A weapon in the bag
@@ -955,6 +957,7 @@ impl Gate {
         let reacting = self.phase == Phase::React;
         if !reacting && (self.phase != Phase::Player || !self.action_free())
             || self.hero().acted
+            || self.ridden(HERO)
             || !matches!(d, Defense::Parry(0) | Defense::Dodge(0) | Defense::Block(0))
             || self
                 .rules
@@ -974,7 +977,9 @@ impl Gate {
     /// Why this defense cannot answer the attack at hand, in the order in
     /// which `can_guard` asks.
     pub(super) fn guard_reason(&self, d: Defense) -> &'static str {
-        if self.hero().acted {
+        if self.ridden(HERO) {
+            frenzy::RIDDEN
+        } else if self.hero().acted {
             "Your action is spent."
         } else if self
             .rules
@@ -1046,6 +1051,7 @@ impl Gate {
             Plan::Pair(..) | Plan::Hail(_) | Plan::Series(_) | Plan::Ready(_) | Plan::Rise(_) => {
                 self.declare_series(h, plan);
             }
+            Plan::Will if self.beast_rides() => self.rein(),
             Plan::Pain | Plan::Will => {
                 self.campaign.willpower -= 1;
                 self.release_spell("Willpower");
@@ -1163,6 +1169,9 @@ impl Gate {
         if !self.ready() || self.wolf_blocks_weapon(p) {
             return false;
         }
+        if self.beast_rides() {
+            return p == Plan::Will && self.beast_asks();
+        }
         // An attack asks for each target, see `possible`.
         if !matches!(p, Plan::Single(_)) && self.relic_refusal(p, self.plan_target()).is_some() {
             return false;
@@ -1256,6 +1265,9 @@ impl Gate {
     /// Why a move is refused. What stops any move comes first. The special
     /// condition of a move is named only when it is really missing.
     pub(super) fn plan_reason(&self, p: Plan) -> &'static str {
+        if self.beast_rides() {
+            return frenzy::RIDDEN;
+        }
         if self.wolf_blocks_weapon(p) {
             return "Leave Wolf Form to use weapons.";
         }

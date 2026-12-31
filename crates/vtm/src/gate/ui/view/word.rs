@@ -1,6 +1,6 @@
 //! The short word over the world: whose turn it is, the round, what was saved.
 //! What is in the way is not said here but in the line above the bar.
-use super::super::super::{Gate, Phase};
+use super::super::super::{Gate, HERO, Phase};
 use super::super::{
     ease::{self, BANNER},
     gesture::Ms,
@@ -72,6 +72,8 @@ pub fn refresh(g: &Gate, s: &mut State, now: Ms) {
         new = Some(big("Fight".into(), format!("Your turn, {name}")));
     } else if began {
         new = Some(big("Fight".into(), String::new()));
+    } else if own && g.beast_rides() {
+        new = Some(big(g.beast_title(HERO).into(), g.beast_words()));
     } else if own {
         new = Some(big("Your turn".into(), format!("{name}, round {round}")));
     } else if round != s.round && round > 0 {

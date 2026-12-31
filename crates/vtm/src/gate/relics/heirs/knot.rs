@@ -103,7 +103,8 @@ impl Gate {
         }
     }
 
-    fn oath_foe(&self, i: usize) -> Option<usize> {
+    /// The foe this hero has bound to himself, as long as it stands.
+    pub(in crate::gate) fn oath_foe(&self, i: usize) -> Option<usize> {
         let key = self.units[i].condition.relics.heirs.knot.sworn?;
         self.standing()
             .find(|&n| self.units[n].key == key && self.giving_way(n).is_none())

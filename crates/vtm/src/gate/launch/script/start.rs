@@ -52,6 +52,10 @@ impl Setup {
         let fresh = || Campaign::default().with_finds(self.seed);
         let mut campaign = match &self.start {
             Start::Chapter(n) => chapter(*n)?.with_finds(self.seed),
+            Start::Before(cue) => turns::before(*cue)
+                .ok_or_else(|| format!("{cue:?} does not begin by itself in a chapter"))?
+                .with_finds(self.seed),
+            Start::Prague(room, later) => prague(room, *later)?.with_finds(self.seed),
             Start::Save(file) => {
                 let (c, quick) = copied(Path::new(file), saves)?;
                 resume = quick;
@@ -115,6 +119,32 @@ fn chapter(n: u8) -> Result<Campaign, String> {
         return Err(format!("there is no chapter {n}, only {}", all.join(" ")));
     }
     turns::chapter(n).ok_or_else(|| format!("no valid starting route for chapter {n}"))
+}
+/// The first act has names in place of chapter numbers.
+fn prague(name: &str, later: bool) -> Result<Campaign, String> {
+    use prague::Room::*;
+    let rooms = [
+        Night, Patrol, NightGate, Assault, LastWalk, Refuge, Recovery, Convent, OldTown, EastGate,
+        Smithy, Inn, University, Thomas, Bridge, Lane, Shop, Hill, Mines,
+    ];
+    let room = rooms
+        .into_iter()
+        .find(|r| format!("{r:?}").eq_ignore_ascii_case(name))
+        .ok_or_else(|| format!("there is no {name} in Prague, only {rooms:?}"))?;
+    let mut c = Campaign::default().opening();
+    c.level_mut().defeated.extend([62, 63]);
+    if room == Night {
+        return Ok(Campaign::default().opening());
+    }
+    c = c.daylight(true);
+    if later {
+        c.floors[2].defeated.push(43);
+        c.journey.reported = true;
+    }
+    if matches!(room, Refuge) {
+        c.journey.vitae = Some(vitae::Vitae::christof(true));
+    }
+    Ok(c.enter(room, 0))
 }
 /// Reads the player's file once and leaves a copy in the private profile.
 fn copied(file: &Path, saves: Option<&Path>) -> Result<(Campaign, Option<resume::Quick>), String> {

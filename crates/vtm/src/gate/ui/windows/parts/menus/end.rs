@@ -140,7 +140,9 @@ fn facts(g: &Gate, won: bool) -> Facts {
     facts.members = members(g, book);
     if !won {
         facts.line = g.defeat() + ".";
-        facts.more = if g.checkpoint.bag.get(Slot::Body).is_some() {
+        facts.more = if g.lost_soul().is_some() {
+            "No Humanity is left. Go back and choose another way.".into()
+        } else if g.checkpoint.bag.get(Slot::Body).is_some() {
             "Check your armour and shield before trying again.".into()
         } else if let Some(name) = g.checkpoint.bag.spare_armor().map(Item::name) {
             format!("No armour equipped. {name} is in your bag.")

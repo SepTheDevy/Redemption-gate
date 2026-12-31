@@ -275,6 +275,11 @@ impl Gate {
         let slowed = self.units[i].condition.relics.blows.slowed;
         slowed > 0 && slowed + 1 == self.round
     }
+    /// How long a hammer makes this one act last.
+    pub(in crate::gate) fn slowed(&self, i: usize) -> Option<Lasts> {
+        let struck = self.units[i].condition.relics.blows.slowed;
+        Lasts::span(self.comes_late(i), struck > 0 && struck == self.round)
+    }
     /// The weapon with this rule is the one he strikes with. It is not torn from
     /// his hand or grown over.
     pub(super) fn wields(&self, who: usize, item: Item, weapon: Weapon) -> bool {
@@ -521,7 +526,7 @@ impl Gate {
 
     /// Whose wound will tear when this foe walks. It closes as soon as he takes
     /// the gloves off.
-    fn open_wound(&self, foe: usize) -> Option<usize> {
+    pub(in crate::gate) fn open_wound(&self, foe: usize) -> Option<usize> {
         let (_, by) = self.units[foe].condition.relics.blows.cut?;
         (0..self.team())
             .find(|&i| self.units[i].person == Some(by) && self.kit_bag(i).worn(Item::FineCut))

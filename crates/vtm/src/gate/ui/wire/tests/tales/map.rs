@@ -1,6 +1,9 @@
 //! The map with the real hand.
 use super::*;
-use crate::gate::{story::notes::MarkKind, ui::windows::parts::map::State as Plan};
+use crate::gate::{
+    story::notes::MarkKind,
+    ui::windows::parts::map::{State as Plan, row_below},
+};
 
 const SURFACE: Id = Id::Button(Button::Other(6700));
 const NEARER: Id = Id::Button(Button::Other(6701));
@@ -281,6 +284,35 @@ fn a_row_of_the_list_brings_its_place_into_view() {
     assert!(map(&t).test_chosen());
     assert!(far(&t) <= was, "{was} {}", far(&t));
     assert!(t.g.walk.is_none());
+}
+
+#[test]
+fn the_list_stands_in_the_order_the_wheel_expects() {
+    let mut t = table("world");
+    see_all(&mut t);
+    let [x, y, z] = t.g.units[0].at;
+    for (step, name) in [(60., "Near corner"), (150., "Far corner")] {
+        t.g.mark_place([x + step, y + step, z], name, MarkKind::Note)
+            .unwrap();
+    }
+    t.key(Dik::M);
+    t.wait(900);
+    let mut rows: Vec<(f32, u32)> =
+        t.g.ui
+            .spots
+            .iter()
+            .filter_map(|s| match s.id {
+                Id::Row(List::Places, n) => Some((s.rect[1], n)),
+                _ => None,
+            })
+            .collect();
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert!(rows.len() > 1, "{rows:?}");
+    for pair in rows.windows(2) {
+        let (above, under) = (pair[0].1, pair[1].1);
+        assert!(row_below(&t.g, above, under), "{rows:?}");
+        assert!(!row_below(&t.g, under, above), "{rows:?}");
+    }
 }
 
 #[test]

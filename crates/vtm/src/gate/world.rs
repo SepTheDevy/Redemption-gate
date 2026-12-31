@@ -129,11 +129,48 @@ pub(super) fn place(r: &mut Running, i: usize, p: Pos) {
     r.sim.place(i, v);
     r.sync_thing_from_sim(i);
 }
-fn wheel(r: &mut Running, speed: f64) {
-    for k in 3..=7 {
-        r.sim.move_to_frame(k, 1, speed);
-    }
+/// The same on a mark of the original, which also says where the person looks.
+pub(super) fn place_on(r: &mut Running, i: usize, mark: &vtm_formats::world::nsd::Place) {
+    place(r, i, mark.position);
+    let t = &mut r.world.things[i];
+    t.rotation = vtm_game::world::orient::matrix_of_rows(mark.rotation);
+    t.euler = None;
+    let yaw = t.reported_orientation()[2];
+    let axes = t.rotation.map(|row| row.map(f64::from));
+    let m = &mut r.sim.things[i];
+    (m.yaw, m.axes) = (yaw, axes);
+    r.yaws[i] = yaw;
 }
+/// Puts a foe of the scene on its feet.
+fn enlist(
+    map: &nav::Map,
+    c: &Campaign,
+    r: &mut Running,
+    install: &Install,
+    i: usize,
+    kind: Kind,
+) -> Unit {
+    let t = &r.world.things[i];
+    // Move a pair from the crowded last room to the original duel approach.
+    let spawn = match (c.floor, i, kind) {
+        _ if c.city() => t.position,
+        (1, 137, Kind::Rat) => [-2660., -2128., 0.],
+        (1, 141, Kind::Rat) => [-2604., -2042., 0.],
+        _ => t.position,
+    };
+    let (cell, at) = map.locate(spawn);
+    let forward = t.rotation[1];
+    let start_hidden = t.actor_flags & install.codex.actor_flag("STARTHIDDEN");
+    let class = t.class.as_deref().unwrap_or_default();
+    let role = Role::from_scene(kind, c.floor, t.tmpl.as_str(), class);
+    place(r, i, at);
+    let mut u = Unit::new(r.guid(i), i, kind, at, cell);
+    u.assign(role, c);
+    u.start_hidden = start_hidden;
+    u.condition.face([0.; 3], forward);
+    u
+}
+
 /// The range of a view which hides nothing.
 const EVERYWHERE: f32 = 1e7;
 /// A new level shows at once whether it is calm. Later the dark lifts or falls within a second.
@@ -148,14 +185,19 @@ fn eased(now: Option<f32>, calm: bool, step_ms: u32) -> f32 {
 /// the real-time walker. Keep a quiet gait even if the actor can move fast.
 pub(super) fn travel(h: &Handle, u: &Unit, quiet: bool) {
     let injured = u.f.wound_level() >= 4;
-    base(h, u.id, Some(quiet || injured), injured);
+    base(h, u.id, Some(quiet || injured), injured, true);
 }
 
 pub(super) fn stand(h: &Handle, id: i32) {
-    base(h, id, None, false);
+    base(h, id, None, false, true);
 }
 
-fn base(h: &Handle, id: i32, slow: Option<bool>, hurt: bool) {
+/// The calm steps of somebody who holds nothing.
+pub(super) fn stroll(h: &Handle, id: i32) {
+    base(h, id, Some(true), false, false);
+}
+
+fn base(h: &Handle, id: i32, slow: Option<bool>, hurt: bool, armed: bool) {
     use vtm_game::anim::{
         motion::{self, MotionRequest},
         player::LayerId,
@@ -174,6 +216,9 @@ fn base(h: &Handle, id: i32, slow: Option<bool>, hurt: bool) {
     let mut inputs = crate::game::standard_inputs(install, r, ti, true);
     inputs.walking = slow.map(|quiet| if quiet { 150. } else { STEP });
     inputs.hurt = hurt;
+    if !armed {
+        inputs.weapon_type = None;
+    }
     let Some(a) = r.anims[ti].as_mut() else {
         return;
     };
@@ -283,6 +328,7 @@ fn passage(floor: u8, key: usize) -> Option<(&'static str, SiteKind)> {
 impl Gate {
     pub(crate) fn prepare(&mut self, r: &mut Running, install: &Install) {
         self.lab.prepare(r, install);
+        self.let_it_rain();
         self.prepare_world(r, install);
     }
 
@@ -297,8 +343,12 @@ impl Gate {
     fn prepare_world(&mut self, r: &mut Running, install: &Install) {
         let Some(p) = r.controlled() else { return };
         self.releases.clear();
+        self.bites.clear();
         self.rising.clear();
         self.sound.voices = Default::default();
+        if let Some(quick) = self.resume.as_ref() {
+            self.campaign.bring_out(|key| quick.knows(key));
+        }
         let c = &self.campaign;
         self.foreground = r
             .world
@@ -331,6 +381,7 @@ impl Gate {
             })
             .collect();
         r.camera_walls = Some(vtm_game::camera::collision::Walls::new(&r.world.level));
+        r.find_shelves(install);
         self.map = nav::Map::new(&r.world.level, c.floor, c.lever);
         self.map.terrain = terrain::Terrain::from_level(&r.world.level, install, &self.map.faces);
         let entrance = c
@@ -445,23 +496,11 @@ impl Gate {
                     }
                     continue;
                 }
-                // Move a pair from the crowded last room to the original duel approach.
-                let spawn = match (c.floor, i, kind) {
-                    _ if c.city() => t.position,
-                    (1, 137, Kind::Rat) => [-2660., -2128., 0.],
-                    (1, 141, Kind::Rat) => [-2604., -2042., 0.],
-                    _ => t.position,
-                };
-                let (cell, at) = self.map.locate(spawn);
-                let forward = t.rotation[1];
-                let start_hidden = t.actor_flags & install.codex.actor_flag("STARTHIDDEN");
-                let role =
-                    Role::from_scene(kind, c.floor, name, t.class.as_deref().unwrap_or_default());
-                place(r, i, at);
-                let mut u = Unit::new(r.guid(i), i, kind, at, cell);
-                u.assign(role, c);
-                u.start_hidden = start_hidden;
-                u.condition.face([0.; 3], forward);
+                if c.unseen(i) {
+                    r.gone[i] = true;
+                    continue;
+                }
+                let u = enlist(&self.map, c, r, install, i, kind);
                 self.units.push(u);
                 continue;
             }
@@ -509,7 +548,7 @@ impl Gate {
             });
         }
         if c.floor == 2 && c.lever {
-            wheel(r, 100000.);
+            Self::wheel_turned(r);
         }
         self.prague_sites(r);
         self.bind_loot(r);
@@ -526,6 +565,30 @@ impl Gate {
         );
         if let Some(quick) = self.resume.take() {
             self.restore(r, quick);
+        }
+    }
+    /// Brings in the foes whose scene has just been told. `all` also those who
+    /// only step out when it is over.
+    pub(super) fn join_foes(&mut self, h: &Handle, all: bool) {
+        let c = &self.campaign;
+        let new: Vec<_> = c
+            .latecomers()
+            .filter(|l| all || !l.after)
+            .map(|l| l.key)
+            .filter(|k| !c.level().defeated.contains(k))
+            .filter(|k| self.units.iter().all(|u| u.key != *k))
+            .collect();
+        for key in new {
+            let u = h.run(|r, install| {
+                let kind = match self.campaign.journey.room {
+                    prague::Room::Place(n) => self.campaign.journey.story.resident(n, key),
+                    _ => Kind::from(r.world.things.get(key)?.tmpl.as_str()),
+                }?;
+                r.gone[key] = false;
+                Some(enlist(&self.map, &self.campaign, r, install, key, kind))
+            });
+            self.units.extend(u.flatten());
+            self.story.originals.coming.push(key);
         }
     }
     pub(super) fn refresh_pose(&self, h: &Handle) {
@@ -669,6 +732,15 @@ impl Gate {
         let edge = ((d - radius * 0.76) / (radius * 0.40)).clamp(0., 1.);
         edge * edge * (3. - 2. * edge)
     }
+    /// Opacity of a crown around a film lens or right beside it, where a few twigs fill the picture.
+    fn crown_alpha(eye: Pos, root: Pos, radius: f32, bottom: f32, top: f32) -> f32 {
+        let z = eye[2] - root[2];
+        let branches = bottom + 0.27 * (top - bottom);
+        let up = (branches - z).max(z - top).max(0.);
+        let side = ((eye[0] - root[0]).hypot(eye[1] - root[1]) - radius).max(0.);
+        let edge = ((side.hypot(up) - 60.) / 120.).clamp(0., 1.);
+        edge * edge * (3. - 2. * edge)
+    }
     /// Exploration uses the selected character's view. In a fight allies
     /// can also see a combatant, but never across a closed leaf.
     pub(super) fn party_sees(&self, h: &Handle, u: &Unit) -> bool {
@@ -797,6 +869,11 @@ impl Gate {
                 .camera
                 .tactical_focus()
                 .filter(|_| r.scene.scouting_range > 0.);
+            // The one a film take is made for.
+            let star = r.camera.on_screen().and_then(|(take, _)| {
+                let at = r.world.things.get(take.subject.0 as usize)?.position;
+                Some([at[0], at[1], at[2] + 70.])
+            });
             let subjects = self
                 .units
                 .iter()
@@ -809,7 +886,8 @@ impl Gate {
                                 && self.hud.views.visible.get(*i) == Some(&true)))
                 })
                 .map(|(_, u)| [u.at[0], u.at[1], u.at[2] + 70.])
-                .chain(focus);
+                .chain(focus)
+                .chain(star);
             for &(k, shape) in &self.foreground {
                 let t = &r.world.things[k];
                 let mut alpha = match shape {
@@ -820,6 +898,11 @@ impl Gate {
                         bounds,
                         r.camera.lens_radius(),
                     ),
+                    Foreground::Tree {
+                        radius,
+                        bottom,
+                        top,
+                    } if star.is_some() => Self::crown_alpha(eye, t.position, radius, bottom, top),
                     _ => 1.,
                 };
                 for target in subjects.clone() {
@@ -838,11 +921,17 @@ impl Gate {
                         break;
                     }
                 }
+                if star.is_some() && matches!(shape, Foreground::Tree { .. }) {
+                    // A film shows a tree or leaves it out. Half a tree looks like a fault.
+                    alpha = ((alpha - 0.35) / 0.3).clamp(0., 1.);
+                }
                 *r.scene.intensity.entry(k).or_insert(1.) *= alpha;
             }
         }
-        if let Some(ally) = &self.ally {
-            ally.style(r);
+        match &self.ally {
+            Some(ally) if self.convent_calm() => ally.lay_down(r),
+            Some(ally) => ally.style(r),
+            None => (),
         }
         let enhanced = self.lit_world();
         // Compare must reproduce the old combat boost. In the enhanced scene
@@ -856,7 +945,7 @@ impl Gate {
         let shared = enhanced && !self.lab.place.convent();
         // Keep a raised blade out of the other speaker's face during close-ups.
         // Leave the actual gear and attack selection untouched.
-        let conversation = self.story.talk.is_some() || self.story.in_shot();
+        let conversation = self.cinematic() || self.story.in_shot();
         let modern_head = |p| {
             (p == Person::Christof && self.campaign.journey.story.london.mugger)
                 .then(|| b"christofModH.nod".to_vec())
@@ -873,7 +962,7 @@ impl Gate {
                 self.campaign.company_model(m.person).to_vec(),
             );
             t.head_variant = modern_head(m.person);
-            t.hide_weapon = conversation;
+            t.hide_weapon = conversation && !self.story.players.holds(u.key);
             t.shield = shield.filter(|_| !conversation);
             t.light = (m.bag.lit && (!shared || self.lab.place.cave()))
                 .then(|| carried_light(true, shared));
@@ -887,7 +976,7 @@ impl Gate {
         t.light = (!shared || self.lab.place.cave()).then(|| carried_light(lit, shared));
         t.body = crate::live::thing::BodyDraw::Variant(self.body().to_vec());
         t.head_variant = modern_head(self.campaign.party.lead);
-        t.hide_weapon = conversation;
+        t.hide_weapon = conversation && !self.story.players.holds(p);
         t.shield = shield.filter(|_| !conversation);
         self.style_casts(r);
     }
@@ -1526,7 +1615,7 @@ impl Gate {
                 self.units[0].acted = self.rules.stepping;
                 self.sites[i].used = true;
                 self.map.flooded = false;
-                h.run(|r, _| wheel(r, 185.));
+                self.free_wheel(h);
                 self.message("The wheel turns. The west crossing is open.");
             }
             SiteKind::Gate {
@@ -1919,6 +2008,14 @@ mod foreground_tests {
         assert_eq!(opacity([35., 1580., 110.]), 1.);
         assert_eq!(opacity([-64., 1490., 110.]), 1.);
         assert_eq!(opacity([-64., 1580., -190.]), 1.);
+    }
+    #[test]
+    fn a_film_lens_among_the_branches_sees_past_them() {
+        let opacity = |eye| Gate::crown_alpha(eye, [0.; 3], 235., 0., 960.);
+        assert_eq!(opacity([100., 0., 500.]), 0.);
+        assert_eq!(opacity([480., 0., 500.]), 1.);
+        // Down there stands only the trunk.
+        assert_eq!(opacity([60., 0., 60.]), 1.);
     }
     #[test]
     fn a_branch_in_front_fades_but_a_tree_behind_the_party_stays_solid() {

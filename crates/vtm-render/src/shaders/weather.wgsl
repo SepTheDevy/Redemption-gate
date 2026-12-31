@@ -392,7 +392,7 @@ fn fall_light(p:vec3f,ahead:f32,solid:bool)->vec3f{
     var walk=lamps_near(p);
     var fixed=0;
     for(var j=lamp_next(&walk);j>=0;j=lamp_next(&walk)){
-        if f32(j)<lamps.fixed && fixed>=3 {continue;}
+        if lamp_for_faces(j) || (f32(j)<lamps.fixed && fixed>=3) {continue;}
         let d=p-lamps.list[j].at;
         let d2=dot(d,d);
         let way=d*inverseSqrt(d2+.01);

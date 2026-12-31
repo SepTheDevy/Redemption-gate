@@ -137,6 +137,23 @@ struct Node {
     skip: usize,
 }
 
+/// Fences, ironwork and neon signs are drawn from both sides and leave the view open. So are walls of glass, but those
+/// are drawn as transparent faces, and behind them the lens would stand outside the room.
+fn see_through(flags: u32) -> bool {
+    const TWO_SIDED: u32 = 0x0800_0000;
+    const GLASS: u32 = 0x2000;
+    flags & TWO_SIDED != 0 && flags & GLASS == 0
+}
+
+/// Where a ball rests that met something on its way, a little before the touch.
+fn stop(from: Vec3, to: Vec3, hit: &Hit) -> Vec3 {
+    if hit.at >= 1. {
+        return to;
+    }
+    let size = length(sub(to, from)).max(0.0001);
+    lerp(from, to, (hit.at - 0.25 / size).max(0.))
+}
+
 #[derive(Default, Debug)]
 pub struct Walls {
     nodes: Vec<Node>,
@@ -144,6 +161,17 @@ pub struct Walls {
 }
 
 impl Walls {
+    /// Faces that do not belong to the level, such as the shelves somebody sits between.
+    pub fn of(faces: impl IntoIterator<Item = [Vec3; 3]>) -> Self {
+        let triangles = faces.into_iter().filter_map(Triangle::new).collect();
+        let mut mesh = Self {
+            triangles,
+            ..Self::default()
+        };
+        mesh.index();
+        mesh
+    }
+
     pub fn new(level: &Level) -> Self {
         let mut mesh = Self::default();
         let passes = level
@@ -170,7 +198,7 @@ impl Walls {
                 first = end;
                 // Keep sky boundaries and architectural groups ignored by
                 // actor collision. A visual wall must still stop the camera.
-                if passes.get(g.material as usize) == Some(&true) || g.flags & 0x0800_0000 != 0 {
+                if passes.get(g.material as usize) == Some(&true) || see_through(g.flags) {
                     continue;
                 }
                 let point = |i: usize| sector.vertices.get(vertices[i].vertex as usize).copied();
@@ -228,6 +256,11 @@ impl Walls {
             Self::split(nodes, right, first + mid);
         }
         nodes[k].skip = nodes.len();
+    }
+
+    /// How far a ball gets on its way from one point to another.
+    pub fn limit(&self, from: Vec3, to: Vec3, radius: f32) -> Vec3 {
+        stop(from, to, &self.sweep(from, sub(to, from), radius))
     }
 
     /// Whole-lens check for diagnostics, including grazing an edge
@@ -561,17 +594,17 @@ impl Space<'_> {
         at
     }
 
+    /// How much tables, columns, vehicles and other props hide between two points, including those that do not stop
+    /// the camera: 1 for an ordinary one, more for one behind which nobody is seen.
+    pub fn furniture(self, from: Vec3, to: Vec3) -> f32 {
+        objects::on_line(self.obstacles, from, sub(to, from))
+    }
+
     pub fn limit(self, from: Vec3, to: Vec3, radius: f32) -> Vec3 {
-        let size = length(sub(to, from));
-        if size < 0.0001 {
+        if length(sub(to, from)) < 0.0001 {
             return from;
         }
-        let hit = self.contact(from, to, radius);
-        if hit.at >= 1. {
-            to
-        } else {
-            lerp(from, to, (hit.at - 0.25 / size).max(0.))
-        }
+        stop(from, to, &self.contact(from, to, radius))
     }
 }
 
@@ -579,15 +612,17 @@ impl Space<'_> {
 mod tests {
     use super::*;
     fn mesh(faces: &[[Vec3; 3]]) -> Walls {
-        let mut walls = Walls {
-            nodes: vec![],
-            triangles: faces.iter().copied().filter_map(Triangle::new).collect(),
-        };
-        walls.index();
-        walls
+        Walls::of(faces.iter().copied())
     }
     fn wall(y: f32) -> [Vec3; 3] {
         [[0., y, -100.], [0., y, 100.], [0., y + 200., 0.]]
+    }
+
+    #[test]
+    fn a_fence_lets_the_camera_through_and_a_glass_wall_does_not() {
+        assert!(see_through(0x0900_0800));
+        assert!(!see_through(0x0b00_2800));
+        assert!(!see_through(0x0000_0800));
     }
 
     #[test]
@@ -609,6 +644,20 @@ mod tests {
         }
         assert_eq!(w.sweep([5., 0., 0.], [93., 0., 0.], 19.).at, 1.);
         assert_eq!(w.sweep([5., 0., 0.], [-93., 0., 0.], 19.).at, 0.);
+    }
+
+    #[test]
+    fn a_shelf_beside_somebody_stops_the_lens_on_that_side_only() {
+        let shelf = mesh(&[wall(-100.)]);
+        let rests = shelf.limit([-60., 0., 0.], [90., 0., 0.], 12.);
+        assert!((rests[0] + 12.25).abs() < 0.01, "{rests:?}");
+        for free in [[-160., 0., 0.], [-60., 90., 40.], [-13., 0., 0.]] {
+            assert_eq!(shelf.limit([-60., 0., 0.], free, 12.), free);
+        }
+        // Without furniture around anybody every way is open.
+        let none = Walls::of([]);
+        assert_eq!(none.limit([0.; 3], [500., 3., 9.], 12.), [500., 3., 9.]);
+        assert_eq!(shelf.limit([-60.; 3], [-60.; 3], 12.), [-60.; 3]);
     }
 
     #[test]
@@ -823,6 +872,9 @@ mod tests {
             let overlap = [19., 0., 21.];
             assert_eq!(s.limit(overlap, [-60., 0., 21.], 18.), overlap);
             assert_eq!(s.limit(overlap, [60., 0., 21.], 18.), [60., 0., 21.]);
+            assert!(s.furniture([-60., 0., 20.], [60., 0., 20.]) >= 1.);
+            assert_eq!(s.furniture([-60., 0., 80.], [60., 0., 80.]), 0.);
+            assert_eq!(s.furniture([-60., 0., 20.], [-30., 0., 20.]), 0.);
             objects.props[0].camera_block = false;
             let s = Space {
                 walls: &Walls::default(),
@@ -830,7 +882,62 @@ mod tests {
                 obstacles: &objects,
             };
             assert_eq!(s.limit(overlap, [-60., 0., 21.], 18.), [-60., 0., 21.]);
+            assert!(s.furniture([-60., 0., 20.], [60., 0., 20.]) >= 1.);
         }
+    }
+
+    #[test]
+    fn a_parked_van_hides_more_than_a_table_or_a_screen() {
+        use crate::sim::collide::{Body, query::Prop};
+        use crate::sim::walk::stub::ShapeKind;
+        let hides = |x: f64, y: f64, high: f64| {
+            let mut b = Body::sphere([0.; 3], 10.);
+            b.shape = ShapeKind::Box;
+            b.bbox = Some(([-x, -y, 0.], [x, y, high]));
+            let mut objects = Obstacles::default();
+            objects.props.push(Prop {
+                sector: None,
+                camera_block: false,
+                body: b,
+            });
+            let s = Space {
+                walls: &Walls::default(),
+                level: &GeoLevel { sectors: vec![] },
+                obstacles: &objects,
+            };
+            s.furniture([-300., 0., 40.], [300., 0., 40.])
+        };
+        assert!(hides(70., 160., 130.) > 3.);
+        assert_eq!(hides(70., 160., 50.), 1.);
+        assert_eq!(hides(8., 160., 130.), 1.);
+    }
+
+    #[test]
+    fn a_candle_right_before_the_lens_hides_a_face() {
+        use crate::sim::collide::{Body, query::Prop};
+        use crate::sim::walk::stub::ShapeKind;
+        let hides = |x: f64, y: f64| {
+            let mut b = Body::sphere([x, y, 0.], 10.);
+            b.shape = ShapeKind::Box;
+            b.bbox = Some(([-7., -7., 0.], [7., 7., 40.]));
+            let mut objects = Obstacles::default();
+            objects.props.push(Prop {
+                sector: None,
+                camera_block: false,
+                body: b,
+            });
+            let s = Space {
+                walls: &Walls::default(),
+                level: &GeoLevel { sectors: vec![] },
+                obstacles: &objects,
+            };
+            s.furniture([0., 0., 30.], [300., 0., 30.])
+        };
+        assert_eq!(hides(280., 0.), 1.);
+        assert!(hides(60., 0.) > 3.);
+        let beside = hides(60., 12.);
+        assert!(beside > 1. && beside < 2., "{beside}");
+        assert_eq!(hides(60., 40.), 0.);
     }
 
     #[test]

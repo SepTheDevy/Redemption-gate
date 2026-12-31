@@ -2,8 +2,8 @@
 //! attachment points.
 
 use vtm_formats::nad::{Nad, Track};
-use vtm_formats::nms::MotionSet;
-use vtm_formats::nod::{Mat34, Nod};
+use vtm_formats::nms::{MotionSet, attach_id};
+use vtm_formats::nod::{Mat34, Nod, Vertex};
 
 /// One bone of an Euler pose: rotation angles (x, y, z) in degrees and the offset added to the rest translation.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -91,6 +91,83 @@ pub fn blend(pose: &mut [BonePose], source: &[BonePose], w: f32, keep_root: bool
             b.offset[c] = mix(b.offset[c], s.offset[c]);
         }
     }
+}
+
+/// [`blend`] along the shortest turn of every bone. The angles of two very different clips may name nearly the same
+/// direction with other numbers, and a slow fade would show the detour.
+pub fn blend_soft(pose: &mut [BonePose], source: &[BonePose], w: f32, keep_root: bool) {
+    let k = f64::from(w);
+    for (i, (b, s)) in pose.iter_mut().zip(source).enumerate() {
+        if !(keep_root && i == 0) && b.rotation != s.rotation {
+            let a = quaternion(&Affine::from_euler(b.rotation, [0.0; 3]).r);
+            let c = quaternion(&Affine::from_euler(s.rotation, [0.0; 3]).r);
+            let near = a.iter().zip(&c).map(|(x, y)| x * y).sum::<f64>() >= 0.0;
+            let k2 = if near { k } else { -k };
+            let q: [f64; 4] = std::array::from_fn(|n| a[n] * (1.0 - k) + c[n] * k2);
+            b.rotation = euler(&rotation(q));
+        }
+        for c in 0..3 {
+            b.offset[c] += (s.offset[c] - b.offset[c]) * w;
+        }
+    }
+}
+
+/// The unit quaternion (x, y, z, w) of a rotation matrix.
+fn quaternion(m: &[[f64; 3]; 3]) -> [f64; 4] {
+    let trace = m[0][0] + m[1][1] + m[2][2];
+    if trace > 0.0 {
+        let s = (trace + 1.0).sqrt() * 2.0;
+        return [
+            (m[2][1] - m[1][2]) / s,
+            (m[0][2] - m[2][0]) / s,
+            (m[1][0] - m[0][1]) / s,
+            s / 4.0,
+        ];
+    }
+    let i = (0..3).fold(0, |a, b| if m[b][b] > m[a][a] { b } else { a });
+    let (j, k) = ((i + 1) % 3, (i + 2) % 3);
+    let s = (1.0 + m[i][i] - m[j][j] - m[k][k]).max(1e-12).sqrt() * 2.0;
+    let mut q = [0.0; 4];
+    q[i] = s / 4.0;
+    q[j] = (m[j][i] + m[i][j]) / s;
+    q[k] = (m[k][i] + m[i][k]) / s;
+    q[3] = (m[k][j] - m[j][k]) / s;
+    q
+}
+
+/// The matrix of a quaternion of any length.
+fn rotation(q: [f64; 4]) -> [[f64; 3]; 3] {
+    let long = q.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-12);
+    let [x, y, z, w] = q.map(|v| v / long);
+    [
+        [
+            1.0 - 2.0 * (y * y + z * z),
+            2.0 * (x * y - z * w),
+            2.0 * (x * z + y * w),
+        ],
+        [
+            2.0 * (x * y + z * w),
+            1.0 - 2.0 * (x * x + z * z),
+            2.0 * (y * z - x * w),
+        ],
+        [
+            2.0 * (x * z - y * w),
+            2.0 * (y * z + x * w),
+            1.0 - 2.0 * (x * x + y * y),
+        ],
+    ]
+}
+
+/// The angles in degrees that [`Affine::from_euler`] turns into this rotation matrix.
+pub fn euler(m: &[[f64; 3]; 3]) -> [f32; 3] {
+    let s = (-m[2][0]).clamp(-1.0, 1.0);
+    let (x, z) = if s.abs() > 0.999_999 {
+        // Straight up or down two of the angles are the same turn.
+        ((-m[1][2] * s.signum()).atan2(m[1][1]), 0.0)
+    } else {
+        (m[2][1].atan2(m[2][2]), m[1][0].atan2(m[0][0]))
+    };
+    [x, s.asin(), z].map(|a| a.to_degrees() as f32)
 }
 
 /// An angle in degrees mapped to its equivalent in (−180, 180].
@@ -321,6 +398,134 @@ pub fn attachment_point(
     let a = set.attach.iter().find(|a| a.id == id)?;
     let w = world.get(usize::try_from(a.bone).ok()?)?;
     Some(object.apply(w.apply(a.offset.map(f64::from))))
+}
+
+/// Whether a bone is `head`, or hangs from it.
+pub fn hangs_from(nod: &Nod, head: usize, bone: u8) -> bool {
+    let mut at = Some(usize::from(bone));
+    // No chain is longer than the number of bones.
+    for _ in 0..=nod.bones.len() {
+        match at {
+            Some(b) if b == head => return true,
+            Some(b) => at = nod.parent_of(b),
+            None => break,
+        }
+    }
+    false
+}
+
+/// What a corner of a head belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HeadPart {
+    Skin,
+    Hair,
+    Mouth,
+}
+
+/// The corners of a head and of all that hangs from it. The name of a mesh tells what it is.
+pub fn head_corners(nod: &Nod, head: usize) -> Vec<(&Vertex, HeadPart)> {
+    let (mut all, mut corners) = (Vec::new(), nod.vertices.iter());
+    for g in &nod.groups {
+        let name = nod.mesh_names.get(usize::from(g.mesh));
+        let name = name.map(|n| n.to_ascii_lowercase()).unwrap_or_default();
+        let has = |word: &[u8]| name.windows(word.len()).any(|w| w == word);
+        let part = if has(b"teeth") || has(b"mouth") {
+            HeadPart::Mouth
+        } else if has(b"hair") {
+            HeadPart::Hair
+        } else {
+            HeadPart::Skin
+        };
+        let own = corners.by_ref().take(usize::from(g.vertices));
+        all.extend(
+            own.filter(|v| hangs_from(nod, head, v.bone))
+                .map(|v| (v, part)),
+        );
+    }
+    all
+}
+
+/// The bones of the head and the jaw where a head is all there is of somebody. Such a model marks a jaw and no place
+/// for a helmet. Anezka's faces in the wall of memories hang on a stalk of flesh, far from their own place.
+pub fn bare_head(nod: &Nod, set: &MotionSet) -> Option<[usize; 2]> {
+    let of = |name: &[u8]| set.attach.iter().find(|a| Some(a.id) == attach_id(name));
+    if of(b"Helmet").is_some() {
+        return None;
+    }
+    let jaw = usize::try_from(of(b"Jaw")?.bone).ok()?;
+    Some([nod.parent_of(jaw)?, jaw])
+}
+
+/// The point of such a head that a helmet marks for everybody else, in the space of the model: between the eyes, a
+/// little under the middle.
+pub fn bare_face(nod: &Nod, set: &MotionSet, pose: &[BonePose]) -> Option<[f64; 3]> {
+    let [head, jaw] = bare_head(nod, set)?;
+    let (mut low, mut top) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for (v, _) in head_corners(nod, head) {
+        for (i, p) in v.position.into_iter().enumerate() {
+            low[i] = low[i].min(f64::from(p));
+            top[i] = top[i].max(f64::from(p));
+        }
+    }
+    if low[0] > top[0] {
+        return None;
+    }
+    let rest = bone_world(nod, &[]);
+    let (joint, mouth) = (rest.get(head)?.t, rest.get(jaw)?.t);
+    let eyes = std::array::from_fn(|i| {
+        let middle = (low[i] + top[i]) / 2.;
+        middle + (mouth[i] - middle) * 0.22 - joint[i]
+    });
+    Some(bone_world(nod, pose).get(head)?.apply(eyes))
+}
+
+/// The height of a chin. It is close below the teeth. Where no mouth is made, the joint of the neck says how low it
+/// can be. A beard or a collar that reaches deeper does not count.
+pub fn chin_height(lowest: f64, teeth: f64, neck: f64) -> f64 {
+    lowest.max(if teeth.is_finite() {
+        teeth - 5.
+    } else {
+        neck - 9.
+    })
+}
+
+/// How far a head reaches above and below its `Helmet` point, upright as the model was built. A crown or a hat that
+/// is part of the model counts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HeadSpan {
+    pub crown: f32,
+    pub chin: f32,
+}
+
+impl HeadSpan {
+    pub fn of(nod: &Nod, set: &MotionSet) -> Option<Self> {
+        let of = |name: &[u8]| set.attach.iter().find(|a| Some(a.id) == attach_id(name));
+        let helmet = of(b"Helmet")?;
+        let head = usize::try_from(of(b"Head").unwrap_or(helmet).bone).ok()?;
+        let bones = bone_world(nod, &[]);
+        let point = attachment_point(set, helmet.id, &bones, &Affine::IDENTITY)?[2];
+        let (mut top, mut low, mut teeth) = (f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY);
+        for (v, part) in head_corners(nod, head) {
+            let up = f64::from(v.position[2]);
+            top = top.max(up);
+            if part != HeadPart::Hair {
+                low = low.min(up);
+            }
+            if part == HeadPart::Mouth {
+                teeth = teeth.min(up);
+            }
+        }
+        let low = if low.is_finite() {
+            low
+        } else {
+            f64::NEG_INFINITY
+        };
+        let chin = chin_height(low, teeth, bones.get(head)?.t[2]);
+        top.is_finite().then_some(Self {
+            crown: (top - point) as f32,
+            chin: (point - chin) as f32,
+        })
+    }
 }
 
 /// The pose of a blade trail: the world frame of the bone of attachment point `id`, taken

@@ -1,3 +1,4 @@
+use super::economy::{purse, same_goods};
 use super::*;
 use Room::Place as P;
 use prague::Visit::*;
@@ -44,11 +45,13 @@ impl JourneyAudit {
                 if c.party.lead != Person::Pink {
                     return Err("Missing customer".into());
                 }
-                if c.bag.wealth() == 500 {
+                // The others' coins are in the same purse on the new screen.
+                let own = purse(before);
+                if purse(c) == own + 500 {
                     click_action(g, input, Action::Trade(3, false), t)?;
                     return Ok(None);
                 }
-                if c.bag.wealth() != 452 || c.bag.count(Item::Shells) != 20 {
+                if purse(c) != own + 452 || c.bag.count(Item::Shells) != 20 {
                     return Err("Ammunition charge drift".into());
                 }
             }
@@ -105,7 +108,7 @@ impl JourneyAudit {
                 if p.bag.load(Gun::Shotgun).total() != 6
                     || p.bag.count(Item::Flask) != 4
                     || p.vitae().unwrap().generation != 8
-                    || p.bag.wealth() != 500
+                    || purse(c) != purse(before) + 500
                     || g.sites
                         .iter()
                         .any(|a| a.kind == SiteKind::Prague(Event(48)))
@@ -179,15 +182,27 @@ impl JourneyAudit {
                     || l.reward() != if self.alternate { 350 } else { 250 }
                     || c.party.lead != Person::Christof
                     || c.sheet(1).bag.count(Item::Shells) != 20
-                    || c.bag != before.bag
+                    || !same_goods(&c.bag, &before.bag)
+                    || purse(c) != purse(before) + 500 - 48
                     || before.source_xp() + l.reward() / 10 != c.source_xp()
                     || self.restored < 4
                 {
                     return Err(format!(
-                        "London outcome {l:?} {} -> {} XP, {}",
+                        "London outcome {l:?} {} -> {} XP, awards {} + {} -> {}, purse {} -> {}, {} shells, {} reloads, leader {:?}, bags {}",
                         before.xp(),
                         c.xp(),
-                        self.restored
+                        before.source_xp(),
+                        l.reward(),
+                        c.source_xp(),
+                        purse(before),
+                        purse(c),
+                        c.sheet(1).bag.count(Item::Shells),
+                        self.restored,
+                        c.party.lead,
+                        super::super::differs(
+                            &serde_json::to_value(&before.bag).unwrap_or_default(),
+                            serde_json::to_value(&c.bag).ok().as_ref()
+                        )
                     ));
                 }
                 if let Some(f) = self.frame("east") {

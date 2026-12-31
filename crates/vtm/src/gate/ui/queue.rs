@@ -86,6 +86,8 @@ enum Busy {
     Loading,
     /// An enemy strikes and a defence may be chosen.
     Warned,
+    /// The Beast has taken the turn.
+    Ridden,
     /// Somebody else acts.
     Others,
 }
@@ -107,7 +109,7 @@ fn verdict(class: Class, busy: Busy) -> Verdict {
     use Busy::*;
     use Class::*;
     match (class, busy) {
-        (Free, _) | (End, Roaming) => Verdict::Go,
+        (Free, _) | (End, Roaming | Ridden) => Verdict::Go,
         // A new destination replaces the old one at once.
         (Walk, Roaming | Moving | Closing) => Verdict::Go,
         (Deed, Roaming) => Verdict::Halt,
@@ -126,7 +128,7 @@ fn verdict(class: Class, busy: Busy) -> Verdict {
         (End, Warned) => Verdict::Keep,
         (Walk, Warned) => Verdict::Refuse,
         (Aside | End, Loading) => Verdict::Keep,
-        (_, Loading | Others) => Verdict::Refuse,
+        (_, Loading | Ridden | Others) => Verdict::Refuse,
     }
 }
 
@@ -159,6 +161,9 @@ impl Gate {
         if self.startup || self.cinematic() || self.reload.is_some() || self.phase == Phase::Defeat
         {
             return None;
+        }
+        if self.beast_rides() {
+            return Some(Busy::Ridden);
         }
         if self.ready() {
             return None;
@@ -231,6 +236,8 @@ impl Gate {
             | A::Sprint
             | A::Defend(_)
             | A::Heal => Class::Deed,
+            // The answer to the Beast does not wait for it.
+            A::Plan(Plan::Will) if self.beast_rides() => Class::Free,
             A::Plan(p) => match p {
                 Plan::Torch | Plan::Hide | Plan::Will | Plan::Pain | Plan::Release => Class::Aside,
                 _ => Class::Deed,
@@ -276,7 +283,50 @@ impl Gate {
             },
             _ => cmd,
         };
-        self.busy().is_some() && self.class(cmd) != Class::Free
+        self.busy().is_some_and(|b| b != Busy::Ridden) && self.class(cmd) != Class::Free
+    }
+
+    /// While the Beast has the turn it takes no order of this kind.
+    pub(in crate::gate) fn beast_bars(&self, cmd: Action) -> bool {
+        use Action as A;
+        if !self.beast_rides() {
+            return false;
+        }
+        match cmd {
+            A::End => false,
+            A::Plan(Plan::Will) => !self.beast_asks(),
+            A::Drink(_)
+            | A::WoundBite
+            | A::ConfirmAttack
+            | A::Focus(_)
+            | A::Lead(_)
+            | A::Blood(_)
+            | A::Give(..)
+            | A::GiveCopy(..)
+            | A::Copy(..)
+            | A::DropCopy(..)
+            | A::Drop(_)
+            | A::Compose(_) => true,
+            A::Target(i) if i < self.team() => true,
+            _ => self.class(cmd) != Class::Free,
+        }
+    }
+
+    /// True when the Beast is the end of this command.
+    pub(in crate::gate) fn beast_refuses(&mut self, cmd: Action) -> bool {
+        if self.beast_rides() && cmd == Action::End {
+            // Without a question it is already on its way.
+            if self.beast_asks() {
+                self.let_it_rage();
+            }
+            return true;
+        }
+        let barred = self.beast_bars(cmd);
+        if barred {
+            self.note = frenzy::RIDDEN.into();
+            self.hear_no();
+        }
+        barred
     }
 
     /// Takes a command that cannot be carried out in this frame. False means
@@ -567,6 +617,7 @@ impl Gate {
             Busy::Striking => "Already attacking.".into(),
             Busy::Loading => "Reloading.".into(),
             Busy::Warned => "Choose a defense first.".into(),
+            Busy::Ridden => frenzy::RIDDEN.into(),
             Busy::Spent => self.spent_note(),
             Busy::Others if self.phase == Phase::Ally => "Ally turn.".into(),
             _ => "Enemy turn.".into(),
@@ -578,6 +629,7 @@ impl Gate {
         let busy = match self.phase {
             Phase::React => Busy::Warned,
             _ if self.others_act() => Busy::Others,
+            _ if self.beast_rides() => Busy::Ridden,
             Phase::Resolve => Busy::Striking,
             _ => return None,
         };
@@ -614,6 +666,9 @@ impl Gate {
     /// Why a command does nothing at this moment.
     pub(in crate::gate) fn reason(&self, cmd: Action) -> String {
         use Action as A;
+        if self.beast_bars(cmd) {
+            return frenzy::RIDDEN.into();
+        }
         let fight = self.phase != Phase::Explore;
         match cmd {
             A::Defend(d) if self.phase == Phase::React => return self.guard_reason(d).into(),

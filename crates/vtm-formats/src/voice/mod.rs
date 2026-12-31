@@ -70,6 +70,19 @@ pub fn row_line(line: &[u8]) -> Option<Row> {
     })
 }
 
+/// The part of a written line that is heard in its recording. One line of the original goes on with a note for the
+/// scene that nobody says, without a space after the last sentence: "retrieve thy slaves.Orsi approaches one of".
+pub fn heard<'a>(sound: &[u8], text: &'a [u8]) -> &'a [u8] {
+    const NOTED: &[u8] = b"Orsi_20_5_733";
+    if !sound.eq_ignore_ascii_case(NOTED) {
+        return text;
+    }
+    let end = text.windows(3).position(|w| {
+        w[0].is_ascii_lowercase() && matches!(w[1], b'.' | b'!' | b'?') && w[2].is_ascii_uppercase()
+    });
+    end.map_or(text, |i| &text[..i + 2])
+}
+
 /// The accepted rows of a voice table, in file order.
 pub fn parse_table<L: AsRef<[u8]>>(lines: &[L]) -> Vec<Row> {
     lines.iter().filter_map(|l| row_line(l.as_ref())).collect()
@@ -123,6 +136,14 @@ impl VoiceTables {
         }
     }
 
+    /// Leaves out what stands in a line but is not [`heard`].
+    pub fn keep_heard(&mut self) {
+        for (sound, text) in self.rows.values_mut() {
+            let n = heard(sound, text).len();
+            text.truncate(n);
+        }
+    }
+
     /// Lookup.
     pub fn lookup(&self, key: &[u8]) -> Voice {
         match self.rows.get(&key31(key)) {
@@ -145,5 +166,30 @@ impl VoiceTables {
 
     pub fn is_empty(&self) -> bool {
         self.rows.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_note_for_the_scene_is_not_heard() {
+        let line = b"Orsi_20_5_733 Orsi_20_5_733 Forge them. He will retrieve thy slaves.Orsi fills a glass. It gurgles.";
+        let other = b"Other_1 Other_1 It is done.Orsi knows.";
+        let rows = parse_table(&[&line[..], &other[..]]);
+        let mut table = VoiceTables::new();
+        table.add(&rows);
+        assert!(table.lookup(b"orsi_20_5_733").text.ends_with(b"gurgles."));
+        table.keep_heard();
+        let text = |key: &[u8]| String::from_utf8(table.lookup(key).text).unwrap();
+        assert_eq!(
+            text(b"orsi_20_5_733"),
+            "Forge them. He will retrieve thy slaves."
+        );
+        // Only where the recording is known to end there.
+        assert_eq!(text(b"other_1"), "It is done.Orsi knows.");
+        assert_eq!(heard(b"ORSI_20_5_733", b"No note here."), b"No note here.");
+        assert_eq!(heard(b"Orsi_20_5_733", b""), b"");
     }
 }

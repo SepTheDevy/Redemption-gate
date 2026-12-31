@@ -1,4 +1,5 @@
 use super::*;
+use crate::gate::badges::tests::number;
 use relics::tests::{Script, Watch, fight, logged, probe, styles::style};
 use resume::tests::{refused, reloaded};
 use series::{Series, Step};
@@ -42,6 +43,7 @@ fn a_turn_on_guard_stores_one_die_and_two_are_the_most() {
     let (mut g, h) = waits(3, 0);
     let words = |g: &Gate| g.relic_words(Plan::Guard(BLOCK), None);
     assert_eq!(words(&g), ["Stores a die for your next attack."]);
+    assert_eq!(number(&g, HERO, "Vigil"), None);
     for (n, line) in [
         (1, "1 die stored for the next attack"),
         (2, "2 dice stored for the next attack"),
@@ -57,6 +59,7 @@ fn a_turn_on_guard_stores_one_die_and_two_are_the_most() {
         if g.hero().person != Some(Person::Christof) {
             g.take_control(1);
         }
+        assert_eq!(number(&g, HERO, "Vigil"), Some(n));
     }
     assert_eq!(words(&g), ["2 dice already wait for your next attack."]);
 }

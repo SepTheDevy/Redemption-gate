@@ -191,6 +191,11 @@ const BAG_AND_TRADE: &[Source] = &[
         &[],
     ),
     Rule(
+        Sign::Coat,
+        "Click I, II or III beside the figure to save an outfit or put it on.",
+        &[],
+    ),
+    Rule(
         Sign::Parted,
         "Hold \u{1}Shift\u{2} and drag to take part of a stack.",
         &[],

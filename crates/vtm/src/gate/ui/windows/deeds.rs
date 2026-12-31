@@ -119,7 +119,10 @@ impl Gate {
                 let to = self.loot_home();
                 let moved = self.take_all(h, to);
                 ui.sounds.moved(&moved, true);
-                moved.map(drop)
+                match moved {
+                    Ok(m) if m.done.is_empty() && !m.refused.is_empty() => Err(self.note.clone()),
+                    moved => moved.map(drop),
+                }
             }
             Button::Sell => {
                 let sale = self.sell_wares(h);
@@ -407,7 +410,12 @@ impl Gate {
                     spot::Key::Kind(i) => Some((*i, lots)),
                     spot::Key::Exact(_) => None,
                 };
-                let list: Vec<_> = picked.keys.iter().filter_map(kind).collect();
+                let all: Vec<_> = picked.keys.iter().filter_map(kind).collect();
+                // What is sold out stays behind, unless there is nothing else.
+                let shop = self.story.shop;
+                let there = |l: &&(Item, u16)| shop.is_some_and(|v| self.in_stock(v, l.0));
+                let some: Vec<_> = all.iter().filter(there).copied().collect();
+                let list = if some.is_empty() { all } else { some };
                 self.buy(h, &list, p).map(drop)
             }
             Goal::Wear(p, s) => self.stripped(from, off, |g| g.wear(h, from, picks[0], p, s)),

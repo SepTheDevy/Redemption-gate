@@ -2,6 +2,7 @@
 //! confirms once. The training rules decide what may be bought. This file only
 //! asks them.
 use super::*;
+use humanity::HUMANITY;
 use training::{FIREARMS, VIRTUE};
 
 /// The dots a member is about to buy. Nothing is paid before `commit_plan`.
@@ -151,6 +152,10 @@ impl Gate {
     }
     fn study_reason(&self, i: usize, plan: &StudyPlan) -> Option<&'static str> {
         let range = i == HERO && !plan.is_empty() && plan.slots.iter().all(|&s| s == FIREARMS);
+        // Humanity needs time to think, but no haven.
+        if !plan.is_empty() && plan.slots.iter().all(|&s| s == HUMANITY) {
+            return (!self.can_reflect(i)).then_some("Reflect between fights.");
+        }
         if self.can_study(i) || range && self.range_lesson() {
             None
         } else if self.vitae_of(i).is_some() {
@@ -252,6 +257,8 @@ impl Gate {
             let n = i32::from(v.conscience);
             let own = Figure::count("Conscience", |l| Tally::new(l).add("Conscience", n).count());
             all.push((training::lesson_name(VIRTUE).into(), own));
+            let road = Figure::count("Humanity", |_| v.humanity.into());
+            all.push((training::lesson_name(HUMANITY).into(), road));
         }
         all
     }

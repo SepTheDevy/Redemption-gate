@@ -44,8 +44,7 @@ pub(in crate::gate) struct Condition {
     pub name: &'static str,
     pub icon: &'static str,
     pub text: String,
-    /// Rounds left with this one. None when something else ends it.
-    pub rounds: Option<u8>,
+    pub lasts: Lasts,
 }
 
 /// What an enemy is about to do.
@@ -281,69 +280,18 @@ impl Gate {
         }
     }
 
-    /// The badges of a unit that work now, with the rounds they still last.
+    /// The badges of a unit that work now, and how long they last.
     pub(in crate::gate) fn states_of(&self, i: usize) -> Vec<Condition> {
-        let u = &self.units[i];
         let mut list = self.buffs(i);
         list.retain(|b| b.active());
         list.into_iter()
             .map(|b| Condition {
                 name: b.title,
                 icon: b.icon,
-                text: b.explain(u),
-                rounds: self.rounds_left(u, b.title),
+                text: self.badge_words(i, b),
+                lasts: b.lasts,
             })
             .collect()
-    }
-
-    /// How many rounds a badge still lasts, this one included.
-    fn rounds_left(&self, u: &Unit, title: &str) -> Option<u8> {
-        use discipline::{Art::*, Gift};
-        let c = &u.condition;
-        let m = &c.powers.magic;
-        let (w, t, z) = (u.wild(), u.thought(), u.rites());
-        let h = u.hostile();
-        let next = self.round.saturating_add(1);
-        // A state that covers this round, the next one or both.
-        let span = |now: bool, later: bool| match (now, later) {
-            (_, true) => 2,
-            (true, false) => 1,
-            _ => 0,
-        };
-        let influence = m.influence.filter(|v| v.art.label() == title);
-        let spell = h.spell.filter(|s| s.art.label() == title);
-        let n = if let Some(v) = influence {
-            v.rounds
-        } else if let Some(s) = spell {
-            s.left
-        } else {
-            [
-                (Awe.label(), m.awe.map_or(0, |a| a.1)),
-                (Call.label(), w.swarm),
-                (Unleash.label(), w.rage),
-                (Song.label(), w.pacified),
-                (Gnarl.label(), z.bent),
-                (Atrophy.label(), z.wither),
-                (Vanish.label(), if t.shelter() { 0 } else { t.fade }),
-                (Flight.label(), t.sight),
-                (Touch.label(), t.memory),
-                (Gift::Skin.label(), h.scales),
-                (Gift::Cold.label(), h.cold),
-                (
-                    "Unbalanced",
-                    span(c.unbalanced_in(self.round), c.unbalanced_in(next)),
-                ),
-                (
-                    "Distracted",
-                    span(c.distracted_in(self.round), c.distracted_in(next)),
-                ),
-                ("Dazed", span(c.dazed == self.round, c.dazed >= next)),
-            ]
-            .into_iter()
-            .find(|e| e.0 == title)
-            .map_or(0, |e| e.1)
-        };
-        (n > 0).then_some(n)
     }
 
     /// What an enemy is about to do, to whom and why.

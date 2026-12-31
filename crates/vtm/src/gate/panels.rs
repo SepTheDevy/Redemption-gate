@@ -237,22 +237,28 @@ impl Gate {
             let r = [x + 12, y + 76 + j as i32 * 35, 256, 32];
             c.button(r, &label, a, false);
             if let Action::Against(_, k) = a {
-                let f = self.attack_profile(k, i);
+                let (f, v) = (self.attack_profile(k, i), self.profile(i));
+                let still = v.mods.immobile;
                 c.tooltip(
                     r,
                     k.label(),
                     vec![
-                        format!(
-                            "{} dice at {} before defense",
-                            f.attack_pool(k),
-                            k.difficulty(f, self.profile(i))
-                        ),
-                        format!(
-                            "{} {} damage dice{}",
-                            k.base_damage(f),
-                            k.enchanted_damage(f, self.profile(i), 1).label(),
-                            dice::damage_extras(k, f)
-                        ),
+                        if still {
+                            "Automatic hit".into()
+                        } else {
+                            let (n, at) = (f.attack_pool(k), k.difficulty(f, v));
+                            format!("{n} dice at {at} before defense")
+                        },
+                        if still {
+                            format!("Damage   {}", dice::one_hit(k, f, v))
+                        } else {
+                            format!(
+                                "{} {} damage dice{}",
+                                k.base_damage(f),
+                                k.enchanted_damage(f, v, 1).label(),
+                                dice::damage_extras(k, f)
+                            )
+                        },
                         if k.ranged() {
                             format!("{} cover penalty", self.profile(i).mods.cover)
                         } else {
@@ -1697,6 +1703,9 @@ impl Gate {
     }
     /// Any fallen member of the party ends the fight. Say whose fall it was.
     pub(super) fn defeat(&self) -> String {
+        if let Some(i) = self.lost_soul() {
+            return format!("{} is lost to the Beast", self.units[i].name());
+        }
         let fallen = self.units[..self.team()]
             .iter()
             .find(|u| !u.alive())

@@ -1,5 +1,6 @@
 //! The Sister Blades: one is thrown and an ally pulls it out.
 use super::*;
+use crate::gate::badges::tests::mark;
 use series::{Moment, Series};
 use vtm_game::rpg::dark_ages::Location;
 
@@ -290,6 +291,9 @@ fn in_a_tie_the_ally_has_the_dice_already() {
         // The wound waits for the end of the tie, the blade does not.
         assert!(g.pending_wounds() && memory(&g, 2).blade.is_none());
         assert_eq!(g.blade_in(2), me);
+        let told = mark(&g, 2, Item::SisterBlades.name()).unwrap();
+        let text = "A close hit by another ally deals 2 more damage dice";
+        assert_eq!(told, (text.to_string(), Lasts::Rounds(1)));
         assert_eq!(extra(&g, Attack::Strike, 2), Some(ROW));
         assert_eq!(lines(&g, single(Attack::Strike)), [PULL]);
         reloaded(&mut g);

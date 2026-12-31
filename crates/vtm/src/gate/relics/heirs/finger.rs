@@ -50,16 +50,18 @@ impl Part for Finger {
     }
 
     fn words(&self, g: &Gate, _: tactics::Plan, to: Option<usize>, out: &mut Vec<String>) {
-        if let Some(t) = to.filter(|&t| t >= g.team() && t < g.units.len())
-            && (0..g.team())
-                .any(|i| g.units[i].condition.relics.heirs.finger.mark == Some(g.units[t].key))
-        {
+        if to.is_some_and(|t| t >= g.team() && t < g.units.len() && g.finger_on(t)) {
             out.push("The finger points at this one.".into());
         }
     }
 }
 
 impl Gate {
+    /// The finger points at this foe.
+    pub(in crate::gate) fn finger_on(&self, foe: usize) -> bool {
+        let key = Some(self.units[foe].key);
+        (0..self.team()).any(|i| self.units[i].condition.relics.heirs.finger.mark == key)
+    }
     /// Death, surrender and escape all settle the wager, even when it was
     /// someone else's attack. Only the marked body can become a servant.
     pub(in crate::gate) fn first_to_fall(&mut self, h: &Handle, key: usize, body: bool, at: Pos) {

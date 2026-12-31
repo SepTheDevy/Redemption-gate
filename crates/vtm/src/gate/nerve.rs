@@ -1,11 +1,11 @@
-//! When an enemy has had enough. Losses, wounds and fire wear its nerve down, a
-//! leader steadies the others once, and whoever breaks runs, yields or goes
-//! wild. No dice: the player can see it coming.
+//! When an enemy has had enough. Losses and wounds wear its nerve down, animals
+//! shy from a torch, a leader steadies the others once, and whoever breaks
+//! runs, yields or goes wild. No dice: the player can see it coming.
 use super::*;
 use choice::{Act, Ask, Pick, Why};
 use instinct::Intent;
 
-/// Whoever dreads fire feels a torch this close.
+/// An animal feels a torch this close.
 const FLAME: f32 = 2. * METRE;
 /// Nobody catches a runner this far ahead.
 const CLEAR: f32 = 9. * METRE;
@@ -131,11 +131,6 @@ impl Unit {
         })
     }
 
-    /// Fire is the final death to vampires, and beasts know no better.
-    fn dreads_fire(&self) -> bool {
-        self.f.vampire || self.beast()
-    }
-
     /// With nowhere to run, the living ask for mercy.
     fn pleads(&self) -> bool {
         self.speaks() && !self.f.vampire
@@ -199,8 +194,9 @@ impl Gate {
             let hero = &self.units[t];
             hero.alive() && self.kit_bag(t).lit && distance(hero.at, u.at) <= FLAME
         };
-        let flame = u.dreads_fire()
-            && (u.condition.powers.magic.rites.burn > 0 || (0..self.team()).any(torch));
+        // A torch in a hand threatens nobody. Only an animal does not know it.
+        // The Lure of Flames wounds, and frightens nobody beyond that.
+        let flame = u.beast() && (0..self.team()).any(torch);
         u.condition.nerve.shock
             + hurt
             + u8::from(lost > 0 && lost >= left)
@@ -408,23 +404,84 @@ impl Gate {
         false
     }
 
-    /// The best way out within reach: far from every hero and, where possible,
-    /// out of their sight.
-    fn escape(&self, h: &Handle, who: usize) -> Option<Vec<Pos>> {
+    /// Whom somebody runs from: an enemy from the party, one of the party from
+    /// the foe whose fire it dreads.
+    fn pursuers(&self, who: usize) -> Vec<Pos> {
+        let team = self.team();
+        if who >= team {
+            let party = self.units[..team].iter().filter(|u| u.alive());
+            return party.map(|u| u.at).collect();
+        }
+        let threat = |i: usize| self.units[i].alive() && self.units[i].engaged;
+        let cause = self.units[who].condition.beast.cause();
+        match cause.filter(|&i| i < self.units.len() && threat(i)) {
+            Some(i) => vec![self.units[i].at],
+            None => (team..self.units.len())
+                .filter(|&i| threat(i))
+                .map(|i| self.units[i].at)
+                .collect(),
+        }
+    }
+    /// An enemy outside the fight would notice somebody running past here.
+    fn rouses(&self, h: &Handle, at: Pos) -> bool {
+        self.units[self.team()..].iter().any(|u| {
+            let delta = [at[0] - u.at[0], at[1] - u.at[1]];
+            u.alive()
+                && !u.engaged
+                && !u.kind.neutral()
+                && u.detects_at(delta, distance(u.at, at), false, false)
+                && self.map.sight(h, at, u.at)
+        })
+    }
+    /// Somebody new would notice on the way, looked at every two metres.
+    fn rouses_on(&self, h: &Handle, from: Pos, route: &[Pos]) -> bool {
+        let steps = (nav::length(from, route) / (2. * METRE)).ceil().max(1.) as usize;
+        (1..=steps).any(|n| self.rouses(h, nav::along(from, route, 2. * METRE * n as f32)))
+    }
+    /// The best way out within reach: far from whoever is feared and, where
+    /// possible, out of their sight. Terror does not make one of the party
+    /// forget where the other enemies are: it keeps to ground it knows, then to
+    /// any where nobody new takes notice, and only then runs just anywhere.
+    pub(super) fn escape(&self, h: &Handle, who: usize) -> Option<Vec<Pos>> {
+        if who < self.team() {
+            let known = self.floors_seen();
+            let wary = self
+                .way_out(h, who, true, &|i| known.has(i))
+                .or_else(|| self.way_out(h, who, true, &|_| true));
+            if wary.is_some() {
+                return wary;
+            }
+        }
+        self.way_out(h, who, false, &|_| true)
+    }
+    fn way_out(
+        &self,
+        h: &Handle,
+        who: usize,
+        quiet: bool,
+        ground: &dyn Fn(usize) -> bool,
+    ) -> Option<Vec<Pos>> {
         let (from, far) = (self.units[who].at, self.remaining);
         if self.map.faces.is_empty() || far <= 0.5 {
             return None;
         }
-        let enough = self.nearest_hero(from) + METRE;
+        let behind = self.pursuers(who);
+        let clear = |at: Pos| {
+            behind
+                .iter()
+                .map(|&p| distance(p, at))
+                .fold(f32::INFINITY, f32::min)
+        };
+        let enough = clear(from) + METRE;
         let tree = self.map.tree(from);
         let mut places: Vec<(f32, Pos)> = Vec::new();
-        for (f, &cost) in self.map.faces.iter().zip(&tree.cost) {
-            if f.detached || f.locked || cost as f32 > 2. * far {
+        for (i, (f, &cost)) in self.map.faces.iter().zip(&tree.cost).enumerate() {
+            if f.detached || f.locked || cost as f32 > 2. * far || !ground(i) {
                 continue;
             }
             let corners = f.corners.iter().map(|&c| nav::mix(f.centre, c, 0.8));
             for p in std::iter::once(f.centre).chain(corners) {
-                let room = self.nearest_hero(p);
+                let room = clear(p);
                 if room >= enough {
                     places.push((room, p));
                 }
@@ -433,7 +490,8 @@ impl Gate {
         places.sort_by(|a, b| b.0.total_cmp(&a.0));
         let mut picks: Vec<Pos> = Vec::new();
         for (_, p) in places {
-            if picks.iter().all(|&q| distance(p, q) >= 3. * METRE) {
+            if picks.iter().all(|&q| distance(p, q) >= 3. * METRE) && !(quiet && self.rouses(h, p))
+            {
                 picks.push(p);
                 if picks.len() == 8 {
                     break;
@@ -449,15 +507,15 @@ impl Gate {
             let Some(&end) = route.last() else {
                 continue;
             };
-            let room = self.nearest_hero(end);
+            let room = clear(end);
             if room < enough
                 || self.taken(who, end, footing::ROOM)
                 || !self.clear_way(who, from, &route)
+                || quiet && self.rouses_on(h, from, &route)
             {
                 continue;
             }
-            let mut heroes = self.units[..self.team()].iter().filter(|u| u.alive());
-            let seen = heroes.any(|u| self.map.sight(h, u.at, end));
+            let seen = behind.iter().any(|&p| self.map.sight(h, p, end));
             let worth = room + if seen { 0. } else { 6. * METRE };
             if best.as_ref().is_none_or(|b| worth > b.0) {
                 best = Some((worth, route));

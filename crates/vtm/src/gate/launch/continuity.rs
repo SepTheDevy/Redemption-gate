@@ -3,6 +3,14 @@
 use super::*;
 use crate::gate::ui::window::Win;
 
+/// The choice that a fallen boss left opens by itself on the next frame.
+fn trophy_waits(g: &Gate) -> bool {
+    let mut piles = g.campaign.ground.iter();
+    piles.any(|p| {
+        let first = p.pieces.0.first();
+        p.one && p.here(&g.campaign) && first.is_some_and(|f| !g.shelf.offered.contains(&f.mark))
+    })
+}
 fn paused(g: &Gate) -> bool {
     g.panel == Panel::Menu || g.new_screen() && g.ui.windows.open(Win::Pause)
 }
@@ -553,9 +561,13 @@ impl Focus {
             }
             Some(Probe::Pause(_)) => {
                 return Err(format!(
-                    "Lost focus or advanced during pause in {}: {:?}",
+                    "Lost focus or advanced during pause in {}: {:?}, window {:?}, question {}, menu {}, typing {}",
                     g.campaign.title(),
-                    g.panel
+                    g.panel,
+                    g.ui.windows.front(),
+                    g.ui.ask.is_some(),
+                    g.ui.menu.is_some(),
+                    g.ui.focus.is_some(),
                 ));
             }
             None if self.pending.is_empty()
@@ -563,10 +575,12 @@ impl Focus {
                 || g.startup
                 || g.cinematic()
                 || g.story.threshold_ms > 0
-                || g.panel != Panel::World
+                || g.shown_panel() != Panel::World
+                || g.new_screen() && (g.ui.windows.any() || g.ui.ask.is_some())
                 || g.phase != Phase::Explore
                 || !g.ready()
-                || !g.action_free() =>
+                || !g.action_free()
+                || trophy_waits(g) =>
             {
                 return Ok(None);
             }

@@ -206,7 +206,7 @@ fn exploring_a_press_on_a_foe_starts_the_fight() {
     let mut p = Play::new(Phase::Explore, 200.);
     let aim = p.aim(FOE, NONE);
     assert!(matches!(aim.deed, Deed::Strike(_)), "{aim:?}");
-    assert!(aim.warn.iter().any(|w| w == "Starts a fight."));
+    assert_eq!(aim.warn, ["Starts a fight."], "no word of Humanity");
     p.press(FOE, NONE);
     assert!(p.until(6000, |g| g.phase != Phase::Explore), "{}", p.g.note);
 }

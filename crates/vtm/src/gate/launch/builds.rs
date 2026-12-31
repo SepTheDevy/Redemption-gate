@@ -117,7 +117,7 @@ impl Check {
         input: &mut Input,
         t: u32,
     ) -> Result<Option<String>, String> {
-        let (action, label) = match g.panel {
+        let (action, label) = match g.shown_panel() {
             Panel::Loot(i) if !self.shots.contains("find") => {
                 let Some(&(item, _)) = g.sites[i].loot.iter().find(|(i, _)| i.trade().is_some())
                 else {
@@ -139,14 +139,26 @@ impl Check {
                 else {
                     return Ok(None);
                 };
-                if zone(g, Action::Item(item)).is_none() {
+                if !g.new_screen() && zone(g, Action::Item(item)).is_none() {
                     return Ok(None);
                 }
                 (Action::Item(item), "compare-find")
             }
             _ => return Ok(None),
         };
-        let (x, y) = position(g, action)?;
+        let (x, y) = match action {
+            // The windows show the pieces in cells. Wait until this one is drawn.
+            Action::Take(Some(item)) | Action::Item(item) if g.new_screen() => {
+                let Ok(p) =
+                    visible_item(g, item, label == "find").and_then(|cell| script::place(g, &cell))
+                else {
+                    return Ok(None);
+                };
+                let (x, y) = g.layout().virtual_point(p);
+                (x.round() as i32, y.round() as i32)
+            }
+            _ => position(g, action)?,
+        };
         input.inject(Injection::MouseMove { x, y }, t);
         self.shots.insert(label.into());
         Ok(Some(label.into()))

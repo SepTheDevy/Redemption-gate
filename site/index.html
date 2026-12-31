@@ -23,7 +23,7 @@ window.giveUp = setTimeout(plainPage, 8000);
 addEventListener("error", function (event) { if (/\/js\//.test(event.filename || "")) plainPage(); });
 </script>
 <script nomodule>plainPage();</script>
-<script type="importmap">{"imports":{"./js/ankh.js":"./js/ankh.js?v=3982f01b","./js/app.js":"./js/app.js?v=e668fa70","./js/clips.js":"./js/clips.js?v=bc5cbcee","./js/fightview.js":"./js/fightview.js?v=106443b4","./js/how.js":"./js/how.js?v=87a4b3c2","./js/kit.js":"./js/kit.js?v=b84b49d3","./js/petals.js":"./js/petals.js?v=4731eb17","./js/play.js":"./js/play.js?v=8c2d6b68","./js/report.js":"./js/report.js?v=4c904a70","./js/road.js":"./js/road.js?v=cadc9225","./js/rules.js":"./js/rules.js?v=499a888b","./js/scenes.js":"./js/scenes.js?v=ca6299e0","./js/shaders.js":"./js/shaders.js?v=2ffcbf4c","./js/silver.js":"./js/silver.js?v=2de42140","./js/stage.js":"./js/stage.js?v=c2f506f3","./js/title.js":"./js/title.js?v=1b0f1df7","./js/words.js":"./js/words.js?v=feb0c664","./js/world.js":"./js/world.js?v=d5fd28a7"}}</script>
+<script type="importmap">{"imports":{"./js/ankh.js":"./js/ankh.js?v=3982f01b","./js/app.js":"./js/app.js?v=e668fa70","./js/clips.js":"./js/clips.js?v=bc5cbcee","./js/fightview.js":"./js/fightview.js?v=106443b4","./js/how.js":"./js/how.js?v=87a4b3c2","./js/kit.js":"./js/kit.js?v=b84b49d3","./js/petals.js":"./js/petals.js?v=4731eb17","./js/play.js":"./js/play.js?v=8c2d6b68","./js/report.js":"./js/report.js?v=4c904a70","./js/road.js":"./js/road.js?v=3003e9cb","./js/rules.js":"./js/rules.js?v=499a888b","./js/scenes.js":"./js/scenes.js?v=ca6299e0","./js/shaders.js":"./js/shaders.js?v=2ffcbf4c","./js/silver.js":"./js/silver.js?v=2de42140","./js/stage.js":"./js/stage.js?v=c2f506f3","./js/title.js":"./js/title.js?v=1b0f1df7","./js/words.js":"./js/words.js?v=feb0c664","./js/world.js":"./js/world.js?v=d5fd28a7"}}</script>
 <link rel="modulepreload" href="js/ankh.js?v=3982f01b">
 <link rel="modulepreload" href="js/app.js?v=e668fa70">
 <link rel="modulepreload" href="js/clips.js?v=bc5cbcee">
@@ -33,7 +33,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
 <link rel="modulepreload" href="js/petals.js?v=4731eb17">
 <link rel="modulepreload" href="js/play.js?v=8c2d6b68">
 <link rel="modulepreload" href="js/report.js?v=4c904a70">
-<link rel="modulepreload" href="js/road.js?v=cadc9225">
+<link rel="modulepreload" href="js/road.js?v=3003e9cb">
 <link rel="modulepreload" href="js/rules.js?v=499a888b">
 <link rel="modulepreload" href="js/scenes.js?v=ca6299e0">
 <link rel="modulepreload" href="js/shaders.js?v=2ffcbf4c">
@@ -44,7 +44,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
 <link rel="modulepreload" href="js/world.js?v=d5fd28a7">
 <link rel="preload" as="image" href="art/slab-s.webp" fetchpriority="high">
 <link rel="preload" as="image" href="art/title-stack.webp" fetchpriority="high">
-<script defer src="roadmap.js?v=2dfa28ec" fetchpriority="high"></script>
+<script defer src="roadmap.js?v=8e02c1e2" fetchpriority="high"></script>
 <script type="module" src="js/app.js?v=e668fa70" onerror="plainPage()"></script>
 </head>
 <body>
@@ -79,8 +79,8 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
         <a class="button main" href="#download"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg>Download for Windows</a>
         <a class="button" href="#play"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg>Play a turn here</a>
       </p>
-      <p class="small">Free mod · v<span data-version>1.2.0</span> · Requires the original game</p>
-      <a class="news" href="#roadmap/preview"><span class="pulse" aria-hidden="true"></span><span><b>1.2.0 is out</b> <span data-now>New game windows, a desktop launcher, party formations and boss rewards.</span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a>
+      <p class="small">Free mod · v<span data-version>1.3.0</span> · Requires the original game</p>
+      <a class="news" href="#roadmap/updates"><span class="pulse" aria-hidden="true"></span><span><b>1.3.0 is out</b> <span data-now>Restored cutscenes, Humanity, frenzy and three outfits per hero.</span></span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg></a>
     </div>
   </div>
   <div class="gates" aria-label="Five places in the game" role="group"></div>
@@ -368,7 +368,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
       <h2 id="roadmap-title"><img class="word" src="art/h/roadmap.svg" width="301" height="100" alt="Roadmap"></h2>
       <div class="tabs" role="tablist" aria-label="Roadmap" data-tabs="roadmap">
         <a role="tab" href="#roadmap" data-tab="pieces">Progress</a>
-        <a role="tab" href="#roadmap/preview" data-tab="preview">New in 1.2</a>
+        <a role="tab" href="#roadmap/preview" data-tab="preview">Screenshots</a>
         <a role="tab" href="#roadmap/next" data-tab="next">What’s next</a>
         <a role="tab" href="#roadmap/updates" data-tab="updates">Updates</a>
         <a role="tab" href="#roadmap/open" data-tab="open">Decisions</a>
@@ -376,13 +376,13 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
       <p class="small updated"></p>
     </div>
     <div class="panel" role="tabpanel" data-panel="pieces"><noscript><p>The roadmap is drawn with JavaScript. You can also <a class="link" href="https://github.com/SepTheDevy/Redemption-gate/blob/redemption-gate/site/roadmap.js">read it as plain text on GitHub</a>.</p></noscript></div>
-    <div class="panel" role="tabpanel" data-panel="preview" aria-label="New in version 1.2">
+    <div class="panel" role="tabpanel" data-panel="preview" aria-label="Screenshots from version 1.2">
       <div class="slab preview-notes">
         <div class="scroll">
-          <p class="preview-edition">Version 1.2.0 · Out now</p>
+          <p class="preview-edition">Screenshots from 1.2</p>
           <div class="preview-picks" role="group" aria-label="Choose a screenshot"></div>
           <div class="preview-caption" aria-live="polite"></div>
-          <a class="link" href="#roadmap/updates">Read the changes</a>
+          <a class="link" href="#roadmap/updates">What’s new in 1.3</a>
         </div>
       </div>
       <div class="preview-plates">
@@ -480,9 +480,9 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
         <a role="tab" href="#download/faq" data-tab="faq">Questions</a>
       </div>
     </div>
-    <p class="get"><a class="button main large" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span>Get version <span data-version>1.2.0</span><small>A ZIP on GitHub, for Windows 10 and 11</small></span></a>
+    <p class="get"><a class="button main large" href="https://github.com/SepTheDevy/Redemption-gate/releases/latest" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#i-down"/></svg><span>Get version <span data-version>1.3.0</span><small>A ZIP on GitHub, for Windows 10 and 11</small></span></a>
       <a class="link" href="https://github.com/SepTheDevy/Redemption-gate/releases" target="_blank" rel="noopener">All releases</a>
-      <a class="link" href="#roadmap/preview">New in 1.2</a></p>
+      <a class="link" href="#roadmap/updates">New in 1.3</a></p>
     <div class="panel scroll" role="tabpanel" data-panel="steps">
       <ol class="steps">
         <li><b>Install the original game</b> from Steam or GOG, in English.</li>
@@ -491,7 +491,7 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
         <li><b>Not found?</b> Press Browse and pick Vampire.exe, or drag your game folder onto the window.</li>
         <li><b>Press Set up &amp; play.</b> The first setup takes a few minutes. There is nothing else to install.</li>
       </ol>
-      <p class="note">Your original game is only read, never changed.</p>
+      <p class="note">Already on 1.2? Back up your saves, open the launcher and press Update. Your original game stays untouched.</p>
     </div>
     <div class="panel scroll" role="tabpanel" data-panel="needs">
       <dl class="needs">
@@ -510,9 +510,9 @@ addEventListener("error", function (event) { if (/\/js\//.test(event.filename ||
         <details name="faq"><summary>Is this official?</summary><p>No. It is a fan project.</p></details>
         <details name="faq"><summary>Is the game included?</summary><p>No. You need your own copy. No game files are included, and your original game is only read, never changed.</p></details>
         <details name="faq"><summary>Is it finished?</summary><p>You can play through to all three endings, but parts are still half done and some things break. The <a class="link" href="#roadmap">roadmap</a> says which.</p></details>
-        <details name="faq"><summary>Why does my game look different from these pictures?</summary><p>The <a class="link" href="#how/screen">screen guide</a> was made with 1.1. See <a class="link" href="#roadmap/preview">New in 1.2</a> for the latest windows. The world tour uses a free camera and optional HD textures. In play, unexplored areas stay dark.</p></details>
+        <details name="faq"><summary>Why does my game look different from these pictures?</summary><p>The <a class="link" href="#how/screen">screen guide</a> shows 1.1 and the <a class="link" href="#roadmap/preview">gallery</a> shows 1.2. The world tour uses a free camera and optional HD textures. In play, unexplored areas stay dark.</p></details>
         <details name="faq"><summary>Does it run on Mac or Linux?</summary><p>The installer is for Windows. The turn-based game has only been played on Windows.</p></details>
-        <details name="faq"><summary>How do I get the new launcher?</summary><p>It comes with <a class="link" href="#roadmap/preview">version 1.2.0</a>. Download the ZIP, extract it and run Redemption Gate.exe once. The full launcher uses WebView2. Without it, you get a basic window.</p></details>
+        <details name="faq"><summary>How do I get the launcher?</summary><p>Download the <a class="link" href="#download">Windows ZIP</a>, extract it and run Redemption Gate.exe once. The full launcher uses WebView2. Without it, you get a basic window.</p></details>
         <details name="faq"><summary>How do I update or uninstall?</summary><p>On 1.1, close the game and run the EXE from the newer release. From 1.2 onward the launcher checks GitHub at startup. Press Update to download, verify and install a newer public version. Your saves stay. To uninstall, back up your saves, delete the two shortcuts, then delete %LOCALAPPDATA%\Redemption Gate.</p></details>
         <details name="faq"><summary>Something went wrong</summary><p>Press Repair in the launcher to rebuild the game files, and Setup log to see which step failed. Then <a class="link" href="#report/bug">report it</a>. The log can contain folder names from your PC, so read it before you share it.</p></details>
         <details name="faq"><summary>Can I change the keys?</summary><p>Yes. Press F11 in the game.</p></details>

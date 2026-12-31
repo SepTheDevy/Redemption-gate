@@ -5,6 +5,19 @@ use vtm_game::services::thing::Movement;
 
 const END: u32 = 27_500;
 const CUTS: [u32; 7] = [0, 8000, 11_000, 15_000, 16_000, 20_000, 21_500];
+/// Each new picture of the nightmare comes with a beat of darkness.
+const BEATS: [u32; 3] = [8000, 11_000, 15_000];
+const BEAT: u32 = 500;
+
+/// How dark the dream is, from 0 to 255: it opens from black, and blinks at every beat.
+pub(in crate::gate) fn darkness(now: u32) -> u32 {
+    let opening = 3000u32.saturating_sub(now) * 255 / 3000;
+    let blink = |at: &u32| {
+        let since = now.checked_sub(*at).filter(|t| *t < BEAT)?;
+        Some((BEAT / 2 - since.abs_diff(BEAT / 2)) * 255 / (BEAT / 2))
+    };
+    opening.max(BEATS.iter().find_map(blink).unwrap_or(0))
+}
 
 fn cuts(old: u32, now: u32) -> impl Iterator<Item = u32> {
     CUTS.into_iter()
@@ -73,6 +86,10 @@ impl Gate {
         let meeting = Movement::frame(h, anezka, 2);
         if !skip && now < END {
             for cut in cuts(old, now) {
+                if BEATS.contains(&cut) {
+                    let at = Movement::position(h, anezka);
+                    self.opening_sound("blood_drain_fast_lp", at, 0.26);
+                }
                 let ok = match cut {
                     0 => {
                         self.stop(h);
@@ -91,7 +108,6 @@ impl Gate {
                         pose(h, anezka, start.position, start.angles);
                         Self::cast_motion(h, anezka, "run", true);
                         self.opening_sound("thunder_01", start.position, 0.4);
-                        self.opening_sound("blood_drain_fast_lp", start.position, 0.26);
                         camera(h, "Nightmare.ncp", 190.)
                     }
                     11_000 => {
@@ -143,12 +159,16 @@ impl Gate {
             self.story.window_ms = now;
             return false;
         }
-        // Both exit paths put the speaker on the same mark and relinquish
-        // the two scripted poses before the first voiced line.
-        Animation::stop_action(h, hero);
-        Self::cast_motion(h, anezka, "stand", true);
-        pose(h, hero, search.position, search.angles);
+        // Both exit paths leave the speaker on the same mark. After the whole dream they
+        // are still searching, and the last picture stays for the one line that follows.
         self.story.window_ms = 0;
+        Self::cast_motion(h, anezka, "stand", true);
+        if !skip {
+            self.story.track = Some("ChrisSearch.ncp".into());
+            return true;
+        }
+        Animation::stop_action(h, hero);
+        pose(h, hero, search.position, search.angles);
         self.release_shot(h);
         true
     }
@@ -157,6 +177,16 @@ impl Gate {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_dream_blinks_and_never_stays_dark() {
+        assert_eq!(darkness(0), 255);
+        assert_eq!(darkness(5000), 0);
+        for at in BEATS {
+            assert_eq!(darkness(at + BEAT / 2), 255);
+            assert_eq!(darkness(at + BEAT), 0);
+        }
+        assert_eq!(darkness(END), 0);
+    }
     #[test]
     fn a_slow_frame_never_drops_or_repeats_a_window_cut() {
         for dt in [1, 16, 333, 1000, 8200, END] {

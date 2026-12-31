@@ -321,6 +321,8 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
     var close=0.;
     var walk=lamps_near(start);
     for(var j=lamp_next(&walk);j>=0;j=lamp_next(&walk)){
+        let kept=lamp_for_faces(j);
+        if kept && !someone {continue;}
         let to=lamps.list[j].at-p;
         let d2=dot(to,to);
         let fade=lamp_fade(j,d2);
@@ -330,6 +332,8 @@ fn bare_ground(uv:vec2f,z:f32,mist:vec4f,moon:vec3f)->vec3f{
         let came=fade*lamp_aim(j,-l);
         breath+=min(came,1.)*lamps.list[j].breath*.7;
         var light=lamps.list[j].light;
+        // Whoever is well lit already needs none of it.
+        if kept {light*=1.-smoothstep(.06,.42,level);}
         // The glass of a lantern and whatever else stands within the flame.
         lit+=light*exp2(-d2/252.)*(.06+.94*smoothstep(.1,.4,luma));
         let beside=exp2(-d2/4900.);

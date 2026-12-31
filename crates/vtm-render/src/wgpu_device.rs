@@ -28,6 +28,7 @@ mod air;
 mod ask;
 mod atmosphere;
 mod bounce;
+mod cinema;
 mod glow;
 mod lamps;
 mod later;
@@ -4793,6 +4794,7 @@ impl RenderDevice for WgpuDevice {
             gbuffer: self.recorded_gbuffer(),
             traced: self.rt_surface != RtSurface::None,
             surface: d.surface.is_some(),
+            figure: d.surface.is_some_and(|s| s.figure),
         };
         let Some(key) = FastKey::of(&self.state, bound, self.dlss.is_some(), shown) else {
             return false;

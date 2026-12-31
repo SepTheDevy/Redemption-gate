@@ -1,4 +1,5 @@
 use super::*;
+use crate::gate::badges::tests::mark;
 use crate::gate::relics::tests::{Script, fight, logged, probe};
 use crate::gate::resume::tests::reloaded;
 
@@ -87,22 +88,33 @@ fn the_knot_follows_the_foe_through_a_save_and_a_change_of_lead() {
     g.relic_rolled(2, Attack::Strike, true);
     assert_eq!(g.sworn_to(2), Some(Person::Christof));
     assert_eq!(pool(&g) + 2, before);
+    // Both ends of the knot can be read, whoever leads.
+    let marks = |g: &Gate| [0, 1, 2, 3].map(|i| mark(g, i, "Anezka's Knot").map(|m| m.0));
+    let sworn = g.log_name(2);
+    let bound = Some(format!("2 fewer attack dice against anyone but {sworn}"));
+    let foe = Some("Goes for Christof alone".to_string());
+    assert_eq!(marks(&g), [bound.clone(), None, foe.clone(), None]);
     reloaded(&mut g);
     g.take_control(1);
+    assert_eq!(marks(&g), [None, bound, foe, None]);
     assert_eq!(g.sworn_to(2), Some(Person::Christof));
     let mut b = wound(0, 2);
     b.killed = true;
     Knot.settled(&mut g, &h, &b);
     assert_eq!(g.sworn_to(2), None);
     assert_eq!(g.deeds(Item::Knot), 1);
+    assert_eq!(marks(&g), [const { None }; 4]);
 }
 
 #[test]
 fn the_finger_raises_only_its_first_mark_and_dismisses_it_afterwards() {
     for falls in [2, 3] {
         let (mut g, h) = bearer(Item::Finger);
+        assert_eq!(mark(&g, 2, "The Sire's Finger"), None);
         g.relic_round();
         assert!(logged(&g, "points at"));
+        let marked = [2, 3].map(|i| mark(&g, i, "The Sire's Finger").is_some());
+        assert_eq!(marked, [true, false]);
         let k = g.units[falls].key;
         let at = g.units[falls].at;
         g.campaign.level_mut().defeated.push(k);
@@ -183,10 +195,19 @@ fn the_jacket_exposes_the_nearer_ally_until_pink_acts() {
     let (mut g, h) = bearer(Item::Jacket);
     g.units[1].at = [0.; 3];
     g.units[2].at = [0., -2. * METRE, 0.];
+    let title = "Pink's Jacket";
+    let guard = Defense::Dodge(0);
+    let dodge = |g: &Gate| g.defending(2, 1, guard).defense_pool(guard);
+    let free = dodge(&g);
+    assert_eq!(mark(&g, 1, title), None);
     Jacket.rolled(&mut g, 2, Attack::Shot, true);
     assert!(g.jacket_penalty(1));
+    let told = "One defense die fewer until Pink acts".to_string();
+    assert_eq!(mark(&g, 1, title), Some((told, Lasts::Unsaid)));
+    assert_eq!(dodge(&g) + 1, free);
     Jacket.begins(&mut g, 0);
     assert!(!g.jacket_penalty(1));
+    assert_eq!((mark(&g, 1, title), dodge(&g)), (None, free));
     g.campaign.growth(Item::Jacket).deeds = 3;
     assert_eq!(g.jacket_guard(2, 0), Some(1));
     Jacket.settled(&mut g, &h, &wound(2, 1));
@@ -204,8 +225,21 @@ fn the_pelt_preserves_a_walk_and_rewards_breaking_contact() {
     assert!(g.walks_on());
     assert_eq!(g.remaining, 4. * METRE);
     g.units[HERO].at = [-4. * METRE, 0., 0.];
+    let title = "The Grey Pelt";
+    assert_eq!(mark(&g, 2, title), None, "the turn is not over");
+    let walked = g.units[HERO].condition.relics.heirs.pelt.clone();
     Pelt.turn_over(&mut g, HERO, Turn::Regular);
     assert_eq!(g.deeds(Item::Pelt), 1);
+    assert_eq!(mark(&g, 2, title), None, "the pelt has yet to learn this");
+    // Once it has, Erik may come back for that foe with two more dice.
+    let growth = g.campaign.growth(Item::Pelt);
+    growth.deeds = Item::Pelt.story().unwrap().needs;
+    g.units[HERO].condition.relics.heirs.pelt = walked;
+    Pelt.turn_over(&mut g, HERO, Turn::Regular);
+    let name = g.units[HERO].name();
+    let told = format!("{name} has 2 more attack dice on the next attack against it");
+    assert_eq!(mark(&g, 2, title), Some((told, Lasts::Unsaid)));
+    assert_eq!(mark(&g, 3, title), None);
 }
 
 #[test]

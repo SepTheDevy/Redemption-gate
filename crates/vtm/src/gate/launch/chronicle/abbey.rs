@@ -100,9 +100,9 @@ impl JourneyAudit {
         if g.story.lift_ms > 0 {
             if self.skip {
                 press(input, Dik::ESCAPE, t);
-            } else if g.story.lift_ms > 3100 {
+            } else if g.story.lift_ms > 9600 {
                 return Ok(self.frame("landing"));
-            } else if g.story.lift_ms > 1540 {
+            } else if g.story.lift_ms > 4800 {
                 return Ok(self.frame("lift"));
             }
             return Ok(None);
@@ -110,9 +110,9 @@ impl JourneyAudit {
         if g.story.skiff_ms > 0 {
             if self.skip {
                 press(input, Dik::ESCAPE, t)
-            } else if g.story.skiff_ms > 2500 {
+            } else if g.story.skiff_ms > 24_500 {
                 return Ok(self.frame("gator"));
-            } else if g.story.skiff_ms > 930 {
+            } else if g.story.skiff_ms > 10_000 {
                 return Ok(self.frame("crossing"));
             }
             return Ok(None);
@@ -326,7 +326,9 @@ impl JourneyAudit {
         };
         let s = &c.journey.story;
         let f = s.floor(i);
-        if g.units.iter().skip(g.team()).filter(|u| u.alive()).count() + f.defeated.len()
+        if g.units.iter().skip(g.team()).filter(|u| u.alive()).count()
+            + f.defeated.len()
+            + c.waiting()
             != c.population()
         {
             return Err(format!(

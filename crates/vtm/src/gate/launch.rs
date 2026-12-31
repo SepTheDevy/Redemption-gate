@@ -619,7 +619,8 @@ pub fn launch(args: &[String]) -> Result<(), String> {
             + if g.campaign.population() == 0 {
                 0
             } else {
-                g.campaign.level().defeated.len()
+                // Some only step out in their scenes.
+                g.campaign.level().defeated.len() + g.campaign.waiting()
             }
             != g.campaign.population() + g.team()
         {
@@ -946,6 +947,10 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                         let checkpoint_changed = c.journey != g.checkpoint.journey
                             && loaded.journey != g.checkpoint.journey;
                         let mut expected = loaded.journey;
+                        if expected.room == prague::Room::Place(63) {
+                            // The first morning in Prague is told as soon as the room opens.
+                            expected.story.marks.insert(prague::MORNING);
+                        }
                         let mut placed = g.checkpoint.party.clone();
                         for (member, old) in placed.others.iter_mut().zip(&c.party.others) {
                             // A new companion receives a navigable place in the formation at first load.
@@ -1214,7 +1219,8 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                     if held > 0 && held < HOLD_FRAMES {
                         return Err("Lost the incoming attack before a defense was chosen".into());
                     }
-                    shot = test.step(g, &mut eng.core.input, tick, movie.is_some())?;
+                    let handle = eng.hooks.game.live().ok_or("Missing mine world")?;
+                    shot = test.step(g, &handle, &mut eng.core.input, tick, movie.is_some())?;
                 }
                 if sweep_test {
                     if sweep_tick.is_none()
@@ -1436,6 +1442,9 @@ pub fn launch(args: &[String]) -> Result<(), String> {
         println!("{spent}");
     }
     if let Some(s) = script {
+        if sound_trace {
+            recorded_audio.save("mines-mix")?;
+        }
         return s.finish();
     }
     if log_probe.is_some_and(|p| !p.complete) {
@@ -1519,6 +1528,12 @@ struct Check {
     saved: Option<(Vec<u8>, bool)>,
     restored: [bool; 3],
     looting: Option<(u8, usize)>,
+    /// A find that no sign on the map leads to: walk there in the world.
+    direct: Option<usize>,
+    tried: std::collections::BTreeSet<(u8, usize)>,
+    /// Where the hero stood while looking for a place, what was seen by then,
+    /// and how often in a row.
+    waiting: (Pos, usize, u32),
     compared: bool,
     targeted: bool,
     sword_check: Option<(usize, Vec<u8>, u8)>,
@@ -1609,8 +1624,14 @@ impl Check {
         }
         if self.frames > 55000 || self.retries > 30 || self.stalls > 240 || g.round > 70 {
             return Err(format!(
-                "Test stalled at {:?}, {} {:?} / {} / {:?} / {} / {} / {:?}, {:?}, menu {:?}, armed {:?}, acted {}, shots {:?}",
+                "Test stalled at {:?}, near {:?}, {} {:?} / {} / {:?} / {} / {} / {:?}, {:?}, menu {:?}, armed {:?}, acted {}, shots {:?}",
                 g.hero().at,
+                match g.shown_panel() {
+                    Panel::Loot(i) => Some(i),
+                    _ => g.nearby(),
+                }
+                .and_then(|i| g.sites.get(i))
+                .map(|s| (s.key, s.kind, s.used, s.container, s.loot.clone())),
                 g.campaign.title(),
                 g.phase,
                 g.note,
@@ -1784,6 +1805,7 @@ impl Check {
     fn step(
         &mut self,
         g: &mut Gate,
+        h: &Handle,
         input: &mut Input,
         t: u32,
         movie: bool,
@@ -1793,6 +1815,11 @@ impl Check {
         if g.waiting_for_results() || waiting_for_paint(g) {
             self.redraw = true;
             return Ok(None);
+        }
+        if let Some(name) = trophy_shown(g)
+            && self.shots.insert(name.clone())
+        {
+            return Ok(Some(name));
         }
         if keep_trophy(g, input, t)? {
             self.redraw = true;
@@ -1890,7 +1917,7 @@ impl Check {
                 && self.shots.contains("victory")
                 && self.delay == 0)
         {
-            self.return_trip(g, input, t)?;
+            self.return_trip(g, h, input, t)?;
             return Ok(None);
         }
         let f = g.campaign.floor;
@@ -1962,6 +1989,17 @@ impl Check {
                 return cache.step(g, input, t);
             }
             cache.witness(g)?;
+        }
+        // This player never holds the Beast back.
+        if g.beast_rides() {
+            if g.beast_asks() {
+                self.redraw = true;
+                if self.shots.insert("frenzy".into()) {
+                    return Ok(Some("frenzy".into()));
+                }
+                keypress(g, input, Bind::End, t);
+            }
+            return Ok(None);
         }
         self.gear_log(g);
         if let Some(label) = self.show_find(g, input, t)? {
@@ -2384,6 +2422,7 @@ impl Check {
             return Ok(None);
         }
         let key = match g.shown_panel() {
+            Panel::Loot(i) if g.sites[i].used => Some(Dik::ESCAPE),
             Panel::Loot(_) => Some(Dik::SPACE),
             Panel::Victory => None,
             Panel::Inventory | Panel::Map | Panel::Journal | Panel::Log => Some(Dik::ESCAPE),
@@ -2886,6 +2925,17 @@ fn choose_save(g: &Gate, input: &mut Input, index: usize, t: u32) -> Result<bool
 
 /// Choose through the same cell a player would use. The first paint after
 /// opening, and the last paint after taking one, can have an empty grid.
+/// The name for a picture of the three rewards, once they are painted.
+fn trophy_shown(g: &Gate) -> Option<String> {
+    let Panel::Loot(i) = g.shown_panel() else {
+        return None;
+    };
+    let site = g.sites.get(i)?;
+    let first = g.campaign.trophy_at(site.at)?.pieces.0.first()?;
+    let ready = g.new_screen() && visible_item(g, first.item, true).is_ok();
+    ready.then(|| format!("reward-{:?}", first.item).to_lowercase())
+}
+
 fn keep_trophy(g: &mut Gate, input: &mut Input, t: u32) -> Result<bool, String> {
     let Panel::Loot(i) = g.shown_panel() else {
         return Ok(false);
@@ -2909,6 +2959,54 @@ fn keep_trophy(g: &mut Gate, input: &mut Input, t: u32) -> Result<bool, String> 
     }
     click_action(g, input, Action::Take(Some(item)), t)?;
     Ok(true)
+}
+
+/// What keeps the floor under a find off the map: how much ground around it
+/// nobody has seen, and whether it can be seen from the known ground next to it.
+fn unlisted(g: &Gate, h: &Handle, cell: usize) -> String {
+    let seen = g.floors_seen();
+    let mut dark = vec![cell];
+    let mut edge = vec![];
+    let mut k = 0;
+    while let Some(&i) = dark.get(k) {
+        k += 1;
+        for (j, ..) in g.map.links(i) {
+            if seen.has(j) {
+                edge.push((i, j));
+            } else if !dark.contains(&j) {
+                dark.push(j);
+            }
+        }
+    }
+    let area = |i: usize| {
+        let c = &g.map.faces[i].corners;
+        let next = c.iter().cycle().skip(1);
+        let twice: f32 = c
+            .iter()
+            .zip(next)
+            .map(|(a, b)| a[0] * b[1] - b[0] * a[1])
+            .sum();
+        twice.abs() / 2. / METRE / METRE
+    };
+    let of = |i: usize| g.map.faces[i].centre;
+    let views: Vec<_> = edge
+        .iter()
+        .map(|&(i, j)| {
+            (
+                i,
+                j,
+                g.map.sight(h, of(j), of(i)),
+                distance(of(i), of(j)) / METRE,
+            )
+        })
+        .take(6)
+        .collect();
+    format!(
+        "Floor {cell} is {:.1} square metres. {} dark floors, {:.1} square metres. Views {views:?}",
+        area(cell),
+        dark.len(),
+        dark.iter().map(|&i| area(i)).sum::<f32>()
+    )
 }
 
 fn waiting_for_paint(g: &Gate) -> bool {
@@ -3708,7 +3806,13 @@ impl Check {
         self.probe += 1;
         Ok((!name.is_empty()).then(|| name.into()))
     }
-    fn return_trip(&mut self, g: &mut Gate, input: &mut Input, t: u32) -> Result<(), String> {
+    fn return_trip(
+        &mut self,
+        g: &mut Gate,
+        h: &Handle,
+        input: &mut Input,
+        t: u32,
+    ) -> Result<(), String> {
         // Every floor builds a fresh Gate. Clear the remaining caches
         // with "Send to storage" across the whole verification route.
         if g.new_screen() {
@@ -3724,9 +3828,15 @@ impl Check {
         }
         // Leaving the crypt finds the amulet first. The voice plays, Space
         // skips it, and the hero takes the passage without a second click.
+        // The dead knight's shield in the second mine has a line of its own.
         if let Some(talk) = &g.story.talk {
-            use prague::dialogue::Cue::SaintJude;
-            if talk.cue != SaintJude || self.post != 2 || !talk.voiced && !talk.delay {
+            use prague::dialogue::Cue::{SaintJude, Shield};
+            let expected = match talk.cue {
+                SaintJude => self.post == 2,
+                Shield => g.campaign.floor == 2,
+                _ => false,
+            };
+            if !expected || !talk.voiced && !talk.delay {
                 return Err(format!("Unexpected or silent dialogue {:?}", talk.cue));
             }
             if !talk.delay {
@@ -3788,36 +3898,62 @@ impl Check {
             ));
         }
         if g.shown_panel() == Panel::World {
+            if let Some(key) = self.direct.take()
+                && let Some(site) = g.sites.iter().position(|s| s.key == key)
+            {
+                if g.sites[site].kind == SiteKind::Loot {
+                    self.looting = Some((floor, key));
+                } else {
+                    self.post += 1;
+                }
+                g.use_site(h, site);
+                return Ok(());
+            }
             press(input, Dik::M, t);
             self.redraw = true;
             return Ok(());
         }
-        if let Some((site, s)) = g
-            .sites
-            .iter()
-            .enumerate()
-            .filter(|(_, s)| {
-                s.kind == SiteKind::Loot && !s.used && (!g.new_screen() || g.has_seen(s.cell))
-            })
-            .min_by_key(|(_, s)| distance(g.hero().at, s.at) as i32)
-        {
+        // The new map only lists what somebody has seen. Go to those chests
+        // first, then explore towards the others as a player would.
+        let seen = |s: &Site| !g.new_screen() || g.has_seen(s.cell);
+        let mut chests: Vec<usize> = (0..g.sites.len())
+            .filter(|&i| g.sites[i].kind == SiteKind::Loot && !g.sites[i].used)
+            .collect();
+        chests.sort_by_key(|&i| {
+            let s = &g.sites[i];
+            (!seen(s), distance(g.hero().at, s.at) as i32)
+        });
+        let map = g.shown_panel() == Panel::Map;
+        let next = chests.iter().copied().find(|&i| {
+            let s = &g.sites[i];
+            seen(s) || !map || ui::windows::parts::map::explore_towards(g, s.at).is_some()
+        });
+        if let Some(site) = next {
+            let key = g.sites[site].key;
             if map_site(g, input, site, t)? {
-                self.looting = Some((floor, s.key));
+                self.looting = Some((floor, key));
             } else {
-                if self.frames.is_multiple_of(64) {
-                    println!(
-                        "Seeking {} #{} on {} at {:?}, map {:?}, route {:?}, panel {:?}.",
-                        s.name,
-                        s.key,
-                        floor,
-                        s.at,
-                        ui::windows::parts::map::destinations(g, Action::Site(site)),
-                        ui::windows::parts::map::explore_towards(g, s.at),
-                        g.shown_panel()
-                    );
-                }
-                self.redraw = true;
+                self.seeking(g, site)?;
             }
+            return Ok(());
+        }
+        let ways = g.map.tree(g.hero().at);
+        if map
+            && let Some(s) = chests
+                .iter()
+                .map(|&i| &g.sites[i])
+                .find(|s| ways.cost[s.cell] != u32::MAX && !self.tried.contains(&(floor, s.key)))
+        {
+            println!(
+                "{} #{} on level {floor} is not on the map. {}",
+                s.name,
+                s.key,
+                unlisted(g, h, s.cell)
+            );
+            self.tried.insert((floor, s.key));
+            self.direct = Some(s.key);
+            press(input, Dik::ESCAPE, t);
+            self.redraw = true;
             return Ok(());
         }
         let site = g
@@ -3825,10 +3961,70 @@ impl Check {
             .iter()
             .position(|s| s.key == index)
             .ok_or("Passage missing on return trip")?;
+        // Stairs in the dark are not on the map. Whoever stands beside them
+        // clicks them in the world.
+        let s = &g.sites[site];
+        if map
+            && !seen(s)
+            && ui::windows::parts::map::explore_towards(g, s.at).is_none()
+            && ways.cost[s.cell] != u32::MAX
+            && self.tried.insert((floor, s.key))
+        {
+            println!("{} is not on the map. {}", s.name, unlisted(g, h, s.cell));
+            self.direct = Some(s.key);
+            press(input, Dik::ESCAPE, t);
+            self.redraw = true;
+            return Ok(());
+        }
         if map_site(g, input, site, t)? {
+            for s in chests.iter().map(|&i| &g.sites[i]) {
+                let cost = g.map.tree(g.hero().at).cost[s.cell];
+                println!(
+                    "Left {} #{} on level {floor} at {:?}. No way on the map leads there. Way {}, dry {}.",
+                    s.name,
+                    s.key,
+                    s.at,
+                    if cost == u32::MAX { "shut" } else { "open" },
+                    !g.map.flood(s.cell)
+                );
+            }
             self.post += 1;
         } else {
-            self.redraw = true;
+            self.seeking(g, site)?;
+        }
+        Ok(())
+    }
+    /// The map has to scroll or the hero has to explore before the click.
+    /// Say so now and then, so a run that goes nowhere names its goal.
+    fn seeking(&mut self, g: &Gate, site: usize) -> Result<(), String> {
+        use ui::windows::parts::map;
+        /// Longer than scrolling the longest list from end to end.
+        const PATIENCE: u32 = 1200;
+        self.redraw = true;
+        let s = &g.sites[site];
+        let (at, seen) = (g.hero().at, g.floors_seen().count());
+        let same = (self.waiting.0, self.waiting.1) == (at, seen);
+        self.waiting = (at, seen, if same { self.waiting.2 + 1 } else { 0 });
+        if self.waiting.2 > PATIENCE {
+            return Err(format!(
+                "Stuck at {at:?} on the way to {} #{} at {:?}. {:?}",
+                s.name, s.key, s.at, g.note
+            ));
+        }
+        if self.frames.is_multiple_of(64) {
+            println!(
+                "Seeking {} #{} on {} at {:?}, map {:?}, route {:?}, panel {:?}. Hero at {:?}, {} floors seen, {:?}.",
+                s.name,
+                s.key,
+                g.campaign.floor,
+                s.at,
+                map::destinations(g, Action::Site(site)),
+                map::explore_towards(g, s.at),
+                g.shown_panel(),
+                at,
+                seen,
+                g.note
+            );
         }
         Ok(())
     }

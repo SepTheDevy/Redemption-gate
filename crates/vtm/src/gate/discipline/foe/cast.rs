@@ -1,6 +1,7 @@
-//! DA20 pp.217–218, 236, 252, 268, 284, 297. V20 pp.171, 214.
-//! The party keeps control. Dominate and fear cost position or dice,
-//! never a player's entire turn. One point of Will can end any one effect.
+//! DA20 pp.217–218, 236, 252, 268, 284, 297, 357. V20 pp.171, 214.
+//! The party keeps control. Dominate and fear cost position or dice, never a
+//! player's entire turn. Only the Beast takes one, see [`frenzy`]. One point of
+//! Will can end any one effect.
 use super::*;
 
 /// A choice with no dice is not an action. This preparation consumes
@@ -98,6 +99,9 @@ impl Gate {
             Theft => (rating, 7, format!("Willpower {rating}")),
             _ => return None,
         };
+        // There is little mind left to master in a frenzy.
+        let wild = matches!(g, Command | Fear | Awe) && self.ridden(HERO);
+        let d = if wild { (d + 2).min(10) } else { d };
         let pool = if matches!(g, Flame | Theft) {
             n
         } else {

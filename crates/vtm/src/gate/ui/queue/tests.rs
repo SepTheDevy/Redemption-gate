@@ -106,31 +106,33 @@ fn the_rule_table() {
     use Class::*;
     use Verdict::*;
     let busy = [
-        Roaming, Moving, Casting, Closing, Striking, Spent, Landed, Loading, Warned, Others,
+        Roaming, Moving, Casting, Closing, Striking, Spent, Landed, Loading, Warned, Ridden, Others,
     ];
     let rows = [
-        (Free, [Go; 10]),
+        (Free, [Go; 11]),
         (
             Deed,
             [
-                Halt, Keep, Keep, Refuse, Refuse, Refuse, Keep, Refuse, Keep, Refuse,
+                Halt, Keep, Keep, Refuse, Refuse, Refuse, Keep, Refuse, Keep, Refuse, Refuse,
             ],
         ),
         (
             Walk,
             [
-                Go, Go, Keep, Go, Refuse, Refuse, Keep, Refuse, Refuse, Refuse,
+                Go, Go, Keep, Go, Refuse, Refuse, Keep, Refuse, Refuse, Refuse, Refuse,
             ],
         ),
         (
             Aside,
             [
-                Pause, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Refuse,
+                Pause, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Refuse, Refuse,
             ],
         ),
         (
             End,
-            [Go, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Refuse],
+            [
+                Go, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Keep, Go, Refuse,
+            ],
         ),
     ];
     for (class, expected) in rows {
@@ -190,6 +192,39 @@ fn a_turn_that_changes_hands_drops_the_command() {
     p.frames(1);
     assert!(!p.g.queue.waiting());
     assert_eq!(p.g.note, "Strike dropped. The turn has changed.");
+}
+
+#[test]
+fn a_turn_of_the_beast_takes_no_order_and_keeps_none() {
+    use frenzy::{RIDDEN, Spur, tests::loose};
+    let mut p = Play::new(Phase::Player);
+    loose(&mut p.g, Spur::Wound, 1);
+    assert!(p.g.beast_asks());
+    for a in [
+        Action::Attack(Attack::Strike),
+        Action::Move([-100., 60., 0.]),
+        Action::Target(1),
+        Action::Sprint,
+        Action::Defend(Defense::Dodge(0)),
+        Action::Item(Item::Flask),
+    ] {
+        p.g.note.clear();
+        p.click(a);
+        assert_eq!(p.g.note, RIDDEN, "{a:?}");
+        assert!(!p.g.queue.waiting() && p.g.walk.is_none() && p.g.pending.is_none());
+    }
+    // The question waits as long as the player wants.
+    p.frames(200);
+    assert!(p.g.beast_asks());
+    // The end key gives way. Whatever is pressed on the way to the foe changes
+    // nothing any more.
+    p.click(Action::End);
+    assert!(p.until(1_500, |g| g.walk.is_some()), "{}", p.g.note);
+    p.click(Action::End);
+    p.click(Action::Move([-100., 60., 0.]));
+    assert!(!p.g.queue.waiting());
+    assert!(p.until(4_000, swinging), "{}", p.g.note);
+    assert!(p.until(9_000, |g| g.turn != 0 || g.phase != Phase::Player));
 }
 
 #[test]

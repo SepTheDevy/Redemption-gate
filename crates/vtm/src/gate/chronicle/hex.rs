@@ -2,6 +2,9 @@
 //! Only the awakened gargoyle and challenged elder enter the combat roster.
 use super::*;
 
+/// The company comes out of a portal.
+const PORTAL: i32 = flags::VIENNA + 310;
+const ETRIUS: usize = 63;
 const WINGS: [(u8, usize, usize, u8); 3] =
     [(60, 156, 159, 1), (62, 296, 315, 2), (61, 311, 339, 4)];
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -220,6 +223,15 @@ impl Campaign {
         true
     }
 }
+/// While Erik fights the company as a gargoyle, Etrius looks on from the back of his chamber.
+fn etrius_watches(r: &mut Running) {
+    let Some(at) = r.sim.things[ETRIUS].track.get(1).map(|f| f.pos) else {
+        return;
+    };
+    world::place(r, ETRIUS, at.map(|v| v as f32));
+    r.sim.set_collide_type(ETRIUS, 0);
+}
+
 impl Gate {
     pub(in crate::gate) fn hex_scene(&self, r: &mut Running) {
         let s = &self.campaign.journey.story;
@@ -227,11 +239,15 @@ impl Gate {
         match self.campaign.journey.room {
             P(47) => r.gone[35] = a.hidden(47, 35),
             P(59) => {
-                r.gone[52] = a.open();
+                // The upper door melts away before it is gone.
+                r.gone[52] = a.open() && !self.story.originals.shows();
                 r.gone[56] = !a.fled || a.journal;
                 r.gone[63] = !a.chamber || a.fled;
                 for (j, (_, _, _, bit)) in WINGS.iter().enumerate() {
                     r.gone[59 + j] = a.inlaid & bit == 0;
+                }
+                if self.etrius_waits() {
+                    etrius_watches(r);
                 }
             }
             P(i @ 60..=62) => {
@@ -242,6 +258,19 @@ impl Gate {
                 }
             }
             _ => (),
+        }
+    }
+    fn etrius_waits(&self) -> bool {
+        let a = &self.campaign.journey.story.hex;
+        let dead = &self.campaign.journey.story.floor(59).defeated;
+        self.campaign.journey.room == P(59) && a.erik.is_some() && !a.duel && !dead.contains(&53)
+    }
+    /// Half of Etrius is not there while Erik fights for him.
+    pub(in crate::gate) fn etrius_fades(&self, h: &Handle) {
+        if self.etrius_waits()
+            && let Some(id) = h.run(|r, _| r.guid(ETRIUS))
+        {
+            vtm_game::services::thing::RenderModel::set_alpha(h, id, 0.6, 0.);
         }
     }
     pub(in crate::gate) fn finish_change(&mut self) {
@@ -263,6 +292,7 @@ impl Gate {
         if self.phase != Phase::Explore || self.cinematic() || self.reload.is_some() {
             return false;
         }
+        self.leave_portal();
         let a = &self.campaign.journey.story.hex;
         let near = |p| distance(self.hero().at, p) < 200.;
         let cue = match self.campaign.journey.room {
@@ -283,6 +313,41 @@ impl Gate {
         self.stop(h);
         self.story.queued = Some(cue);
         true
+    }
+    /// The shards go into the floor. With the last of them the upper door melts away.
+    fn inlay(&mut self, h: &Handle) {
+        let shown = self.room_answers(h, "HHX1_23_1", CLICKED, 58);
+        let a = &mut self.campaign.journey.story.hex;
+        a.inlaid = a.found;
+        let open = a.open();
+        self.map.faces[224].locked = !open;
+        h.run(|r, _| self.hex_scene(r));
+        if shown {
+            self.story.originals.then = Some(Then::Hex);
+        }
+        self.opening_sound("teleport_03", self.hero().at, 0.22);
+        self.story.seal_ms = 0;
+        self.note = self.campaign.objective().into();
+        self.save(false);
+    }
+    /// The portal of a wing hums for a moment before it takes the company back.
+    fn take_portal(&mut self, h: &Handle, i: u8, key: usize) {
+        self.campaign.journey.story.marks.insert(PORTAL);
+        let class = format!("HHX{}_23_1", i - 58);
+        let back = Then::Enter(P(59), 10);
+        if self.room_answers(h, &class, ("entered", "(III)V"), key) {
+            self.story.originals.then = Some(back);
+        } else {
+            self.opening_sound("teleport_02", self.hero().at, 0.22);
+            self.reload = Some(self.snapshot().enter(P(59), 10));
+        }
+    }
+    /// The portal is heard once more where the company comes out.
+    fn leave_portal(&mut self) {
+        let story = &mut self.campaign.journey.story;
+        if self.campaign.journey.room == P(59) && story.marks.remove(&PORTAL) {
+            self.opening_sound("teleport_04", self.hero().at, 0.22);
+        }
     }
     fn fail_seal(&mut self) {
         self.story.seal_ms = 880;
@@ -316,6 +381,7 @@ impl Gate {
                 self.hex_take(h, 35);
             }
             (58, Door(P(59))) if !a.accepted => self.fail_seal(),
+            (58, Door(P(59))) => return self.haus_gate_opens(h),
             (59, Event(54)) if !a.open() && !a.seal => self.start_talk(h, Cue::Arcanulum),
             (59, Event(54)) if !a.open() => self.fail_seal(),
             (59, Event(54)) => self.enter_chamber(h),
@@ -326,21 +392,7 @@ impl Gate {
                     self.fail_seal()
                 }
             }
-            (59, Event(58)) => {
-                let a = &mut self.campaign.journey.story.hex;
-                a.inlaid = a.found;
-                self.map.faces[224].locked = !a.open();
-                let open = a.open();
-                h.run(|r, _| self.hex_scene(r));
-                self.opening_sound(
-                    if open { "teleport_01" } else { "teleport_03" },
-                    self.hero().at,
-                    0.22,
-                );
-                self.story.seal_ms = 0;
-                self.note = self.campaign.objective().into();
-                self.save(false);
-            }
+            (59, Event(58)) => self.inlay(h),
             (59, Event(55)) if a.erik.is_some() && !a.reclaimed => {
                 let found: Vec<_> = a
                     .erik
@@ -379,8 +431,7 @@ impl Gate {
                         self.hex_take(h, item);
                     }
                 } else {
-                    self.opening_sound("teleport_02", self.hero().at, 0.22);
-                    self.reload = Some(self.snapshot().enter(P(59), 10));
+                    self.take_portal(h, i, k);
                 }
             }
             _ => return false,
@@ -410,7 +461,11 @@ impl Gate {
             Cue::Gargoyles => a.gargoyles = true,
             Cue::Virstania => a.virstania = true,
             Cue::EtriusFirst if a.chamber => {
-                self.story.change_ms = 1;
+                if self.story.originals.staged {
+                    self.finish_change();
+                } else {
+                    self.story.change_ms = 1;
+                }
                 return true;
             }
             Cue::EtriusNext if a.erik.is_some() => {

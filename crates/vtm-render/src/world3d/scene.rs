@@ -28,15 +28,13 @@ use super::motion::PrevPolygons;
 use super::projection::{CameraFrame, CameraRect, Lens, clip_coords};
 use crate::device::{
     self as dev, Argb, ClearFlags, DrawCall, FastDraw, FastPolys, FastVertex, Primitive,
-    RenderDevice, RenderState, RtSurface, StageState, TextureId, VertexFormat, Viewport,
+    RenderDevice, RenderState, RtSurface, StageState, TacticalSight, TextureId, VertexFormat,
+    Viewport,
 };
 use crate::surface::Surface;
 
 /// Bytes of one device vertex: position (16), diffuse (4) and two texture coordinate sets (16).
 pub const DEVICE_VERTEX_BYTES: usize = 36;
-
-/// Alpha reference of the alpha-tested modes.
-const ALPHA_REF: u32 = 128;
 
 /// The mode states that `DeviceModes::apply` reports as changed, except the fog ones (handled from the scene).
 const DEVICE_STATE_NAMES: [&str; 10] = [
@@ -90,6 +88,8 @@ pub struct SceneDraw {
     /// silhouette shadow's fans, 2 a light splat's fan): the scene pass does not issue it while the device draws with
     /// that step or a higher one on the fast path. 0: never replaced.
     pub replaced_at: u8,
+    /// Part of a thing that hangs on a wall. The tactical view opens it together with that wall.
+    pub hangs: bool,
 }
 
 /// The texture factor of draws that do not use it.
@@ -114,6 +114,7 @@ impl SceneDraw {
             rt: None,
             surface: None,
             replaced_at: 0,
+            hangs: false,
         }
     }
 
@@ -164,6 +165,22 @@ impl SceneDraw {
             (Class::World, _) => RtSurface::World,
             (Class::Model, Some(id)) => RtSurface::Thing((id & 0x00ff_ffff) as u32),
             _ => RtSurface::None,
+        }
+    }
+
+    /// What the draw takes of the tactical view. The level opens in front of the leader and everything
+    /// far from them turns grey. Things stay whole, except those that hang on a wall: a tapestry without
+    /// its wall would cover the leader.
+    fn seen_through(&self, sight: TacticalSight) -> TacticalSight {
+        let whole = TacticalSight {
+            focus: [sight.focus[0], sight.focus[1], sight.focus[2], 0.],
+            ..sight
+        };
+        match self.class {
+            Class::World | Class::Transparent | Class::Fan | Class::Shadow => sight,
+            Class::Model | Class::ModelTint if self.hangs => sight,
+            Class::Model | Class::ModelTint | Class::Particle => whole,
+            _ => TacticalSight::default(),
         }
     }
 
@@ -312,7 +329,7 @@ pub struct SceneScratch {
     /// The world view's draws take the fast path where they can: off, every
     /// draw is drawn exactly as before.
     fast: bool,
-    pub sight: crate::device::TacticalSight,
+    pub sight: TacticalSight,
     /// A fast draw's polygon numbers when they are not one range.
     selection: Vec<u32>,
     /// The level geometry converted for the device (once per location).
@@ -608,14 +625,8 @@ fn render_view<D: RenderDevice + ?Sized>(
             );
             set_draw_state(device, view, draw, mode, &mut modes, &mut tfactor)?;
             device.rt_surface(draw.rt_surface());
-            let mut layer = *sight;
-            match draw.class {
-                Class::World | Class::Transparent | Class::Fan | Class::Shadow => {}
-                Class::Model | Class::ModelTint | Class::Particle => layer.focus[3] = 0.,
-                _ => layer = Default::default(),
-            }
             let fd = FastDraw {
-                sight: layer,
+                sight: draw.seen_through(*sight),
                 offset: [0.; 3],
                 world: 0,
                 polygons: FastPolys::Frame {
@@ -1467,9 +1478,9 @@ fn emit_device_states<'a, D: RenderDevice + ?Sized>(
                 }
             },
             "alpha_test" => {
-                device.set_render_state(RenderState::AlphaTestEnable(modes.alpha_test));
+                device.set_render_state(RenderState::AlphaTestEnable(modes.alpha_test.is_some()));
                 device.set_render_state(RenderState::AlphaFunc(dev::CmpFunc::Greater));
-                device.set_render_state(RenderState::AlphaRef(ALPHA_REF));
+                device.set_render_state(RenderState::AlphaRef(modes.alpha_test.unwrap_or(m::CUT)));
             }
             "zfunc" => device.set_render_state(RenderState::ZFunc(match modes.zfunc {
                 m::ZFunc::LessEqual => dev::CmpFunc::LessEqual,
@@ -1629,5 +1640,28 @@ mod tests {
         assert!(kept("solidglow").is_some_and(|s| s.glows && s.kind == stone.kind));
         let sky = SceneDraw::new(Class::Sky, "solidglow", [None, None], Polys::EMPTY);
         assert_eq!(sky.kept_surface(), None);
+    }
+
+    #[test]
+    fn a_tapestry_opens_with_its_wall_and_a_table_stays_whole() {
+        let sight = TacticalSight {
+            focus: [0., 300., -300., 250.],
+            actor: [0., 300., -300., 770.],
+        };
+        let taken = |class, hangs| {
+            let mut draw = SceneDraw::new(class, "rgb", [None, None], Polys::EMPTY);
+            draw.hangs = hangs;
+            draw.seen_through(sight)
+        };
+        // A point between the lens and the leader, on the wall as on what hangs there.
+        let hole = |s: TacticalSight| s.cut([0., 150., -150.], [0., 1., 0.]);
+        assert!(hole(taken(Class::World, false)));
+        for class in [Class::Model, Class::ModelTint] {
+            assert_eq!(taken(class, true), sight);
+            assert!(!hole(taken(class, false)));
+            assert_eq!(taken(class, false).actor, sight.actor);
+        }
+        assert!(!hole(taken(Class::Particle, false)));
+        assert_eq!(taken(Class::Sky, false), TacticalSight::default());
     }
 }

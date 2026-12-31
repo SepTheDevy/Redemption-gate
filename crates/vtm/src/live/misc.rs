@@ -583,21 +583,26 @@ impl ScriptSounds for Handle {
         }
         // `natives actor` rev 13 §4.3: `PlayVoice` for an actor is its spoken line (it starts whatever line plays).
         self.start_spoken_line(thing, ms);
-        // `lipsync` §1, §4: the voice's lip file (read when the sound is created) drives the speaker's mouth.
+        // `lipsync` §1, §4: the voice and its lip file (read when the sound is created) drive the speaker's mouth.
         let track = {
             let st = self.st();
             st.install
                 .as_ref()
                 .and_then(|i| super::conv::voice_lip_track(i, &voice.sound))
         };
-        self.start_lips(thing, track, h, None, ms);
+        let spoken = super::conv::LoadedVoice {
+            name: voice.sound,
+            track,
+            duration: ms,
+        };
+        self.start_speech(thing, h, &spoken);
         Some(ms as i32)
     }
 }
 
 impl Handle {
     /// The scene's music or ambient name and level, the values that apply until a script changes them.
-    fn scene_loop(&self, which: Loop) -> (String, f32) {
+    pub(crate) fn scene_loop(&self, which: Loop) -> (String, f32) {
         let playing_music = {
             let snd = self.0.sound.borrow();
             snd.as_ref()

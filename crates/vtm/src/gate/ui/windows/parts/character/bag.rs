@@ -1,6 +1,7 @@
 //! The page Bag: the figure with everything it wears, the numbers that change
 //! with it, and the bag. The grid, its tooltips, menu and drags come from the
-//! shared item windows. The list of a worn place is in `bag/fits.rs`.
+//! shared item windows. The list of a worn place is in `bag/fits.rs`, the three
+//! outfits are in `bag/outfits.rs`.
 use super::*;
 use crate::gate::{
     campaign,
@@ -10,8 +11,8 @@ use crate::gate::{
         gesture::Stage,
         look::{BAR, PITCH, left, plain, sign::Sign, strong, top},
         spot::{self, Grid, Point, Surface, Track},
-        tip::Row,
-        windows::{Deal, Fitting, paint},
+        tip::{Row, Tone},
+        windows::{Deal, Fitting, paint, tone_of},
     },
 };
 
@@ -21,6 +22,7 @@ use vtm_game::rpg::dark_ages;
 mod doll;
 mod facts;
 mod fits;
+pub(in crate::gate) mod outfits;
 pub(in crate::gate) use facts::level;
 pub(in crate::gate) mod recut;
 
@@ -35,7 +37,7 @@ const SHUT: Id = Id::Button(Button::Other(5103));
 /// Everything that lasts on the person, on the next page.
 const MORE: Id = Id::Button(Button::Other(5104));
 const ARROWS: Id = Id::Button(Button::Other(5105));
-/// The first of the numbers beside the figure.
+/// The first of the numbers beside the figure. The outfits lie before them.
 const NUMBERS: u16 = 5110;
 
 /// The least place for three columns side by side.
@@ -53,6 +55,7 @@ fn sees([from, to]: Point, y: f32, high: f32) -> bool {
 #[derive(Default)]
 pub struct State {
     facts: Option<facts::Facts>,
+    medals: Option<outfits::Medals>,
     /// The place whose list is open.
     open: Option<Slot>,
     /// Something was worn there in the last picture.
@@ -96,16 +99,35 @@ fn moment(g: &Gate) -> Moment {
 struct Trial {
     what: What,
     turn: u32,
-    slot: Slot,
+    /// The places that would change. Only an outfit shows what would lie there.
+    places: Vec<(Slot, Option<Shown>)>,
+    /// For the lists.
     numbers: Tried,
-    /// What the weapon would do: lethal or bashing.
-    kind: Option<&'static str>,
+    /// For the blade or the bare hands, and for the bow or the gun.
+    arms: [Option<Arm>; 2],
+}
+impl Trial {
+    fn place(&self, s: Slot) -> Option<Option<Shown>> {
+        self.places.iter().find(|x| x.0 == s).map(|x| x.1)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum What {
     Thing(Grid, spot::Key),
     /// A line of the open list.
     Line(usize),
+    Outfit(usize),
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Shown {
+    Thing(&'static str, Tone),
+    Nothing,
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Arm {
+    numbers: Tried,
+    /// What the weapon would do: lethal or bashing.
+    kind: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -117,10 +139,18 @@ pub enum Deed {
     Turn(f32),
     /// Five jewels of the first kind into one of the second.
     Recut(Person, inventory::Item, inventory::Item),
+    /// One of the three outfits goes on.
+    Dress(Person, u8),
+    /// What is worn is kept there.
+    Keep(Person, u8),
+    Forget(Person, u8),
 }
 impl Deed {
+    fn order(self) -> Does {
+        Does::Order(Order::Deed(super::super::Deed::Bag(self)))
+    }
     fn does(self) -> Vec<Does> {
-        vec![Does::Order(Order::Deed(super::super::Deed::Bag(self)))]
+        vec![self.order()]
     }
 }
 pub(in crate::gate) fn run(g: &mut Gate, h: &Handle, d: Deed) {
@@ -147,12 +177,33 @@ pub(in crate::gate) fn run(g: &mut Gate, h: &Handle, d: Deed) {
         }
         Deed::Turn(by) => g.turn_preview(by),
         Deed::Recut(who, gem, new) => recut::run(g, h, who, gem, new),
+        Deed::Dress(who, n) => {
+            let _ = g.wear_outfit(h, who, n.into());
+            g.items.stale();
+        }
+        Deed::Keep(who, n) => {
+            let _ = g.keep_outfit(who, n.into());
+        }
+        Deed::Forget(who, n) => {
+            let _ = g.forget_outfit(who, n.into());
+        }
     }
 }
 
 pub struct Own;
 impl Page for Own {
-    fn touch(&self, _: &Gate, s: &mut view::State, t: &Touch) -> Vec<Does> {
+    fn touch(&self, g: &Gate, s: &mut view::State, t: &Touch) -> Vec<Does> {
+        if let Some(n) = outfits::number(t.id) {
+            // The second click of a pair would only answer the first.
+            if t.kind != Kind::Click(1) {
+                return vec![];
+            }
+            let (who, at) = (s.windows.frame.who, n as u8);
+            return match g.campaign.wardrobe.get(who, n) {
+                Some(_) => Deed::Dress(who, at).does(),
+                None => Deed::Keep(who, at).does(),
+            };
+        }
         let mine = &mut s.windows.bag;
         match (t.kind, t.id) {
             (Kind::Click(1), Id::Worn(_, slot)) if t.mods == Mods::default() => {
@@ -177,6 +228,9 @@ impl Page for Own {
     }
     fn tip(&self, g: &Gate, s: &view::State, id: Id, long: bool) -> Option<Tip> {
         let mine = &s.windows.bag;
+        if let Some(n) = outfits::number(id) {
+            return mine.medals.as_ref()?.tip(n);
+        }
         match id {
             Id::Row(List::Fits, n) => {
                 let fits = mine.fits.as_ref()?;
@@ -198,6 +252,10 @@ impl Page for Own {
             id => mine.facts.as_ref()?.tip(id),
         }
     }
+    fn menu(&self, _: &Gate, s: &view::State, id: Id) -> Option<(String, Vec<Line>)> {
+        let n = outfits::number(id)?;
+        s.windows.bag.medals.as_ref()?.menu(n)
+    }
     fn load(&self, _: &Gate, _: &view::State, id: Id) -> Option<Load> {
         // The kit only keeps the pointer. `watch` turns the figure with it.
         (id == NICHE).then_some(Load::Old)
@@ -218,6 +276,7 @@ impl Page for Own {
         let who = s.windows.frame.who;
         let mine = &mut s.windows.bag;
         facts::Facts::renew(&mut mine.facts, g, who);
+        outfits::Medals::renew(&mut mine.medals, g, who);
         match mine.open {
             Some(slot) => fits::Fits::renew(&mut mine.fits, g, who, slot),
             None => mine.fits = None,
@@ -304,7 +363,11 @@ impl State {
                 _ => None,
             };
         }
-        match g.ui.hot?.0 {
+        let hot = g.ui.hot?.0;
+        if let Some(n) = outfits::number(hot) {
+            return Some(What::Outfit(n));
+        }
+        match hot {
             Id::Row(List::Fits, n) => Some(What::Line(n as usize)),
             Id::Cell(grid, n) => {
                 let key = g.items.list(grid)?.shown().get(usize::from(n))?;
@@ -315,6 +378,7 @@ impl State {
     }
     fn attempt(&self, g: &Gate, what: What, who: Person) -> Option<Trial> {
         let (item, slot, numbers) = match what {
+            What::Outfit(n) => return self.medals.as_ref()?.trial(g, n),
             What::Line(n) => {
                 let (item, numbers) = self.fits.as_ref()?.numbers(n)?;
                 (item, self.open?, numbers)
@@ -332,29 +396,41 @@ impl State {
                 (cell.item, slot, numbers)
             }
         };
+        // Everything else changes the weapon that is drawn.
+        let bow = match slot {
+            Slot::Main | Slot::Off => false,
+            Slot::Ranged => true,
+            _ => {
+                let bow = self.facts.as_ref().and_then(|f| f.bow.as_ref());
+                bow.is_some_and(|b| b.ready)
+            }
+        };
+        let kind = held(g, who, item).and_then(|b| harm(g, who, b, bow));
+        let arm = Some(Arm { numbers, kind });
         Some(Trial {
             what,
             turn: g.items.turn,
-            slot,
+            places: vec![(slot, None)],
             numbers,
-            kind: harm(g, who, item),
+            arms: if bow { [None, arm] } else { [arm, None] },
         })
     }
 }
 
-/// Whether this weapon wounds or bruises in the hand of this person.
-fn harm(g: &Gate, who: Person, item: inventory::Item) -> Option<&'static str> {
-    let slot = item.slot()?;
-    if !matches!(slot, Slot::Main | Slot::Ranged) {
+/// The bag of this person with this weapon in the hand.
+fn held(g: &Gate, who: Person, item: inventory::Item) -> Option<inventory::Bag> {
+    if !matches!(item.slot()?, Slot::Main | Slot::Ranged) {
         return None;
     }
-    let sheet = g.campaign.sheet(g.campaign.party.index(who)?);
     let mut bag = g.campaign.bag_of(who)?.clone();
     bag.add(item, 1);
-    if !bag.worn(item) && !bag.equip(item) {
-        return None;
-    }
-    (bag.ranged, bag.sheathed) = (slot == Slot::Ranged, false);
+    (bag.worn(item) || bag.equip(item)).then_some(bag)
+}
+/// Whether the weapon of this bag wounds or bruises: the bow or the gun, or
+/// what the hand holds.
+fn harm(g: &Gate, who: Person, mut bag: inventory::Bag, bow: bool) -> Option<&'static str> {
+    let sheet = g.campaign.sheet(g.campaign.party.index(who)?);
+    (bag.ranged, bag.sheathed) = (bow, false);
     let f = Gate::fighter_with_gear(&sheet, &bag, 0);
     let kind = plain_attack(&bag).inflicted_damage(f, dark_ages::RAT);
     Some(kind.label())

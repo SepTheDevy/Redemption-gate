@@ -186,6 +186,15 @@ impl Interior {
     }
 }
 
+/// What the lens of a filmed take shows sharp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Focus {
+    /// Along the view direction, in world units.
+    pub distance: f32,
+    /// How soft the rest is: 0 for not at all, 1 for the background of a close face.
+    pub softness: f32,
+}
+
 #[derive(Clone, Debug)]
 pub struct Frame {
     pub room: Arc<Interior>,
@@ -233,6 +242,8 @@ pub struct Frame {
     pub finish: Finish,
     /// What the scene asks of rain, snow and ash.
     pub weather: Moment,
+    /// Only a filmed take has one.
+    pub focus: Option<Focus>,
 }
 
 /// What the player and the kind of the run decide about the finished picture, beyond the look of the place.

@@ -232,9 +232,9 @@ pub(super) static PLACES: &[District] = &[
     // Snow stays outside. The high nave and the walled courts admit moonlight.
     location("v1_innr", "Inner Stadt",         Street, Snow,    0, [-43,41, 96,16,43,59,107, 81,113,108]),
     location("v1_outr", "Outer Stadt",         Street, Snow,    0, [-43,41, 82,13,44,59,114, 91,109,102]),
-    location("v1_east", "East Ringstrasse",    Street, Frost,  14, [-43,41, 93,14,42,71,121,102,121,110]),
+    location("v1_east", "East Ringstrasse",    Street, Snow,   14, [-43,41, 93,14,42,71,121,102,121,110]),
     location("v1_west", "West Ringstrasse",    Street, Snow,    0, [-43,41, 95,14,43,60,106, 89,117,108]),
-    location("v1_nrth", "North Ringstrasse",   Street, Frost,   0, [-43,41,100,14,41,65,112, 95,122,110]),
+    location("v1_nrth", "North Ringstrasse",   Street, Snow,    0, [-43,41,100,14,41,65,112, 95,122,110]),
     location("v1_sout", "South Ringstrasse",   Street, Snow,    0, [-43,41, 91,14,39,62,110, 82,120,108]),
     location("v1_weap", "Vienna weaponsmith",  Room,   Hearth,  0, [  6,24,112,60,24,52,134, 46,122,107]),
     location("v1_frog", "Green Frog Inn",      Room,   Candle,  0, [  8,25,107,54,30,51,127, 51,122,110]),

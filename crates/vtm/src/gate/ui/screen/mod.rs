@@ -5,7 +5,7 @@
 //! on the picture with the blocks of `gate/ui/look`. Only [`place`] decides
 //! where a part stands, and only [`dock::lay`] where something stands in the
 //! group at the lower edge.
-use super::{gesture::Ms, look::Paint, tip::DELAYS};
+use super::{gesture::Ms, look::Paint, spot::overlap, tip::DELAYS};
 use crate::gate::{Gate, Phase};
 use place::{LogSize, Part, Place, Screen, Wish};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, ser::SerializeStruct};
@@ -121,9 +121,23 @@ impl Gate {
     }
 }
 
+/// What the cards of the party have to know about the rest of the screen: whom
+/// the windows show, and whether a second column of effects has a free place.
+fn around_the_cards(g: &Gate, p: &mut Paint<'_, '_>, screen: &Screen) {
+    let place = party::second(screen.at(Part::Party), g.team());
+    let mut others = Part::ALL.into_iter().filter(|part| *part != Part::Party);
+    let taken =
+        others.any(|part| g.settings.screen.shows(part) && overlap(screen.at(part).rect, place));
+    let place = p.ui.unit.design_rect(place);
+    let below = p.ui.windows.over(place, 0., p.now, p.ui.motion) > 0.;
+    p.ui.screen.party.wide = !taken && !below;
+    p.ui.screen.party.viewed = p.ui.windows.viewed;
+}
+
 /// Draws the main screen. The first unit of a part is its upper left corner.
 /// Parts never overlap, only the question box may cover something.
 pub fn show(g: &Gate, p: &mut Paint<'_, '_>, screen: &Screen) {
+    around_the_cards(g, p, screen);
     let seen = |part: &Part| g.settings.screen.shows(*part);
     for part in Part::ALL.into_iter().filter(seen) {
         let at = screen.at(part);

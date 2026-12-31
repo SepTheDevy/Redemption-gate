@@ -454,6 +454,8 @@ fn a_fight_saved_after_he_has_fallen_has_one_relic() {
             g.finish(&h);
             assert_eq!(g.phase, then, "{}", s.id);
             assert_eq!(copies(&g.campaign, relic), 1, "{}", s.id);
+            // Lucretia speaks at once, and a save waits for the end of a scene.
+            g.story.queued = None;
             resume::tests::reloaded(&mut g);
             assert_eq!(copies(&g.campaign, relic), 1, "{}", s.id);
         }

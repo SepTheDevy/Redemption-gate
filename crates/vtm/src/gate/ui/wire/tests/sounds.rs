@@ -2,6 +2,7 @@
 //! more. The rules themselves are tested beside them.
 use super::*;
 use crate::gate::{
+    acoustics::Line,
     inventory::{Item, Slot},
     transfer::{Holder, Pick as Take},
     ui::sounds::{Sound, Stuff},
@@ -300,12 +301,31 @@ fn what_does_not_work_says_so_once() {
     t.push(LEFT);
     let all = heard(&mut t);
     assert_eq!(all, [No], "{}", t.g.note);
+    // No hero has a word for this one.
+    assert_eq!(t.g.sound.voices.waits(), None);
     if place < 10 {
         t.wait(100);
         t.key(Dik(2 + place));
         t.wait(60);
         assert_eq!(heard(&mut t), [No], "{}", t.g.note);
     }
+}
+
+/// The one who leads says that the blood is gone, at the click and not before.
+#[test]
+fn a_hero_has_a_word_for_missing_blood() {
+    let mut t = calm(Table::with("world fight", Fill::Full, |g| {
+        g.settings.tab = crate::gate::bar::POWERS;
+        g.campaign.journey.vitae.as_mut().unwrap().pool = 0;
+    }));
+    let all: Vec<_> = (0..20).map(|n| t.g.place_reason(n)).collect();
+    let place = all.iter().position(|why| *why == Some("No blood left."));
+    let place = place.unwrap_or_else(|| panic!("{all:?}"));
+    at(&mut t, Id::Bar(place as u8));
+    assert_eq!(t.g.sound.voices.waits(), None);
+    t.push(LEFT);
+    assert_eq!(t.g.note, "No blood left.");
+    assert_eq!(t.g.sound.voices.waits(), Some(Line::Dry));
 }
 
 #[test]

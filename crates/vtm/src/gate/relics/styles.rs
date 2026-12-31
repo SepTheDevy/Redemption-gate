@@ -116,7 +116,7 @@ impl Gate {
     }
     /// The stone that stands for the style of a colour while three are worn. It
     /// goes wherever a rule has to say which piece of gear it came from.
-    pub(super) fn stone(&self, i: usize, family: Family) -> Option<Item> {
+    pub(in crate::gate) fn stone(&self, i: usize, family: Family) -> Option<Item> {
         self.colours(i)
             .three(family)
             .then(|| self.kit_bag(i).stone(family))

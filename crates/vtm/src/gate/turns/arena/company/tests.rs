@@ -607,15 +607,21 @@ fn an_enemy_who_dies_unseen_stops_no_save() {
                 g.activate();
                 g.units[team].rites_mut().burn = 21;
                 g.phase = Phase::Resolve;
-                while g.phase != Phase::Defeat && !g.can_save_turn() {
+                let mut left = 2000;
+                // A fight can end in a scene. The next save comes after its last word.
+                let talks = |g: &Gate| g.phase == Phase::Explore && g.mid_scene();
+                while g.phase != Phase::Defeat && !g.can_save_turn() && !talks(&g) {
                     redraw(&mut g, &h);
                     g.advance(&h, 10_000);
+                    left -= 1;
+                    let what = format!("{n} {kind:?} beside {other:?}");
+                    assert!(left > 0, "{what} goes on for ever: {:?}", g.phase);
                 }
                 assert!(!g.units[team].alive(), "{n} {kind:?}");
                 if other.is_none() {
                     assert_eq!(g.phase, Phase::Explore, "{n} {kind:?}");
                 }
-                if g.phase != Phase::Defeat {
+                if g.phase != Phase::Defeat && !talks(&g) {
                     let turn = reload(&g, "unseen");
                     turn.unwrap_or_else(|e| panic!("{n} {kind:?} beside {other:?}: {e}"));
                 }

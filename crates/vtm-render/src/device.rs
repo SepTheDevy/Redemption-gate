@@ -120,6 +120,10 @@ impl Argb {
     }
 }
 
+/// Added to the reference of the alpha test it asks for a pixel's alpha from before the vertices' alpha thinned it. A
+/// cut-out model keeps its outline with it while it fades.
+pub const WHOLE_ALPHA: u32 = 1 << 8;
+
 /// Comparison functions (`D3DCMP_*`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum CmpFunc {
@@ -215,6 +219,7 @@ pub enum RenderState {
     ZBias(u32),
     AlphaTestEnable(bool),
     AlphaFunc(CmpFunc),
+    /// 0 to 255, plus [`WHOLE_ALPHA`].
     AlphaRef(u32),
     AlphaBlendEnable(bool),
     SrcBlend(Blend),

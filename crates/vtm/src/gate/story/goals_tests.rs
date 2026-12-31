@@ -177,6 +177,28 @@ fn every_name_of_a_goal_has_its_chapter() {
         }
     }
 }
+/// The merchants get new goods whenever the number changes.
+#[test]
+fn the_number_of_the_finished_goals_changes_with_each_of_them_alone() {
+    let mut before: Option<(Vec<&str>, u16)> = None;
+    let mut deliveries = 0;
+    walk(|name, c| {
+        let goals = of(c, Section::Goals).into_iter().filter(|e| e.done);
+        let done: Vec<_> = goals.map(|e| e.title).collect();
+        let n = finished(c);
+        if let Some((old, m)) = &before {
+            assert_eq!(*old == done, *m == n, "{name}");
+            deliveries += usize::from(*m != n);
+        }
+        // Neither a walk nor the bags have to do with it.
+        let mut other = c.clone();
+        other.journey.room = Room::Place(16);
+        other.bag.add(Item::Arrow, 8);
+        assert_eq!(finished(&other), n, "{name}");
+        before = Some((done, n));
+    });
+    assert!(deliveries >= 30, "{deliveries}");
+}
 #[test]
 fn every_chapter_has_its_open_goal_and_keeps_the_past() {
     let mut before: Vec<&str> = vec![];

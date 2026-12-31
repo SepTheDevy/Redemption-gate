@@ -63,6 +63,9 @@ fn battle(foes: &[Kind], gear: [&[Item]; 2], seed: u64, saves: bool) -> (String,
             .collect();
         let pick = foes.get(any(8) as usize % foes.len().max(1)).copied();
         let pick = pick.unwrap_or(g.team());
+        if g.give_in(&h) {
+            continue;
+        }
         match g.phase {
             _ if g.walk.is_some() => g.advance(&h, 10_000),
             Phase::Player if g.rules.extra.is_some() => {

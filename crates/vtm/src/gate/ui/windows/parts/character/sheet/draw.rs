@@ -445,11 +445,7 @@ fn states(p: &mut Paint<'_, '_>, v: &View, air: Air, [x, mut y, wide]: [f32; 3],
         }
         p.row(r, row_id(STATES + n as u32), Traits::TIP, false, None);
         p.c.icon(state.icon, [x + 2., y + (high - 21.) / 2., 20., 20.], 1.);
-        let note = match state.rounds {
-            Some(1) => "1 round".to_owned(),
-            Some(n) => format!("{n} rounds"),
-            None => String::new(),
-        };
+        let note = state.lasts.short();
         p.pair([x + 28., y, wide - 28., high - 1.], state.name, &note, NOTE);
         y += high;
     }

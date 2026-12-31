@@ -19,10 +19,28 @@ impl JourneyAudit {
                 if !g.at_coffin() {
                     return Err("Training away from the haven".into());
                 }
+                let lead = c.party.lead;
                 if let Some(i) = [0, 3].into_iter().find(|&k| !c.training[k]) {
-                    g.act(h, Action::Train(i));
-                    if !g.campaign.training[i] {
-                        return Err(format!("Castle tuition / {}", g.note));
+                    // The window needs a few paints before it has its buttons.
+                    let asked = format!("tuition-{lead:?}-{i}");
+                    if self.snapshots.contains(&asked) {
+                        return Err(format!("Castle tuition {lead:?} {i} / {}", g.note));
+                    }
+                    match click_action(g, input, Action::Train(i), t) {
+                        Ok(()) => {
+                            self.snapshots.insert(asked);
+                            self.detour = 0;
+                        }
+                        Err(_) if self.detour < 120 => self.detour += 1,
+                        Err(why) => {
+                            return Err(format!(
+                                "{why}. {lead:?} has {} of {} XP left, at a coffin {}, shown {:?}",
+                                c.available_xp(),
+                                c.xp(),
+                                g.at_coffin(),
+                                g.shown_panel()
+                            ));
+                        }
                     }
                 } else {
                     press(input, Dik::ESCAPE, t);
@@ -150,6 +168,11 @@ impl JourneyAudit {
                 expected.journey.story.castle.fallen = true;
                 expected.at = now.at;
                 Self::discovered(g, &mut expected, &now);
+                // The scripts of the original note what they have shown.
+                let marks = &now.journey.story.marks;
+                if marks.is_superset(&expected.journey.story.marks) {
+                    expected.journey.story.marks.clone_from(marks);
+                }
                 for (saved, arrived) in expected.party.others.iter_mut().zip(&now.party.others) {
                     saved.at = arrived.at;
                 }

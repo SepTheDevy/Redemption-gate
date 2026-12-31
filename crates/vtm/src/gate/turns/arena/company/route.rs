@@ -451,6 +451,8 @@ const STORY: &[Step] = &[
         h.inlaid = 7;
         h.chamber = true;
         go(c, Place(59), 10);
+    }),
+    Tell(|c| {
         let i = c.party.index(Erik).unwrap();
         let erik = c.party.others.remove(i - 1);
         c.journey.story.hex.erik = Some(Box::new(erik));
@@ -491,6 +493,8 @@ const STORY: &[Step] = &[
     Tell(|c| {
         c.journey.story.castle.fallen = true;
         *c = c.to_london().expect("asleep under London");
+    }),
+    Tell(|c| {
         c.journey.story.legacy.as_mut().unwrap().first = true;
         relics(c);
         c.level_mut().opened.push(223);
@@ -515,11 +519,9 @@ const STORY: &[Step] = &[
     Tell(|c| c.journey.story.society.father = true),
     beat(&[126]),
     // London. Pink at the club, Lily at the theatre.
-    Tell(|c| {
-        c.journey.story.london.intro = true;
-        c.journey.story.london.mugger = true;
-    }),
     Go(78, 0),
+    Tell(|c| c.journey.story.london.intro = true),
+    Tell(|c| c.journey.story.london.mugger = true),
     Go(91, 0),
     Tell(|c| {
         c.recruit_pink();
@@ -527,20 +529,25 @@ const STORY: &[Step] = &[
         l.modern = true;
         l.update = true;
         l.answer = true;
-        l.feeding = true;
-        l.van = true;
-        l.front = true;
         wear(c, Pink, &[SoftVest]);
         arm(c, Pink, Gun::Shotgun, 12);
         stock(c, Christof, Flask, 6);
+    }),
+    Go(79, 0),
+    Tell(|c| {
+        let l = &mut c.journey.story.london;
+        l.feeding = true;
+        l.van = true;
+        l.front = true;
     }),
     Go(84, 0),
     Study,
     Go(85, 0),
     Tell(|c| {
-        let t = &mut c.journey.story.temple;
-        t.proposition = true;
-        t.meeting = Some(1);
+        c.journey.story.temple.proposition = true;
+    }),
+    Tell(|c| {
+        c.journey.story.temple.meeting = Some(1);
         c.recruit_lily();
         let t = &mut c.journey.story.temple;
         t.switches.push((85, 19));
@@ -590,6 +597,7 @@ const STORY: &[Step] = &[
     Go(83, 0),
     Tell(|c| c.journey.story.heart.found = true),
     some(0),
+    Go(85, 0),
     Tell(|c| c.journey.story.heart.guard = true),
     Go(89, 0),
     Tell(|c| c.journey.story.heart.barter = true),
@@ -601,26 +609,24 @@ const STORY: &[Step] = &[
         v.generation -= 1;
         v.humanity = v.humanity.saturating_sub(3);
         c.journey.story.heart.pink = true;
-        c.journey.story.heart.free = true;
     }),
+    Go(79, 0),
+    Tell(|c| c.journey.story.heart.free = true),
     Go(84, 0),
     Study,
     Go(92, 0),
-    Tell(|c| {
-        c.journey.story.voyage.boarded = true;
-        c.journey.story.voyage.ambush = true;
-    }),
+    Tell(|c| c.journey.story.voyage.boarded = true),
+    Tell(|c| c.journey.story.voyage.ambush = true),
     beat(&[40, 45]),
+    Tell(|c| c.journey.story.voyage.debrief = true),
+    Tell(|c| c.journey.story.voyage.identified = true),
     Tell(|c| {
-        let v = &mut c.journey.story.voyage;
-        v.debrief = true;
-        v.identified = true;
-        v.dream = true;
+        c.journey.story.voyage.dream = true;
         *c = std::mem::take(c).land().expect("ashore in New York");
-        c.journey.story.ny.george = true;
-        c.journey.story.ny.homeless = true;
-        c.journey.story.ny.ambush = true;
     }),
+    Tell(|c| c.journey.story.ny.george = true),
+    Tell(|c| c.journey.story.ny.homeless = true),
+    Tell(|c| c.journey.story.ny.ambush = true),
     beat(&[126, 130, 131]),
     // Samuel comes unarmed. Pink's shotgun is free.
     Tell(|c| {
@@ -660,14 +666,12 @@ const STORY: &[Step] = &[
         wear(c, Christof, &[Carrier]);
     }),
     beat(&[298]),
-    Tell(|c| c.journey.story.sewer.chamber = true),
     Go(102, 0),
+    Tell(|c| c.journey.story.sewer.chamber = true),
     beat(&[50]),
-    Tell(|c| {
-        c.journey.story.sewer.attached = true;
-        c.journey.story.sewer.codes = true;
-    }),
+    Tell(|c| c.journey.story.sewer.attached = true),
     Go(112, 0),
+    Tell(|c| c.journey.story.sewer.codes = true),
     Study,
     Go(103, 0),
     some(15),
@@ -703,14 +707,15 @@ const STORY: &[Step] = &[
         wear(c, Wilhem, &[Halberd]);
     }),
     Study,
+    Go(113, 0),
     Tell(|c| {
         let f = &mut c.journey.story.factory;
         f.fred = true;
         f.penthouse = true;
         f.palette = true;
-        f.met = true;
     }),
     Go(114, 0),
+    Tell(|c| c.journey.story.factory.met = true),
     beat(&[14, 15]),
     Tell(|c| {
         let f = &mut c.journey.story.factory;
@@ -728,8 +733,8 @@ const STORY: &[Step] = &[
     some(3),
     Go(97, 0),
     some(9),
-    Tell(|c| c.journey.story.factory.office = true),
     Go(98, 0),
+    Tell(|c| c.journey.story.factory.office = true),
     beat(&[106]),
     Tell(|c| {
         // The fall in the lift wakes a gift in Samuel.
@@ -738,8 +743,8 @@ const STORY: &[Step] = &[
             v.celerity = v.celerity.max(1);
         });
         c.journey.story.factory.tossed = true;
-        c.journey.story.factory.answer = 1;
     }),
+    Tell(|c| c.journey.story.factory.answer = 1),
     Go(112, 0),
     Study,
     Tell(|c| {
@@ -753,11 +758,9 @@ const STORY: &[Step] = &[
     beat(&[116]),
     Go(107, 0),
     some(13),
-    Tell(|c| {
-        c.journey.story.cathedral.libussa = true;
-        c.journey.story.cathedral.threshold = true;
-        c.journey.story.cathedral.duel = true;
-    }),
+    Tell(|c| c.journey.story.cathedral.libussa = true),
+    Tell(|c| c.journey.story.cathedral.threshold = true),
+    Tell(|c| c.journey.story.cathedral.duel = true),
     beat(&[96]),
     Tell(|c| {
         c.journey.story.cathedral.fell = true;
@@ -769,9 +772,9 @@ const STORY: &[Step] = &[
         k.wall = true;
         k.memories = 255;
         k.help = true;
-        k.zulo = true;
         go(c, Place(106), 2);
     }),
+    Tell(|c| c.journey.story.cathedral.zulo = true),
     beat(&[117]),
 ];
 

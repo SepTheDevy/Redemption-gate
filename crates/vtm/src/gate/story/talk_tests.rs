@@ -98,6 +98,24 @@ pub(in crate::gate) fn commission() -> Talk {
         ],
     )
 }
+/// The heart in the hand. One answer drains it.
+pub(in crate::gate) fn heart() -> Talk {
+    Talk::scripted(
+        Cue::HeartChoice,
+        vec![
+            event(
+                "ev_0",
+                vec![
+                    line("What will you do with the heart"),
+                    go("Drink from it.", "ev_1", Some(1)),
+                    go("Keep it safe.", "ev_2", Some(2)),
+                ],
+            ),
+            event("ev_1", vec![line("So be it")]),
+            event("ev_2", vec![line("Good")]),
+        ],
+    )
+}
 /// The talk as the game holds it, at its answers.
 fn asked() -> (Gate, Handle) {
     let (mut g, h) = scene(Fill::Plain);
@@ -189,18 +207,23 @@ fn story_talk_the_risk_is_the_roll_of_the_rules() {
     let b = g.talk_board(0).unwrap();
     assert_eq!(b.answers[0].risk, None);
     let risk = b.answers[1].risk.clone().unwrap();
-    assert_eq!((risk.dice, risk.difficulty), (3, 6));
+    let roll = risk.roll.unwrap();
+    assert_eq!((roll.dice, roll.difficulty), (3, 6));
     assert!(g.campaign.exploding);
-    assert_eq!(risk.chance, odds::exploding_chance(3, 6));
-    assert!(
-        risk.told()
-            .starts_with("Conscience: 3 dice, difficulty 6, ")
+    assert_eq!(roll.chance, odds::exploding_chance(3, 6));
+    assert_eq!(
+        (risk.skill, risk.told().as_str()),
+        (
+            "Conscience",
+            "3 dice at 6. If it fails: Christof loses 1 Humanity."
+        )
     );
     // Without the exploding tens the chance is a little smaller.
     g.campaign.exploding = false;
     let other = g.talk_board(0).unwrap().answers[1].risk.clone().unwrap();
+    let other = other.roll.unwrap();
     assert_eq!(other.chance, odds::chance(3, 6));
-    assert!(other.chance < risk.chance);
+    assert!(other.chance < roll.chance);
     g.campaign.exploding = true;
     // The rules roll the same dice when the talk is over.
     let before = g.feed.len();

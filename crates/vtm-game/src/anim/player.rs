@@ -150,6 +150,11 @@ pub struct Player {
     pub keep_root: bool,
     /// Set by `FreezeAnimations`.
     pub frozen: bool,
+    /// How fast a cross-fade runs. 1 is the fade of the original engine, which takes a fifth of a second. A slower
+    /// one also eases in and out and takes the shortest way round.
+    pub fade_pace: f32,
+    /// The rotations that the clips give to the bones that [`Player::bend`] changed.
+    bent: Vec<(usize, [f32; 3])>,
     /// The frame number of the last evaluation by [`Player::ensure_pose`].
     evaluated: Option<u64>,
     /// The clip starts that put a new clip on a layer (a count), and the layer of the last one; read by
@@ -189,6 +194,8 @@ impl Player {
             weight: 0.0,
             keep_root: false,
             frozen: false,
+            fade_pace: 1.0,
+            bent: Vec::new(),
             evaluated: None,
             starts: 0,
             last_start: None,
@@ -281,6 +288,12 @@ impl Player {
     /// mapped into (−180, 180], w = 1.
     pub fn start_crossfade(&mut self) {
         self.fade_source.clone_from(&self.pose);
+        // A turned head is not a part of the clip. The turn comes back on top of the blend.
+        for &(i, rotation) in &self.bent {
+            if let Some(b) = self.fade_source.get_mut(i) {
+                b.rotation = rotation;
+            }
+        }
         if let Some(root) = self.fade_source.first_mut() {
             root.rotation = root.rotation.map(pose::normalise_angle);
         }
@@ -409,7 +422,7 @@ impl Player {
     /// too, through this call.
     pub fn fade_step(&mut self, dt: f32) {
         if self.weight != 0.0 {
-            let (w, negative) = num::fade_step(self.weight, dt);
+            let (w, negative) = num::fade_step(self.weight, dt * self.fade_pace);
             self.weight = w;
             if negative {
                 self.keep_root = false;
@@ -508,10 +521,34 @@ impl Player {
             }
         }
         if self.weight != 0.0 {
-            pose::blend(&mut p, &self.fade_source, self.weight, self.keep_root);
+            if self.fade_pace < 1.0 {
+                let w = self.weight * self.weight * (3.0 - 2.0 * self.weight);
+                pose::blend_soft(&mut p, &self.fade_source, w, self.keep_root);
+            } else {
+                pose::blend(&mut p, &self.fade_source, self.weight, self.keep_root);
+            }
         }
         self.pose = p;
+        self.bent.clear();
         &self.pose
+    }
+
+    /// Turns bones on top of the clips until the next evaluation. A second bend of the same pose replaces the first.
+    pub fn bend(&mut self, turned: &[(usize, [f32; 3])]) {
+        self.unbend();
+        for &(i, rotation) in turned {
+            if let Some(b) = self.pose.get_mut(i) {
+                self.bent.push((i, b.rotation));
+                b.rotation = rotation;
+            }
+        }
+    }
+
+    /// Takes the turns of [`Player::bend`] back.
+    pub fn unbend(&mut self) {
+        for (i, rotation) in self.bent.drain(..).rev() {
+            self.pose[i].rotation = rotation;
+        }
     }
 
     /// Evaluates the pose unless it was already evaluated in drawn frame `frame_no`.

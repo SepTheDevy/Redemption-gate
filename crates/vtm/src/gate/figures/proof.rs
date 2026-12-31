@@ -232,6 +232,15 @@ fn same_blow(g: &Gate, who: usize, to: usize, k: Attack, known: &mut [usize; 4])
     // applies just as it does in Gate::shelter, before the dice are cast.
     g.charm_protection(to, k.ranged(), &mut v);
     g.charm_protection(who, false, &mut a);
+    // The short lines name the same damage as the figure.
+    let short = match &b.harm {
+        Some(Figure {
+            worth: Worth::Damage { dice, sure, .. },
+            ..
+        }) => (*dice, *sure),
+        _ => (0, 0),
+    };
+    assert_eq!(dice::hit_dice(k, a, v), short, "{k:?} of {who} on {to}");
     if !k.legal_roll(a, v) {
         return;
     }
@@ -501,6 +510,75 @@ fn a_real_blow_rolls_the_dice_of_its_figure() {
         }
     }
     assert!(seen > 200, "{seen}");
+}
+
+/// The question about a defense has no world to look through. It has to name
+/// the roll of the real blow all the same, with a crate between the two.
+#[test]
+fn the_question_about_a_defense_counts_the_cover() {
+    use crate::gate::choice::tests::scene;
+    use crate::gate::field::CrateCover;
+    use crate::gate::ui::view::choice;
+    let mut hard = Vec::new();
+    // Nothing, a low crate before the hero and one before the gunman.
+    for at in [None, Some(30.), Some(220.)] {
+        let (mut g, h) = scene(&[Kind::Resident(Resident::LeopoldAide)]);
+        g.units[1].at = [250., 0., 0.];
+        let tall = Kind::Christof.height() * 0.55;
+        g.crates = Vec::from_iter(at.map(|x| CrateCover::block([x, 0., 0.], [5., 60., tall])));
+        (g.turn, g.phase) = (1, Phase::React);
+        g.sample_cover(&h);
+        let k = g.maneuver();
+        assert!(k.ranged(), "{k:?}");
+        let mut hit = Impact {
+            who: 1,
+            to: HERO,
+            kind: k,
+            defense: Defense::None,
+        };
+        // Both sides as the blow itself finds them.
+        let real = |g: &Gate, hit: &Impact| {
+            let mut a = g.offense(1, k, HERO);
+            let mut v = g.defending(1, HERO, hit.defense);
+            g.shelter(&h, hit, &mut a, &mut v);
+            (a, v)
+        };
+        let (a, v) = real(&g, &hit);
+        let (dice, diff) = (a.attack_pool(k), k.difficulty(a, v));
+        assert_eq!(v.mods.cover > 0, at == Some(30.), "{at:?}");
+        hard.push((dice, diff));
+        let seen = choice::view(&g, &Default::default()).unwrap();
+        let roll = format!("{dice} dice at {diff}.");
+        assert!(seen.head.contains(&roll), "{roll} {}", seen.head);
+        assert_eq!(g.threat_roll(), format!("{dice} dice   /   {diff}+ to hit"));
+        let hint = g.defense_hint(Defense::Dodge(0), 0, true).join(" ");
+        assert!(hint.contains(&format!("{dice}d10 at {diff}")), "{hint}");
+        let mut told = 0;
+        for row in &seen.rows {
+            hit.defense = match row.act {
+                Action::Defend(d) => d,
+                Action::End => Defense::None,
+                _ => continue,
+            };
+            let Some(chance) = row.chance else { continue };
+            let (a, v) = real(&g, &hit);
+            let guard = odds::Throw::guard(v, hit.defense, k, a);
+            let open = odds::hit(a, v, k, guard);
+            assert_eq!(chance, hundredths(open), "{at:?} {}", row.name);
+            told += 1;
+            // The character sheet says the same the other way round.
+            let answers = g.answers().unwrap();
+            let same = answers.iter().find(|s| s.defense == hit.defense);
+            if let Some(stops) = same.and_then(|s| s.stops) {
+                assert!((stops - (1. - open)).abs() < 1e-5, "{at:?} {}", row.name);
+            }
+        }
+        assert!(told > 1, "{:?}", seen.rows.len());
+    }
+    let [open, covered, _] = hard[..] else {
+        unreachable!()
+    };
+    assert_ne!(open, covered, "a crate makes the shot harder");
 }
 
 /// Dice and difficulty of a figure.

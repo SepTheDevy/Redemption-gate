@@ -1,5 +1,5 @@
 // The fast path's draw shader. Appended to common.wgsl, whose stage
-// maths (ffp §6 to §12: ff_stage, ff_cmp, ff_table_fog) it shares with the exact draw shader (draw.wgsl).
+// maths (ffp §6 to §12: ff_stage, ff_cut, ff_table_fog) it shares with the exact draw shader (draw.wgsl).
 //
 // Level geometry from a vertex buffer, transformed by the GPU; attributes, depth and texture filtering by the
 // hardware. The draw state that does not vary within a pipeline is a pipeline-overridable constant; what varies per
@@ -252,8 +252,7 @@ fn fast_shade(in: FVOut, t0: vec4<f32>, t1: vec4<f32>) -> vec4<f32> {
     }
     rgb = clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0));
     if (ALPHA_TEST) {
-        let a8 = u32(floor(clamp(a, 0.0, 1.0) * 255.0 + 0.5));
-        if (!ff_cmp(ALPHA_FUNC, a8, ALPHA_REF)) {
+        if (ff_cut(ALPHA_FUNC, a, in.diffuse.a, ALPHA_REF)) {
             discard;
         }
     }

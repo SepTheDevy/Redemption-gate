@@ -310,7 +310,9 @@ pub(in crate::gate) fn scene(g: &Gate) -> bool {
     } else if s.shop.is_some() {
         trade::READY
     } else {
-        s.talk.is_some() && talk::READY
+        // A line that the scene speaks by itself is written there as well.
+        let said = s.originals.bark().is_some() || g.ui.screen.windows.talk.rests();
+        (s.talk.is_some() || said) && talk::READY
     }
 }
 

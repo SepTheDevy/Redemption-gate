@@ -1,6 +1,6 @@
 //! The cards of the party.
 use super::super::super::{
-    Action, Defense, Gate, HERO, Panel, Person, Phase, campaign, keys::Bind, portrait::Face,
+    Action, Defense, Gate, HERO, Lasts, Panel, Person, Phase, campaign, keys::Bind, portrait::Face,
     tactics::Plan,
 };
 use super::super::{
@@ -15,15 +15,26 @@ use super::super::{
 use super::bits::{self, Knob, Life, Mark, line, who};
 use crate::gate::party::Formation;
 
-/// Squares for lasting effects beside one card.
+/// Squares for lasting effects in one column beside a card.
 pub const MARKS: usize = 4;
+/// Columns of them where nothing else stands beside the cards.
+const COLUMNS: usize = 2;
 
 /// What this part remembers between two pictures.
 #[derive(Default)]
 pub struct State {
-    /// Whom the windows and the bottom group show. Written from
-    /// `Windows::viewed` before every picture, `None` for the leader.
+    /// Whom the windows show. Written from `Windows::viewed` before every
+    /// picture, `None` for the leader.
     pub viewed: Option<Person>,
+    /// No window and no other part stands where a second column of effects
+    /// would be. Written before every picture too.
+    pub wide: bool,
+}
+impl State {
+    /// How many squares fit beside one card.
+    fn room(&self) -> usize {
+        if self.wide { MARKS * COLUMNS } else { MARKS }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -31,7 +42,7 @@ pub struct Blood {
     pub id: Id,
     pub pool: u8,
     pub most: u8,
-    /// Not more than one turn can take.
+    /// Not more than one turn can take, or so little that hunger sets in.
     pub low: bool,
     pub tip: Tip,
 }
@@ -133,8 +144,10 @@ pub(super) fn whose(g: &Gate, id: Id) -> Option<Person> {
 }
 
 /// Numbers of the small spots: the person, then the thing on the card.
-// The portrait beside the bar has the numbers from 1000.
+// The portrait beside the bar has the numbers from 1000. The states of a card
+// come first, so many as both columns hold.
 const FIRST: u16 = 3300;
+const BARE: u16 = (MARKS * COLUMNS) as u16;
 const BLOOD: u16 = 10;
 const LEARN: u16 = 11;
 const LINK: u16 = 12;
@@ -153,7 +166,9 @@ pub fn view(g: &Gate, s: &super::State) -> View {
         .iter()
         .filter_map(|&p| {
             let learns = s.windows.sheet.learns(p);
-            card(g, p, viewed == p, many && explore, block.as_ref(), learns)
+            let room = s.party.room();
+            let links = many && explore;
+            card(g, p, viewed == p, links, block.as_ref(), learns, room)
         })
         .map(|c| Card {
             hot: s.hover == Some(c.unit),
@@ -212,6 +227,7 @@ fn card(
     links: bool,
     block: Option<&String>,
     learns: bool,
+    room: usize,
 ) -> Option<Card> {
     let i = g.campaign.party.index(p)?;
     let u = g.units.get(i)?;
@@ -228,30 +244,35 @@ fn card(
     let blood = vitality.map(|v| {
         let (most, turn) = v.limits();
         let text = format!("{} blood available this turn", v.allowance());
+        let hunger = g.hunger_words(i);
+        let mut rows = vec![
+            Row::Big(v.pool.to_string(), format!("/ {most}"), "Blood".into()),
+            Row::Text(text),
+        ];
+        let low = v.pool <= turn || hunger.is_some();
+        rows.extend(hunger.map(Row::Text));
         Blood {
             id: spot(p, BLOOD),
             pool: v.pool,
             most,
-            low: v.pool <= turn,
+            low,
             tip: Tip {
-                rows: vec![
-                    Row::Big(v.pool.to_string(), format!("/ {most}"), "Blood".into()),
-                    Row::Text(text),
-                ],
+                rows,
                 ..who("Blood".into(), Tone::Plain, p.name())
             },
         }
     });
     let bare = vitality.is_none() && u.f.armor == 0 && !down;
-    let room = MARKS - usize::from(bare);
+    let room = room - usize::from(bare);
     let mut marks = Mark::row(g, i, room, |n| spot(p, n as u16));
     if bare {
         let missing = Mark {
-            id: spot(p, MARKS as u16),
+            id: spot(p, BARE),
             icon: "ShieldCrossIcon",
             text: String::new(),
             active: true,
             broken: true,
+            lasts: Lasts::Unsaid,
             tip: no_armour(g, i),
         };
         marks.insert(0, missing);
@@ -342,6 +363,7 @@ fn tip(g: &Gate, i: usize, p: Person, life: &Life, will: (u8, u8)) -> Tip {
         "Down"
     } else if i == HERO {
         match g.phase {
+            Phase::Player if g.beast_rides() => g.beast_title(HERO),
             Phase::Player => "Your turn",
             Phase::React => "Choose a defense",
             Phase::Explore => "Leads the group",

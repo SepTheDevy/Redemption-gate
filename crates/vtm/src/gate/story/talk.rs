@@ -1,7 +1,12 @@
 //! What the window of a talk shows: the line, the lines before it, and the
 //! answers with their number, their risk and whether they were given before.
 //! The talk itself keeps all of this, so nothing is left over when it ends.
-use super::super::{prague::dialogue::Cue, ui::gesture::Ms, *};
+use super::super::{
+    humanity::{Cause, Weight},
+    prague::dialogue::Cue,
+    ui::gesture::Ms,
+    *,
+};
 use vtm_formats::conv::Node;
 
 /// New answers take no press for this long: the click that ended the line
@@ -42,19 +47,21 @@ impl Pages {
             text: text.to_owned(),
         });
     }
-    /// The answers that begin at the first of these nodes.
-    pub fn offer(&mut self, nodes: &[Node], branch: &[u8], result: i32) {
+    /// The answers that begin at the first of these nodes. Without a result
+    /// each answer has its own number.
+    pub fn offer(&mut self, nodes: &[Node], branch: &[u8], result: Option<i32>) {
         self.asked = None;
         let name = |key: &[u8]| String::from_utf8_lossy(key).to_ascii_lowercase();
         self.offers = nodes
             .iter()
-            .map_while(|n| match n {
+            .enumerate()
+            .map_while(|(i, n)| match n {
                 Node::AnswerGoto {
                     key, target_name, ..
                 } => Some(Offer {
                     key: name(key),
                     branch: target_name.to_ascii_lowercase(),
-                    result,
+                    result: result.unwrap_or(i as i32),
                 }),
                 Node::AnswerReturn { key, result, .. } => Some(Offer {
                     key: name(key),
@@ -74,41 +81,54 @@ impl Pages {
     }
 }
 
-/// How heavy an answer weighs on Christof's road: the level of the deed. The
-/// rules test his Conscience with it when the talk is over.
-pub(in crate::gate) fn sin(cue: Cue, branch: &[u8], result: i32) -> Option<u8> {
+/// What an answer does to somebody who never raised a hand against Christof.
+/// The rules weigh it on his road when the talk is over.
+pub(in crate::gate) fn sin(cue: Cue, branch: &[u8], result: i32) -> Option<Cause> {
     match cue {
-        // Sell a companion to Mercurio.
-        Cue::Mercurio if branch == b"ev_3" => Some(3),
-        // Leave Anezka in danger.
-        Cue::Commission if matches!(branch, b"ev_deny" | b"ev_reject") => Some(7),
-        // Let the convent wait.
-        Cue::GolemCharge if result == 1 => Some(7),
+        Cue::Mercurio if branch == b"ev_3" => Some(Cause::Companion),
+        Cue::Commission if matches!(branch, b"ev_deny" | b"ev_reject") => Some(Cause::Anezka),
+        Cue::GolemCharge if result == 1 => Some(Cause::Convent),
+        Cue::MeetLily if result == 0 => Some(Cause::Lily),
+        Cue::SistersNY if branch == b"ev_threaten" => Some(Cause::Sisters),
+        Cue::HeartChoice if branch == b"ev_1" => Some(Cause::Heart),
         _ => None,
     }
 }
 
-/// The roll that follows an answer.
+/// The dice that decide, with the chance from 0 to 1.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(in crate::gate) struct Toss {
+    pub dice: u8,
+    pub difficulty: u8,
+    pub chance: f32,
+}
+/// What an answer stakes.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::gate) struct Risk {
     pub skill: &'static str,
-    pub dice: u8,
-    pub difficulty: u8,
-    /// From 0 to 1.
-    pub chance: f32,
-    pub fail: &'static str,
+    /// Without a roll the price is certain.
+    pub roll: Option<Toss>,
+    /// The dots it can cost.
+    pub lose: u8,
+    pub fail: String,
 }
 impl Risk {
-    /// The same words for every window.
+    /// The words under the answer.
     pub fn told(&self) -> String {
-        format!(
-            "{}: {} dice, difficulty {}, {:.0}%. If it fails: {}",
-            self.skill,
-            self.dice,
-            self.difficulty,
-            100. * self.chance,
-            self.fail
-        )
+        match self.roll {
+            Some(r) => format!(
+                "{} dice at {}. If it fails: {}",
+                r.dice, r.difficulty, self.fail
+            ),
+            None => self.fail.clone(),
+        }
+    }
+    /// The number at its end.
+    pub fn number(&self) -> String {
+        match self.roll {
+            Some(r) => figures::percent(r.chance).to_string(),
+            None => format!("−{}", self.lose),
+        }
     }
 }
 
@@ -176,36 +196,56 @@ fn spoken(text: &str) -> String {
 }
 
 impl Gate {
-    /// Whose Conscience a deed of this level puts to the test, with the dice
-    /// and the difficulty. None when the deed is no stain on his road.
-    pub(in crate::gate) fn conscience_test(&self, sin: u8) -> Option<(usize, u8, u8)> {
-        let i = self
-            .units
-            .iter()
-            .position(|u| u.person == Some(Person::Christof))?;
-        let v = self.campaign.sheet(i).vitae()?;
-        (v.humanity >= sin).then(|| (i, v.conscience, (6 + v.humanity - sin).min(10)))
-    }
     fn risk(&self, cue: Cue, o: &Offer) -> Option<Risk> {
-        let (_, dice, difficulty) = self.conscience_test(sin(cue, &o.branch, o.result)?)?;
-        Some(Risk {
-            skill: "Conscience",
-            dice,
-            difficulty,
-            chance: if self.campaign.exploding {
-                odds::exploding_chance(dice, difficulty)
-            } else {
-                odds::chance(dice, difficulty)
-            },
-            fail: "Christof loses 1 Humanity.",
-        })
+        let who = Person::Christof;
+        match sin(cue, &o.branch, o.result)?.weight() {
+            Weight::Sin(level) => {
+                let (_, dice, difficulty) = self.conscience_test(who, level)?;
+                let chance = if self.campaign.exploding {
+                    odds::exploding_chance(dice, difficulty)
+                } else {
+                    odds::chance(dice, difficulty)
+                };
+                Some(Risk {
+                    skill: "Conscience",
+                    roll: Some(Toss {
+                        dice,
+                        difficulty,
+                        chance,
+                    }),
+                    lose: 1,
+                    fail: "Christof loses 1 Humanity.".into(),
+                })
+            }
+            Weight::Certain(n) => {
+                let left = self.campaign.humanity_of(who)?;
+                Some(Risk {
+                    skill: "Humanity",
+                    roll: None,
+                    lose: n.min(left),
+                    fail: if n < left {
+                        format!("Christof loses {n} Humanity.")
+                    } else {
+                        "Christof loses his last Humanity and is lost to the Beast.".into()
+                    },
+                })
+            }
+            Weight::Mercy | Weight::Raise => None,
+        }
     }
     /// Everything the window of the talk shows now. Call it for every picture:
     /// the first call with new answers starts their short pause.
     pub(in crate::gate) fn talk_board(&mut self, now: Ms) -> Option<Board> {
-        let talk = self.story.talk.as_mut()?;
+        let Some(talk) = self.story.talk.as_mut() else {
+            return self.aside();
+        };
         if talk.waiting {
             talk.pages.asked.get_or_insert(now);
+        } else if talk.silent()
+            && let Some(board) = self.aside()
+        {
+            // Somebody calls out while the conversation itself pauses.
+            return Some(board);
         }
         let talk = self.story.talk.as_ref()?;
         let pages = &talk.pages;
@@ -232,6 +272,23 @@ impl Gate {
             open: talk.waiting && pages.open(now),
             can_skip: !talk.waiting,
             group: self.speakers(),
+        })
+    }
+    /// What is said in a scene without a talk.
+    fn aside(&self) -> Option<Board> {
+        let (who, text) = self
+            .story
+            .originals
+            .bark()
+            .filter(|_| self.cinematic() && self.story.shop.is_none())?;
+        Some(Board {
+            speaker: who.to_owned(),
+            text: spoken(text),
+            earlier: vec![],
+            answers: vec![],
+            open: false,
+            can_skip: true,
+            group: vec![],
         })
     }
     /// The original talks are written for Christof alone, so nobody else can

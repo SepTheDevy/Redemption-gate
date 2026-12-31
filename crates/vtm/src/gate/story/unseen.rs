@@ -103,14 +103,34 @@ fn find(map: &nav::Map, ways: &nav::Tree, seen: &super::notes::Seen) -> Vec<Way>
             (0..2).for_each(|k| to[k] += (b[k] - a[k]) / long * wide);
         }
         // The sign stands at the widest opening, still on seen ground.
-        if let Some(e) = one.iter().max_by(|a, b| a.3.total_cmp(&b.3)) {
-            let at = nav::mix(e.2, map.faces[e.0].centre, 0.15);
-            found.push(Way { cell: e.0, at, to });
+        one.sort_by(|a, b| b.3.total_cmp(&a.3));
+        let place = one.iter().find_map(|e| stand(map, ways, seen, e));
+        if let Some((cell, at)) = place {
+            found.push(Way { cell, at, to });
         }
     }
     found.sort_by_key(|w| ways.cost[w.cell]);
     found.truncate(MOST);
     found
+}
+/// Where a sign for this opening stands, and on which floor. Right at the
+/// opening the floor beyond can be as near as the known one, and the walk
+/// there would be refused. Step back until the place counts as known ground.
+fn stand(
+    map: &nav::Map,
+    ways: &nav::Tree,
+    seen: &super::notes::Seen,
+    (from, _, at, _): &(usize, usize, Pos, f32),
+) -> Option<(usize, Pos)> {
+    let middle = map.faces[*from].centre;
+    [0.15, 0.3, 0.5, 0.75, 1.].into_iter().find_map(|back| {
+        // Ask twice: once put on its floor, a point where floors overlap can
+        // count for another one, and the walk asks about that point.
+        let (_, at) = map.locate(nav::mix(*at, middle, back));
+        let cell = map.locate(at).0;
+        let known = seen.has(cell) && !map.flood(cell) && ways.cost[cell] != u32::MAX;
+        known.then_some((cell, at))
+    })
 }
 
 impl Gate {
@@ -184,5 +204,20 @@ mod tests {
         assert_eq!(of(&seen)[0].cell, 1);
         seen.add(2);
         assert!(of(&seen).is_empty());
+    }
+    #[test]
+    fn story_a_sign_stands_where_the_walk_is_allowed() {
+        // The unseen floor reaches over the seen one, as steps and ledges do.
+        let map = nav::Map::rooms(
+            &[(-150., 900., 300.), (-500., 0., 300.)],
+            &[(0, 1, 0., 200.)],
+        );
+        let mut seen = super::super::notes::Seen::default();
+        seen.add(1);
+        let all = find(&map, &map.tree([-400., 0., 0.]), &seen);
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].cell, 1);
+        assert_eq!(map.locate(all[0].at).0, 1, "the map takes the click");
+        assert!(all[0].at[0] < -150.);
     }
 }

@@ -268,7 +268,10 @@ impl Unit {
 pub(in crate::gate) struct Caster {
     pub who: Person,
     pub wits: u8,
+    /// Self-Control as dice: never more than Humanity has dots, p. 112.
     pub control: Option<u8>,
+    /// Mortals feel how much is left.
+    pub humanity: Option<u8>,
 }
 /// A pool preserves the displayed attribute, ability and actual difficulty.
 pub(in crate::gate) struct Pool(pub &'static str, pub u8, pub &'static str, pub u8, pub u8);
@@ -312,7 +315,8 @@ impl Gate {
         Caster {
             who: self.campaign.party.lead,
             wits: self.hero().f.wits,
-            control: self.campaign.vitae().map(|v| v.control),
+            control: self.campaign.vitae().map(|v| v.control.min(v.humanity)),
+            humanity: self.campaign.vitae().map(|v| v.humanity),
         }
     }
     fn presence_pool(&self, art: Art, to: Option<usize>) -> Option<Pool> {
@@ -333,6 +337,8 @@ impl Gate {
             2
         };
         let u = to.and_then(|i| self.units.get(i));
+        let mortal = u.is_some_and(Unit::mortal_vessel);
+        let facing = |n| humanity::facing(n, by.humanity, mortal);
         Some(match art {
             Awe => Pool(
                 "Charisma",
@@ -346,14 +352,14 @@ impl Gate {
                 charisma,
                 "Intimidation",
                 fear,
-                (u?.f.wits + u?.courage()).clamp(3, 10),
+                facing((u?.f.wits + u?.courage()).clamp(3, 10)),
             ),
             Charm => Pool(
                 "Appearance",
                 if who == Lily { 4 } else { 3 },
                 "Empathy",
                 if matches!(who, Serena | Lily) { 3 } else { 2 },
-                u?.resolve_dots(),
+                facing(u?.resolve_dots()),
             ),
             Summon => Pool(
                 "Charisma",
@@ -364,11 +370,11 @@ impl Gate {
                 } else {
                     2
                 },
-                match u?.condition.powers.magic.presence {
+                facing(match u?.condition.powers.magic.presence {
                     Some(true) => 4,
                     Some(false) => 8,
                     None => 7,
-                },
+                }),
             ),
             Majesty => Pool("Charisma", charisma, "Intimidation", fear, 0),
             _ => {

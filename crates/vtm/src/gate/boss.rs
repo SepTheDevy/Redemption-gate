@@ -854,6 +854,10 @@ impl Gate {
         self.refresh(h);
         self.omen_entry(omen.name(), (who, i), kind, (hit, &soak), lost);
         self.set_off(i, lost);
+        if omen == Omen::Fire {
+            self.threaten(who, i, lost);
+        }
+        self.shake(who, i, lost);
     }
 
     /// Up to three points of blood go from a hero to the boss.

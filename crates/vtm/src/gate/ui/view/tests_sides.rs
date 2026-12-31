@@ -2,7 +2,7 @@
 use super::super::screen::place::LogSize;
 use super::{super::*, *};
 use crate::gate::{
-    Action, Attack, FireMode, Gate, Gun, HERO, Item, Panel, Phase, Plan, Site, SiteKind,
+    Action, Attack, FireMode, Gate, Gun, HERO, Item, Lasts, Panel, Phase, Plan, Site, SiteKind,
     discipline::{Gift, Spell},
     keys::{Bind, Habit, Reaction},
     prague::Visit,
@@ -116,11 +116,22 @@ fn more_states_than_places_are_counted_in_the_last() {
             title: format!("State {n}"),
             text: "Text.".into(),
             live: true,
+            rank: 0,
+            lasts: if n == 0 { Lasts::Fight } else { Lasts::Next },
         })
         .collect();
+    // One alone keeps its words and its time apart, a row holds both.
+    let tip = portrait::tip(&g, &v, portrait::mark(0)).unwrap();
+    assert_eq!(tip.foot, "Lasts until the fight ends.");
     let tip = portrait::tip(&g, &v, portrait::mark(portrait::MARKS - 1)).unwrap();
     assert_eq!(tip.title, "4 more");
     assert_eq!(tip.rows.len(), 4);
+    let row = "State 4: Text. Lasts for the next round.";
+    assert!(
+        matches!(&tip.rows[0], Say::Text(t) if t == row),
+        "{:?}",
+        tip.rows
+    );
 }
 
 /// Everything that is off says exactly what the action itself would answer.
@@ -655,6 +666,44 @@ fn second_blow_of_a_split_turn_asks() {
     let acts: Vec<_> = v.rows.iter().map(|r| r.act).collect();
     assert_eq!(acts, [Action::QuickAttack, Action::End]);
     assert_eq!(cost::view(&g, &s).parts[0].text, "1 action");
+}
+
+/// Both answers to the Beast, what each one brings, and no third one.
+#[test]
+fn the_beast_asks_for_a_point_of_willpower() {
+    use crate::gate::frenzy::{Spur, tests::loose};
+    let (mut g, h) = fight();
+    let foe = g.team();
+    loose(&mut g, Spur::Wound, foe);
+    let mut s = State::default();
+    let v = choice::view(&g, &s).unwrap();
+    assert!(v.kind == choice::Kind::Beast);
+    assert_eq!(acts(&v), [Action::Plan(Plan::Will), Action::End]);
+    let names: Vec<_> = v.rows.iter().map(|r| r.name.as_ref()).collect();
+    assert_eq!(names, ["Hold it back", "Let it rage"]);
+    assert!(v.head.starts_with("is driven by rage. Gravely wounded."));
+    assert!(v.rows[1].note.starts_with("Attacks "), "{}", v.rows[1].note);
+    for (n, r) in v.rows.iter().enumerate() {
+        assert_eq!(r.off, None);
+        assert!(choice::tip(&g, &v, choice::row(n)).is_some());
+        let does = act(choice::press(&v, &mut s, Dik(n as u8 + 2)));
+        assert_eq!(does, Some(r.act));
+    }
+    assert_eq!(act(choice::press(&v, &mut s, Dik::ESCAPE)), None);
+    // Terror has another word for the second one.
+    loose(&mut g, Spur::Burned, foe);
+    let v = choice::view(&g, &s).unwrap();
+    assert_eq!(v.rows[1].name, "Let it run");
+    // Without Willpower there is nothing to decide, not even how a gun fires.
+    smg(&mut g);
+    assert!(choice::view(&g, &s).unwrap().kind == choice::Kind::Beast);
+    g.campaign.willpower = 0;
+    assert!(choice::view(&g, &s).is_none());
+    assert!(!line::view(&g, &s).plan);
+    g.campaign.willpower = 1;
+    g.act(&h, Action::Plan(Plan::Will));
+    assert!(choice::view(&g, &s).unwrap().kind == choice::Kind::Gun);
+    assert!(line::view(&g, &s).plan);
 }
 
 fn spell(g: &mut Gate, art: Gift) {

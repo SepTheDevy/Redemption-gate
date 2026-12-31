@@ -175,6 +175,9 @@ impl Gate {
         let s = &self.campaign.journey.story;
         if let Door(P(to)) = v {
             if let Some(msg) = s.sealed(n, to) {
+                if (n, to) == (77, 78) {
+                    self.opening_sound("locked_large_02", self.hero().at, 0.3);
+                }
                 self.message(msg);
                 return true;
             }
@@ -254,7 +257,7 @@ impl Gate {
                 c.level_mut().opened.push(102);
                 self.hex_take(h, 102);
             }
-            Cue::Document(_) => (),
+            Cue::Document(0..pages::GARINOL) => (),
             Cue::Spill if s.father && !s.spilled => {
                 if c.level().opened.contains(&102) {
                     self.story.queued = Some(Cue::Exposure);

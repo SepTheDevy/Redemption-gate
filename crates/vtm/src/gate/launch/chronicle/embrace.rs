@@ -24,6 +24,19 @@ impl JourneyAudit {
         {
             return Err("Embrace lost the mortal history".into());
         }
+        let saved = || Campaign::read(&g.saves.as_ref().unwrap().join("autosave.json"));
+        // Christof walks to the ambush by himself, so the mortal save is read under the film.
+        if c.journey.room == Room::LastWalk && !self.gate {
+            if f.vampire || lethal != 0 || c.vitae().is_some() {
+                return Err("Early blood".into());
+            }
+            if g.reload.is_none() {
+                self.gate = true;
+                g.reload = Some(saved()?);
+                return Ok(self.frame("mortal"));
+            }
+            return Ok(None);
+        }
         if g.cinematic() {
             if self.detour > 0 {
                 return Err("Reload replayed the Embrace".into());
@@ -38,15 +51,9 @@ impl JourneyAudit {
         if !g.ready() {
             return Ok(None);
         }
-        let saved = || Campaign::read(&g.saves.as_ref().unwrap().join("autosave.json"));
         if matches!(c.journey.room, Room::Assault | Room::LastWalk) {
             if f.vampire || lethal != 0 || c.vitae().is_some() || g.usable(Action::Blood(Mend)) {
                 return Err("Early blood".into());
-            }
-            if c.journey.room == Room::LastWalk && !self.gate {
-                self.gate = true;
-                g.reload = Some(saved()?);
-                return Ok(self.frame("mortal"));
             }
             keypress(g, input, Bind::Route, t);
             self.routes += 1;

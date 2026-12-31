@@ -369,6 +369,17 @@ fn send(g: &mut Gate, h: &Handle, me: &mut Habits, input: Input) {
 /// Make exactly one input in [`Phase::Player`] or [`Phase::React`], after a
 /// [`redraw`]. Each call changes the state, so that the fight always moves on.
 pub(super) fn decide(g: &mut Gate, h: &Handle, habits: &mut Habits) {
+    // The Beast only leaves one question open: a point of Willpower or none.
+    if g.beast_rides() {
+        habits.look(g);
+        let mind = Mind::new(g, h, habits);
+        if g.beast_asks() && mind.chance(Ask::Will, mind.t.will) {
+            g.act(h, Action::Plan(Plan::Will));
+        } else {
+            g.give_in(h);
+        }
+        return;
+    }
     if habits.look(g) {
         let phase = g.phase;
         g.advance(h, 16);

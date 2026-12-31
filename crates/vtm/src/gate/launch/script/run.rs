@@ -34,6 +34,7 @@ pub(super) enum Op {
     Until(Condition, u32),
     Expect(Condition),
     Shot(String),
+    Film(Option<String>),
     Skip(u32),
     Calm,
     /// Sends the first events and measures. The others follow a frame later.
@@ -67,6 +68,8 @@ pub(super) struct Run {
     seen: Seen,
     /// The picture wanted from the next frame.
     pub shot: Option<String>,
+    /// A film that begins here, or `None` inside for the end of one.
+    pub film: Option<Option<String>>,
     world: u64,
     pulse: Option<Pulse>,
     careless: Option<Careless>,
@@ -233,11 +236,34 @@ impl Run {
             Command::Until(c, ms) => vec![Op::Until(c.clone(), *ms)],
             Command::Expect(c) => vec![Op::Expect(c.clone())],
             Command::Shot(n) => vec![Op::Shot(n.clone()), Op::Frame],
+            Command::Film(n) => vec![Op::Film(n.clone())],
+            Command::Scene(cue) => {
+                d.g.story.introduce(*cue);
+                d.g.story.queued = Some(*cue);
+                vec![Op::Frame]
+            }
             Command::Response(p) => response(p),
             Command::SkipScene => vec![Op::Skip(200)],
             Command::Crowd(n) => {
                 let now = d.g.ui.now;
                 d.g.open_crowd(*n, now);
+                vec![Op::Frame]
+            }
+            Command::Beast(spur) => {
+                d.g.unleash(*spur);
+                vec![Op::Frame]
+            }
+            Command::Blood(n) => {
+                if let Some(v) = d.g.vitae_mut(HERO) {
+                    v.pool = *n;
+                }
+                vec![Op::Frame]
+            }
+            Command::Wounds(n, who) => {
+                match who.unit(d.g) {
+                    Ok(i) => d.g.units[i].f.wounds = *n,
+                    Err(e) => r.fail(&e),
+                }
                 vec![Op::Frame]
             }
             Command::Random(n, seed) => {
@@ -277,6 +303,10 @@ impl Run {
                 for s in d.g.ui.spots.iter().filter(|_| d.g.new_screen()) {
                     r.say(&format!("spot {:?} {:?}", s.id, d.g.hud.units(s.rect)));
                 }
+                vec![]
+            }
+            Command::Life => {
+                (d.h.iter()).for_each(|h| d.g.life_told(h).iter().for_each(|l| r.say(l)));
                 vec![]
             }
             // The script itself answers these before a run begins.
@@ -372,6 +402,10 @@ impl Run {
                     });
                 }
                 self.shot = Some(name);
+            }
+            Op::Film(name) => {
+                self.film = Some(name);
+                return Ok(true);
             }
             Op::Skip(left) => {
                 if d.g.cinematic() {

@@ -3,10 +3,12 @@
 //! for everything that is bought at once.
 use super::*;
 use crate::gate::ui::sounds::Sound as Heard;
+use inventory::shelves::{DELIVERY, SOLD_OUT};
 use prague::Visit;
 
 impl Gate {
-    /// Everything for sale here. A cell is one lot at its full price.
+    /// Everything for sale here. A cell is one lot at its full price. Goods
+    /// that come again keep their place while they are sold out.
     pub(in crate::gate) fn goods(&self) -> Vec<Cell> {
         let Some(v) = self.story.shop else {
             return Vec::new();
@@ -15,13 +17,14 @@ impl Gate {
         if matches!(v, Visit::Event(65 | 55)) {
             rows.extend(self.page(v, true));
         }
-        rows.retain(|r| self.in_stock(v, r.0));
+        rows.retain(|r| self.restocks(v, r.0) || self.in_stock(v, r.0));
         let c = &self.campaign;
         let cell = |(i, n, coins): (Item, u16, u16)| Cell {
             price: Some(Price {
                 coins: coins.into(),
                 lot: n.max(1).into(),
             }),
+            left: self.restocks(v, i).then(|| self.left(c, v, i)),
             favourite: false,
             ware: false,
             new: false,
@@ -29,7 +32,7 @@ impl Gate {
         };
         rows.into_iter().map(cell).collect()
     }
-    /// How many lots of a kind the purse pays for. A rare piece is there once.
+    /// How many lots of a kind are there and the purse pays for.
     pub(in crate::gate) fn lots(&self, item: Item) -> u16 {
         let goods = self.goods();
         let price = goods.iter().find(|g| g.item == item).and_then(|g| g.price);
@@ -37,8 +40,7 @@ impl Gate {
             return 0;
         };
         let n = self.campaign.bag.wealth() / price.coins.max(1);
-        let most = if self.rare(v, item).is_some() { 1 } else { 99 };
-        n.min(most) as u16
+        n.min(self.left(&self.campaign, v, item).into()) as u16
     }
 
     /// Buy lots for one member. The leader pays. What cannot be paid or
@@ -116,6 +118,12 @@ impl Gate {
         let v = self.story.shop.ok_or(GONE)?;
         let row = self.goods().into_iter().find(|g| g.item == item);
         let row = row.ok_or(GONE)?;
+        if self.left(before, v, item) == 0 {
+            return Err(match self.restocks(v, item) {
+                true => format!("{SOLD_OUT} {DELIVERY}"),
+                false => GONE.into(),
+            });
+        }
         let coins = row.price.ok_or(GONE)?.coins as u16;
         let lead = Holder::Person(before.party.lead);
         let mut c = before.clone();
@@ -145,9 +153,7 @@ impl Gate {
             let moved = c.move_items(&[line.pick], lead, Holder::Person(to))?;
             line = moved.done.into_iter().next().ok_or(GONE)?;
         }
-        if let Some(stall) = self.rare(v, item) {
-            c.journey.story.city.trade(stall);
-        }
+        self.take_lot(&mut c, v, item);
         if !c.bags_valid() {
             return Err("Nothing was bought.".into());
         }

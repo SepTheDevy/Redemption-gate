@@ -70,8 +70,8 @@ pub struct Mode {
     /// `Some((source, destination))` when blending is on.
     pub blend: Option<(Factor, Factor)>,
     pub fog_colour: FogColour,
-    /// Alpha test `GREATER 128` when true.
-    pub alpha_test: bool,
+    /// With an alpha test only pixels above this alpha are drawn.
+    pub alpha_test: Option<u32>,
     pub zfunc: Option<ZFunc>,
     pub zwrite: bool,
     pub zbias: u32,
@@ -96,9 +96,14 @@ const TEX_DIFF_MOD: &str = "MODULATE(TEXTURE,DIFFUSE)/SELECTARG1(TEXTURE,DIFFUSE
 const TEX_DIFF_MOD_MOD: &str = "MODULATE(TEXTURE,DIFFUSE)/MODULATE(TEXTURE,DIFFUSE) tci0";
 const SEL1_SEL1: &str = "SELECTARG1(TEXTURE,DIFFUSE)/SELECTARG1(TEXTURE,DIFFUSE) tci0";
 const DIS: &str = "DISABLE";
+/// The alpha test of the table's cut-out modes.
+pub(super) const CUT: u32 = 128;
+/// A cut-out model while it fades. The game drew it in `rgba`, which knows no texture alpha, so the branches of a tree
+/// came back as panels in the colour behind the cut.
+pub const FADING_CUTOUT: &str = "(fading-cutout)";
 const LIGHTMAP_T: &str = "MODULATE(TEXTURE,TFACTOR)/SELECTARG1(TEXTURE,DIFFUSE) tci1";
 
-/// The mode table: 44 modes of `mode_states.tsv`. `maskedlightmap` sets no state and has no row.
+/// The mode table: 44 modes of `mode_states.tsv` and [`FADING_CUTOUT`]. `maskedlightmap` sets no state and has no row.
 pub const MODES: &[Mode] = &[
     m(
         "sky",
@@ -760,6 +765,24 @@ pub const MODES: &[Mode] = &[
         None,
         None,
     ),
+    Mode {
+        alpha_test: Some(CUT | crate::device::WHOLE_ALPHA),
+        ..m(
+            FADING_CUTOUT,
+            Some((SrcAlpha, InvSrcAlpha)),
+            Scene,
+            true,
+            Some(LessEqual),
+            true,
+            0,
+            Some(NoCull),
+            true,
+            TEX_DIFF_MOD_MOD,
+            DIS,
+            Some(Wrap),
+            Some(Point),
+        )
+    },
 ];
 
 const TFACTOR_MOD_T0: &str = "MODULATE(TEXTURE,TFACTOR)/SELECTARG1(TEXTURE,DIFFUSE) tci0";
@@ -785,7 +808,7 @@ const fn m(
         name,
         blend,
         fog_colour,
-        alpha_test,
+        alpha_test: if alpha_test { Some(CUT) } else { None },
         zfunc,
         zwrite,
         zbias,
@@ -803,6 +826,14 @@ pub fn mode(name: &str) -> Option<&'static Mode> {
     MODES.iter().find(|m| m.name == name)
 }
 
+/// The mode of a model's base pass while the model fades.
+pub fn fading(base: &str) -> &'static str {
+    match mode(base) {
+        Some(m) if m.alpha_test.is_some() => FADING_CUTOUT,
+        _ => "rgba",
+    }
+}
+
 /// The device's current values of the mode states. Every field is concrete (the table's `unchanged` cells keep the
 /// previous value).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -810,7 +841,7 @@ pub struct DeviceModes {
     pub current: Option<&'static str>,
     pub blend: Option<(Factor, Factor)>,
     pub fog_colour: FogColour,
-    pub alpha_test: bool,
+    pub alpha_test: Option<u32>,
     pub zfunc: ZFunc,
     pub zwrite: bool,
     pub zbias: u32,
@@ -829,7 +860,7 @@ impl Default for DeviceModes {
             current: None,
             blend: None,
             fog_colour: Scene,
-            alpha_test: false,
+            alpha_test: None,
             zfunc: LessEqual,
             zwrite: true,
             zbias: 0,
@@ -919,5 +950,26 @@ fn note<T: PartialEq + Copy>(
     if *slot != value {
         *slot = value;
         changed.push(name);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fading_tree_shows_its_branches_and_not_the_panels_they_are_cut_from() {
+        assert_eq!(fading("rgb"), "rgba");
+        assert_eq!(fading("rgb_masked"), FADING_CUTOUT);
+        let (whole, faded) = (mode("rgb_masked"), mode(FADING_CUTOUT));
+        let (whole, faded) = (whole.unwrap(), faded.unwrap());
+        assert!(faded.blend.is_some());
+        assert_eq!(faded.stage0, TEX_DIFF_MOD_MOD);
+        // A tree that is nearly gone is cut where a whole one is, and the change from the whole one sets the test.
+        let mut device = DeviceModes::default();
+        assert!(device.apply(whole).contains(&"alpha_test"));
+        assert_eq!(device.alpha_test, Some(CUT));
+        assert!(device.apply(faded).contains(&"alpha_test"));
+        assert_eq!(device.alpha_test, Some(CUT | crate::device::WHOLE_ALPHA));
     }
 }

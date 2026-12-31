@@ -21,7 +21,8 @@ struct Lamp {
     slot: f32,
     // Flicker of this frame around zero.
     breath: f32,
-    // Above zero for a light that is gone in a moment and gets by with a rough shadow.
+    // Above zero for a light that is gone in a moment and gets by with a rough shadow. Below zero
+    // for one that falls on nothing but people.
     brief: f32,
     fall: f32,
     // Radius of the flame, the bulb or the pane.
@@ -95,11 +96,14 @@ fn lamp_aim(j:i32,v:vec3f)->f32{
     let along=dot(v,lamps.list[j].axis);
     return lamps.list[j].spill+lamps.list[j].beam*smoothstep(rim,lamps.list[j].core,along);
 }
+// The light a scene keeps for faces. Neither the air nor the ground shows it.
+fn lamp_for_faces(j:i32)->bool{return lamps.list[j].brief<0.;}
 // Light from all sides at a point in the air, without shadows: for rain, snow and smoke.
 fn lamps_at(p:vec3f)->vec3f{
     var sum=vec3f(0.);
     var walk=lamps_near(p);
     for(var j=lamp_next(&walk);j>=0;j=lamp_next(&walk)){
+        if lamp_for_faces(j) {continue;}
         let d=p-lamps.list[j].at;
         let d2=dot(d,d);
         let fade=lamp_fade(j,d2);

@@ -42,13 +42,18 @@
 
 <p align="center"><sub>All of it is the released mod, with the optional HD textures and DLSS turned on.</sub></p>
 
-**[Version 1.2.0 is out.](https://github.com/SepTheDevy/Redemption-gate/releases/latest)** It brings redesigned game windows, a Windows launcher, party formations, heirlooms and boss rewards. The pictures above were taken in 1.1.0. [See the new windows](https://septhedevy.github.io/Redemption-gate/#roadmap/preview) or [read the changelog](CHANGELOG.md).
+**[Version 1.3.0 is out.](https://github.com/SepTheDevy/Redemption-gate/releases/latest)** Conversations now have hand-planned shots in 182 scenes. Restored gestures and voices bring the cast back to life. In combat, hunger and wounds can wake the Beast. Spend a point of Willpower to take your turn back. [Read the changelog](CHANGELOG.md).
 
-The new launcher brings five locations, a practice fight, searchable controls and the roadmap to the desktop. **Updates** shows the changelog. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
+**Already on 1.2?** Back up your saves, keep the original English game installed and press **Update** in the launcher. The first launch adds the new voices to your campaign.
+
+The pictures above show 1.1.0. [See the 1.2 interface gallery](https://septhedevy.github.io/Redemption-gate/#roadmap/preview).
+
+The launcher brings five locations, a practice fight, searchable controls and the roadmap to the desktop. **Updates** shows the changelog. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
 
 ## Highlights
 
 - **The whole campaign** on its original maps, with its voices and all three endings.
+- **Humanity and frenzy.** Your choices leave a record on your character sheet. Hunger, wounds and enemy fire can cost you control in a fight.
 - **Real dice.** Pools of d10s, parries, dodges, soak, aimed blows and up to four moves in one turn.
 - **A new screen** in the manner of Baldur's Gate, with a hotbar you fill yourself and keys you can change.
 - **Disciplines and firearms**, paid for in blood, Willpower and bullets.
@@ -89,6 +94,7 @@ The new launcher brings five locations, a practice fight, searchable controls an
 - Orders given while someone is still walking are kept. Other turns play at three speeds, and **Space** hurries them.
 - The interface is drawn at your screen's real resolution and scales from 80% to 200%. Saving happens in the background.
 - Press **I** for the bag, **Tab** for the whole party, **N** for traits and **T** over an item to examine it.
+- Save up to three outfits per hero. Hover over one to preview the changes, then click to equip it between fights.
 - Search and sort gear, select ranges with **Shift-click**, split stacks with **Shift-drag** and undo a move or trade with **Ctrl+Z**.
 - The map lists unexplored exits. The journal, conversations, saves, settings and help use the same keyboard navigation.
 
@@ -122,7 +128,7 @@ The new launcher brings five locations, a practice fight, searchable controls an
 - Optional HD textures from your own copy of the Neural Redemption pack.
 - Ray tracing from Off to Ultra, and NVIDIA DLSS on RTX cards.
 - Sound that comes from where things are, is muffled by walls and echoes underground.
-- The original voices and animations, with lips that move in combat speech.
+- Restored voices and gestures, with mouths that follow the words of a conversation.
 
 </details>
 
@@ -155,7 +161,7 @@ The full list is in the [controls guide](docs/CONTROLS.md).
 
 1. **Download** the ZIP from the [latest release](https://github.com/SepTheDevy/Redemption-gate/releases/latest) and extract it.
 2. Run **Redemption Gate.exe**. It finds your game, or you drag your game folder onto it.
-3. In 1.2, open **Game setup** and choose your textures. Press **Set up & play**.
+3. Open **Game setup** and choose your textures. Press **Set up & play**.
 
 That is all. Your original game is only read, never changed. No game files are included, so you need your own English copy.
 

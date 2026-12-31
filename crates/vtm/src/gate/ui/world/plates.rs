@@ -28,6 +28,7 @@ pub(in crate::gate) struct Plight {
     pub text: &'static str,
     /// The picture of the badge on cards and tiles.
     pub icon: &'static str,
+    pub lasts: Lasts,
 }
 
 impl Gate {
@@ -86,6 +87,10 @@ impl Gate {
             word,
             text,
             icon,
+            lasts: match sign {
+                Sign::Blind | Sign::Leg => Lasts::Healed,
+                _ => Lasts::Unsaid,
+            },
         })
         .collect()
     }
@@ -423,7 +428,7 @@ pub(in crate::gate) fn tip(g: &Gate, i: usize) -> Option<Tip> {
         rows.push(Row::Key("After".into(), g.units[t].name().into()));
     }
     for p in g.plights(i) {
-        rows.push(Row::Text(format!("{}. {}", p.word, p.text)));
+        rows.push(Row::Text(format!("{}. {}", p.word, p.lasts.after(p.text))));
     }
     let tone = if own { Tone::Friend } else { Tone::Foe };
     (!rows.is_empty()).then(|| Tip {

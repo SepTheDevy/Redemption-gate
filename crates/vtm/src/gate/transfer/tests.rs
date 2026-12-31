@@ -10,6 +10,7 @@ mod estate;
 mod figures;
 mod goods;
 pub(in crate::gate) mod loot;
+mod outfits;
 mod wear;
 
 pub(super) const HERE: Holder = Holder::Ground([12., 8., 0.]);

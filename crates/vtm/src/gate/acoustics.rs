@@ -6,6 +6,9 @@ use crate::{
     sound::{SharedMixer, SoundSystem},
 };
 
+mod film;
+pub(super) use film::View as Outlook;
+mod remarks;
 mod voices;
 pub(super) use voices::{Line, Voices};
 
@@ -16,6 +19,9 @@ pub(super) struct Scene {
     pub(super) recording: bool,
     pub(super) capture: Option<SharedMixer>,
     listener: Option<Pos>,
+    ear: film::Ear,
+    /// The voice that has its place and how much the place answers it.
+    spoken: Option<(u32, f32)>,
     last_step: Option<(usize, Pos, u64)>,
     riot_at: u64,
     score: Option<&'static str>,
@@ -255,7 +261,10 @@ impl Gate {
             }
             system.request_3d(events, t, name, vol, 1, at, None);
         }
-        let ear = self.hero().at;
+        // A scene is heard from the place of its camera.
+        let view = self.film_view(h);
+        let film = view.map(|v| v.ear()).map(|[x, y, z]| [x, y, z - 100.]);
+        let ear = self.sound.ear.follow(film, self.hero().at, t);
         if matches!(
             self.campaign.journey.room,
             prague::Room::Place(
@@ -277,26 +286,7 @@ impl Gate {
             .is_none_or(|old| distance(old, ear) > METRE)
         {
             self.sound.listener = Some(ear);
-            let rays = [
-                [1., 0.],
-                [-1., 0.],
-                [0., 1.],
-                [0., -1.],
-                [0.707, 0.707],
-                [-0.707, 0.707],
-                [0.707, -0.707],
-                [-0.707, -0.707],
-            ];
-            let open = rays
-                .iter()
-                .filter(|&&[x, y]| {
-                    self.map.sight(
-                        h,
-                        ear,
-                        [ear[0] + x * METRE * 6., ear[1] + y * METRE * 6., ear[2]],
-                    )
-                })
-                .count();
+            let open = self.open_sides(h, ear);
             if let Ok(mut mixer) = system.mixer().lock() {
                 let ms = match self.campaign.journey.room {
                     prague::Room::Place(75 | 76) => 280. + 54. * open as f32,
@@ -307,8 +297,11 @@ impl Gate {
             }
         }
         let right = h.run(|r, _| r.camera.basis().right).unwrap_or([1., 0., 0.]);
+        if let Some(view) = view {
+            self.place_voice(h, system, view);
+        }
         system.place_mines(
-            self.hero().at,
+            ear,
             right,
             METRE,
             |a, b| self.map.sight(h, a, b),

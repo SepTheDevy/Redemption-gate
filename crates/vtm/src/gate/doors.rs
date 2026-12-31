@@ -718,13 +718,8 @@ impl Gate {
             if d.access == Access::Story {
                 // Both sides of the mine shortcuts have their own rock.
                 if self.campaign.floor == 3 && d.key == 40 && !instant {
-                    let end = crate::game::scene_record(&r.world, &r.world.things[d.key])
-                        .unwrap()
-                        .frames[2]
-                        .position;
-                    let travel = f64::from(distance(r.world.things[d.key].position, end));
-                    r.sim
-                        .move_to_frame(d.key, 2, travel * 1000. / f64::from(TRAVEL));
+                    Self::slide_rock(r);
+                    self.story.originals.rock = true;
                 } else {
                     r.discard_thing(d.key);
                 }

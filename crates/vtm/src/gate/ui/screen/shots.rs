@@ -64,7 +64,7 @@ pub fn draw_with(
 /// A name, the moment as `check::stage::WINDOWS` calls it, how full it is, and
 /// what the player has changed.
 type Moment = (&'static str, &'static str, Fill, fn(&mut Gate));
-const MOMENTS: [Moment; 22] = [
+const MOMENTS: [Moment; 23] = [
     ("explore", "world", Fill::Plain, |_| {}),
     ("fight", "world fight", Fill::Plain, |_| {}),
     ("aim", "world fight", Fill::Plain, |g| {
@@ -157,7 +157,33 @@ const MOMENTS: [Moment; 22] = [
         let chain = g.hud.world.chain.insert(Default::default());
         chain.series = series;
     }),
+    ("powers", "world fight", Fill::Full, powers),
 ];
+
+/// Many lasting effects at once: for this round, for more, for the next one
+/// and without an end. The first hero has more of them than fit beside him.
+pub fn powers(g: &mut Gate) {
+    spell(g);
+    let (round, team) = (g.round, g.team());
+    for (i, u) in g.units.iter_mut().enumerate() {
+        u.condition.unbalance(round);
+        if i < team {
+            u.thought_mut().sight = 2;
+            u.rites_mut().acid = true;
+            u.rites_mut().familiar = true;
+        } else {
+            u.rites_mut().wither = 3;
+            u.rites_mut().bent = 2;
+            u.wild_mut().swarm = 1;
+        }
+    }
+    let u = &mut g.units[0];
+    u.thought_mut().mask = 2;
+    u.rites_mut().ward = 3;
+    u.wild_mut().rage = 3;
+    u.wild_mut().swarm = 1;
+    u.hostile_mut().cold = 2;
+}
 
 fn spell(g: &mut Gate) {
     g.units[0].hostile_mut().spell = Some(Spell {

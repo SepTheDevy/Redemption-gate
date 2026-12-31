@@ -148,6 +148,20 @@ impl Gate {
         let attacker = foe.map_or(KNIGHT, |w| self.offense(w, incoming, i));
         self.stands_to(i, foe, attacker, incoming)
     }
+    /// Both sides of an attack on somebody. A foe in the fight has the cover
+    /// between the two to pass, a plain knight has none.
+    fn braced(
+        &self,
+        i: usize,
+        foe: Option<usize>,
+        attacker: Fighter,
+        incoming: Attack,
+    ) -> (Fighter, Fighter) {
+        match foe {
+            Some(w) => self.forecast_pair(w, incoming, i, attacker),
+            None => (attacker, self.profile(i)),
+        }
+    }
     fn stands_to(
         &self,
         i: usize,
@@ -155,6 +169,7 @@ impl Gate {
         attacker: Fighter,
         incoming: Attack,
     ) -> [Stand; 3] {
+        let (attacker, victim) = self.braced(i, foe, attacker, incoming);
         NAMES.map(|(d, name)| {
             let f = self.defending(foe.unwrap_or(i), i, d);
             let roll = roll(d, f, incoming);
@@ -165,7 +180,7 @@ impl Gate {
             };
             let stops = foe.filter(|_| why.is_none()).map(|_| {
                 let guard = odds::Throw::guard(f, d, incoming, attacker);
-                1. - odds::hit(attacker, self.profile(i), incoming, guard)
+                1. - odds::hit(attacker, victim, incoming, guard)
             });
             Stand {
                 defense: d,
@@ -201,7 +216,8 @@ impl Gate {
         let by = own.map(|o| o.0);
         let (attack, attacker) = own.map_or_else(|| stand_in(to), |o| o.1);
         let stands = self.stands_to(i, by, attacker, attack);
-        let hit = |guard| odds::hit(attacker, self.profile(i), attack, guard);
+        let (attacker, victim) = self.braced(i, by, attacker, attack);
+        let hit = |guard| odds::hit(attacker, victim, attack, guard);
         let through = [0, 1, 2].map(|n| {
             let s = &stands[n];
             let f = self.defending(by.unwrap_or(i), i, s.defense);

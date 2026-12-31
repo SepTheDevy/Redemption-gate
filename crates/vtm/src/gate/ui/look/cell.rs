@@ -78,6 +78,8 @@ pub(in crate::gate) struct Item<'t> {
     pub kind: Option<Sign>,
     /// Shown from two on.
     pub count: u32,
+    /// Where more than one comes at a time: `count` says how often.
+    pub lot: u16,
     pub note: Option<Note>,
     pub star: bool,
     pub ware: bool,
@@ -86,6 +88,8 @@ pub(in crate::gate) struct Item<'t> {
     pub off: Option<&'t str>,
     /// Coins, and whether they are there.
     pub price: Option<(u32, bool)>,
+    /// None are left. That takes the place of the price.
+    pub sold: bool,
     pub shine: Shine,
 }
 impl<'t> Item<'t> {
@@ -116,6 +120,9 @@ impl<'t> Item<'t> {
             ..self
         }
     }
+    pub fn lot(self, lot: u16) -> Self {
+        Self { lot, ..self }
+    }
     pub fn note(self, note: Option<Note>) -> Self {
         Self { note, ..self }
     }
@@ -134,6 +141,13 @@ impl<'t> Item<'t> {
     pub fn price(self, coins: u32, enough: bool) -> Self {
         Self {
             price: Some((coins, enough)),
+            ..self
+        }
+    }
+    pub fn sold(self) -> Self {
+        Self {
+            sold: true,
+            count: 0,
             ..self
         }
     }
@@ -182,9 +196,9 @@ impl Paint<'_, '_> {
         } else {
             self.filled(r, item, k);
         }
-        if let Some(((coins, enough), high)) = strip {
+        if let Some((price, high)) = strip {
             let foot = [r[0], r[1] + r[3] - one, r[2], high + one];
-            self.price(foot, coins, enough);
+            self.price(foot, price, item.sold);
             // One line around the thing and its price.
             if !item.icon.is_empty() {
                 self.border(full, edge(item));
@@ -308,11 +322,19 @@ impl Paint<'_, '_> {
         if !item.chosen {
             self.remark(r, item, k);
         }
-        if item.count > 1 {
+        let lots = item.lot > 1 && item.count > 0;
+        if item.count > 1 || lots {
             let high = 18. * k;
             let at = [x + 2., y + h - high - 1., w - 5., high];
-            let ink = strong(15. * k, IVORY).right().dark();
-            self.say(at, &Digits::new(item.count), ink);
+            let ink = |size: f32| strong(size * k, IVORY).right().dark();
+            if lots {
+                // "12×22" is written smaller before anything of it is cut.
+                let text = format!("{}×{}", item.count, item.lot);
+                let fits = at[2] / self.wide(&text, ink(15.)) * 0.98;
+                self.say(at, &text, ink(15. * fits.min(1.)));
+            } else {
+                self.say(at, &Digits::new(item.count), ink(15.));
+            }
         }
     }
     fn remark(&mut self, [x, y, w, _]: Rect, item: &Item, k: f32) {
@@ -343,14 +365,19 @@ impl Paint<'_, '_> {
             }
         }
     }
-    fn price(&mut self, r: Rect, coins: u32, enough: bool) {
+    fn price(&mut self, r: Rect, (coins, enough): (u32, bool), sold: bool) {
         let one = self.one();
         self.fill(r, 0xf0050408);
         self.fill([r[0], r[1], r[2], one], 0xff34323e);
         self.border(r, 0xff3b3945);
-        if coins == 0 && !enough {
-            // Nothing is paid for it: a dash, not a price too dear.
-            self.say(r, "-", strong(15., LABEL).center());
+        // Where nothing is left or nothing is paid stands no price too dear.
+        let word = match coins {
+            _ if sold => "Sold",
+            0 if !enough => "-",
+            _ => "",
+        };
+        if !word.is_empty() {
+            self.say(r, word, strong(15., LABEL).center());
             return;
         }
         let ink = strong(15., if enough { IVORY } else { RED });

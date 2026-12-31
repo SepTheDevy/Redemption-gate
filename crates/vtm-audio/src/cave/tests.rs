@@ -213,3 +213,94 @@ fn smaller_chambers_shorten_only_the_late_field() {
     assert_eq!(hall[..1400], cell[..1400]);
     assert!(energy(&hall[18000..]) > energy(&cell[18000..]) * 2);
 }
+
+fn spoken(place: Option<Speech>, cave: bool) -> Vec<i16> {
+    let mut m = Mixer::new(RATE, Clock::Device);
+    if cave {
+        m.begin_cave();
+    }
+    let h = m
+        .open_stream(tone(RATE as usize, false), FileKind::Wav, 0)
+        .unwrap();
+    if let Some(p) = place {
+        m.place_stream(h, p);
+    }
+    m.start_stream(h);
+    m.render(RATE as usize / 2)
+}
+fn sides(p: &[i16]) -> [i64; 2] {
+    let side = |k: usize| {
+        p.iter()
+            .skip(k)
+            .step_by(2)
+            .map(|&x| i64::from(x).pow(2))
+            .sum()
+    };
+    [side(0), side(1)]
+}
+
+#[test]
+fn a_voice_is_clear_from_every_place_of_the_camera() {
+    let plain = energy(&spoken(None, false)) as f64;
+    for cave in [false, true] {
+        let at = |metres, side, room| {
+            let p = Speech { metres, side, room };
+            energy(&spoken(Some(p), cave)) as f64 / plain
+        };
+        // A close view sounds as loud as the original did.
+        assert!((0.93..1.1).contains(&at(1., 0., 0.)));
+        // Far away it loses less than three decibels.
+        for side in [-1., 0., 1.] {
+            assert!(at(60., side, 0.) > 0.5, "{}", at(60., side, 0.));
+            assert!(at(60., side, 1.) > at(60., side, 0.));
+        }
+        assert!(at(12., 0., 0.) < at(1., 0., 0.));
+    }
+}
+
+#[test]
+fn a_voice_leans_to_its_side_of_the_picture_and_stays_in_both_ears() {
+    let at = |side| {
+        sides(&spoken(
+            Some(Speech {
+                metres: 2.,
+                side,
+                room: 0.,
+            }),
+            false,
+        ))
+    };
+    let [l, r] = at(0.);
+    assert_eq!(l, r);
+    let [l, r] = at(1.);
+    assert!(r > l * 3 / 2 && l * 4 > r);
+    let [l, r] = at(-1.);
+    assert!(l > r * 3 / 2 && r * 4 > l);
+}
+
+#[test]
+fn a_voice_without_a_place_plays_as_before() {
+    let mut m = Mixer::new(RATE, Clock::Device);
+    let h = m
+        .open_stream(tone(RATE as usize, false), FileKind::Wav, 0)
+        .unwrap();
+    m.start_stream(h);
+    let plain = m.render(4000);
+    let mut m = Mixer::new(RATE, Clock::Device);
+    let other = m.open_stream(tone(100, false), FileKind::Wav, 0).unwrap();
+    // Another voice had a place once. That changes nothing for this one.
+    m.place_stream(
+        other,
+        Speech {
+            metres: 4.,
+            side: 1.,
+            room: 1.,
+        },
+    );
+    m.close_stream(other);
+    let h = m
+        .open_stream(tone(RATE as usize, false), FileKind::Wav, 0)
+        .unwrap();
+    m.start_stream(h);
+    assert_eq!(m.render(4000), plain);
+}

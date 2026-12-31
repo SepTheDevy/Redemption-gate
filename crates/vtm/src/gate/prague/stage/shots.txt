@@ -1,0 +1,3054 @@
+# The great moments, take by take.
+#
+# [Scene Scene]            one or more scenes with the same words
+# > words of the line      the line that is filmed this way
+# > (he drinks)            something that is done without a word, before the first line of the scene
+# > (0.8)                  what is done while nobody speaks: event and node of the silence. The last take lasts until the
+#                          next line, even over silences that follow without a page of their own
+# > (afterwards)           what the script still shows after the last word
+# "words" who size …       the take begins with these words
+# 45% who size …           the take begins after this part of the line
+# who size …               the take begins with the line
+#
+# who     speaker, listener, a name of the script, #12 for the person with this number in the level. Left out: speaker
+# size    vista wide full two profile shoulder medium close face eyes above along
+# angle   level low high dutch
+# move    hold push pull arc slide crane rise reveal vertigo follow
+# x0.7    a gentler move, x1.4 a stronger one
+# flow N  no cut: the lens travels there in N milliseconds
+#
+# How they are written: a talk begins with distance and comes closer as it grows warm. The word that decides gets the
+# closest view, and after it the room opens again. Whoever has the power is seen from below, whoever is lost from
+# above. A word that hurts is seen on the face it hurts. Lines without a page are filmed by the director alone.
+
+# ---------------------------------------------------------------------------------------------------- Prague
+
+[Reunion]
+> Yet now I suffer a new affliction
+speaker medium push x0.6
+"only cure" listener close push x0.5
+> I desire
+speaker close push x0.6
+"sacred relic" two slide x0.6
+"devoted care" listener close
+> I take no gifts
+speaker medium arc x0.6
+> It is the dearest
+speaker shoulder
+"dearest of all I have not" listener face push x0.6
+"for my sake" two pull
+
+[Awaken]
+> Water I beg of thee
+speaker face high push x0.7
+"I thirst" speaker eyes push x0.5
+> I am Ecaterina the Wise
+speaker medium low rise
+"children of Caine" listener close high push x0.6
+> God have mercy
+speaker close high push
+"damned" speaker face dutch push x0.6
+> Steady now, whelp
+speaker medium low push
+> Thou must feed
+speaker close push x0.5
+"drives thee mad" listener face
+> (0.7)
+Christof two low push x0.6
+45% Christof profile push x0.5
+> (0.8)
+Christof two push x0.5
+> Am I now a miserable demon
+speaker close high push x0.6
+"noble Christof" speaker above pull
+> There is far more to thee than ever before
+speaker medium low push x0.6
+"philosophers of Caine" speaker full slide
+"unravel the thorny knots" speaker close push x0.5
+"Are we damned" listener face push x0.5
+"exalted" speaker medium low push
+"fabled Carthage" listener wide crane
+"jealous of our power" speaker close push x0.6
+"betrayed us" speaker face
+"Despite this great loss" speaker two slide x0.7
+"harmony with all mortals" listener close push x0.5
+> There is no life in me
+speaker medium high push x0.6
+"ceased to beat" speaker face push x0.5
+"nothing left for salvation" speaker above pull
+
+[VisitAnezka]
+> Let me look upon thee
+speaker close push x0.6
+> Good my lord, forgive me
+speaker medium push x0.6
+"pale cast" listener face push x0.5
+"feared for thy life" speaker close
+> Thou feared aright
+speaker shoulder
+"my soul is lost" speaker close push x0.6
+> Do I behold a ghost
+speaker medium push x0.6
+"I touch thy arm" two arc x0.6
+"flesh and blood" listener close
+> Not flesh. Only blood
+speaker eyes hold
+> My mind is filled
+speaker close push x0.6
+"My hunger" speaker face low push x0.5
+"warm blood" listener close high
+> Say not so
+speaker close push x0.6
+> My heart? My soul?
+speaker close push x0.6
+"all that I have lost" speaker face
+"never return" speaker wide high pull
+> my soul is lost! My cause is doomed
+speaker close low push
+"I am damned" speaker face dutch push x0.6
+> receive this token of me
+speaker medium push x0.6
+"amulet of Saint Jude" two slide x0.6
+"soothed the pangs" speaker close push x0.5
+"hopeless love" listener face push x0.5
+"doomed cause" speaker face
+> Art thou deaf woman
+speaker close low push
+> patron saint of lost causes
+speaker close push x0.6
+"lost causes" listener face push x0.5
+> Oh...
+speaker eyes push x0.4
+
+[Commission]
+> I must take my leave
+speaker medium push x0.6
+"while she remains" listener close
+> Ardan was a consummate deceiver
+speaker medium low push x0.6
+"sinister game" speaker full slide
+"force our hand" listener close push x0.5
+"I shall not be tricked" speaker close low
+"palpable a trap" two pull
+> Many have died in the Elder wars
+speaker close push x0.6
+"Gehenna" speaker face
+"heed not the trickery" listener close
+> Thou canst and thou must
+speaker close low push
+"weak-kneed" listener close high
+"reborn in blood" speaker medium low push
+"Thou art exalted" speaker close
+"finally free" speaker face low push x0.6
+> Yes! I reject her
+speaker close push x0.6
+"Nothing ties me" speaker face
+> Brazen brat
+speaker close low push x1.2
+"selfish request" listener medium high
+> Then let her die
+speaker face low push x0.6
+"She chose her path" listener close push x0.6
+"brother's keepers" speaker close
+> I dragged her down
+speaker close push
+> I forbid it! Tread lightly
+speaker close low push x1.2
+"provoke my powers" speaker face dutch push x0.6
+> Do as thou must unto me
+speaker medium low push
+"state of my heart" speaker face push x0.5
+> thou hast denied her
+speaker close
+"denied her" listener face push x0.5
+> So be it, Judas
+speaker close push x0.6
+"betrayed her" listener face push x0.5
+> I see thy heart is fixed
+speaker medium push x0.6
+"remember well" speaker close
+"Malkavian" speaker wide pull
+> Then call me a moon-mad
+speaker medium low push
+> Thou art true a friend
+speaker close push x0.6
+"God's kingdom" two pull
+
+[Homecoming]
+> What madness is this
+speaker medium low push
+> The battle has begun
+speaker medium push
+"Prince Rudolf is slain" listener close
+"witch-burning" speaker wide crane
+"The castle will not stand" speaker close low push
+> Anezka may be prisoner
+speaker close push
+> Thou hast grown strong
+speaker medium push x0.6
+"far greater" speaker close low
+"Vysehrad is a tomb" speaker face push x0.6
+"surely die" listener close push x0.6
+> I am already dead
+speaker face low push x0.6
+"Now I go" speaker full pull
+> Poor fool, Wilhem
+speaker medium push x0.6
+"art the pupil" speaker close
+"thy demise" speaker wide high pull
+
+[Ardan]
+> she was my first nun
+speaker medium arc x0.6
+"our secrets" speaker close
+"learn of" listener close push x0.6
+> Thou might show more charity
+speaker close dutch push x0.5
+> Devil-tongued fiend
+speaker close low push x1.2
+> She did return from the Tzimisce
+speaker close high push
+
+[Mercurio]
+> What? How comes thou here
+speaker full low crane
+"the great Mercurio" speaker close low push
+> So, hiding like a rat
+speaker medium push
+"clot-pole" listener close arc x0.6
+> I hide not
+speaker medium arc
+"crack open the Tree of Life" speaker close low push x0.6
+> Canst thou restore mortal life
+speaker face push x0.5
+> I shall tell thee the secret
+speaker shoulder push x0.6
+"let thee live" speaker close low push x0.5
+> Soon, very soon
+speaker medium slide
+"Smite thy Brujah ally" Wilhem close push x0.5
+"the first to be restored" listener eyes push x0.4
+> Thou art false
+speaker medium low push
+"my blade" speaker close push
+> I shall smite him
+speaker close dutch push x0.5
+"Have at thee" Wilhem close push x0.6
+> Nay! Thou wilt tell Garinol
+speaker medium pull
+"stakes of oak" speaker close low push
+"Wraith-worms" speaker eyes push x0.4
+> Traitor
+speaker close push
+"gives way to the Beast" speaker face low push x0.6
+> Here is thy secret of life
+speaker medium low push
+
+[GarinolShem]
+> Hail, Garinol of Clan Cappadocian
+wide crane
+> Hail to thee, servant of the wise
+speaker medium low arc
+"hail to thee, good Christof" Christof close push x0.5
+"I make no claim of vengeance" speaker close push x0.5
+"my venomous Childe Mercurio" speaker face push x0.4
+> I present this to thee
+speaker shoulder
+> Ah, yes
+speaker close push x0.6
+"to protect us from the disorder" speaker two slide x0.7
+> I only wish this shem
+speaker medium arc x0.6
+"I mourn the blood shed" speaker close low push x0.5
+"the land of the dead" speaker medium low pull x0.6
+> Prithee tell Ecaterina
+speaker medium low push x0.6
+"I offer thee my prized Childe" Serena close push x0.5
+"She will aid thee" Christof close push x0.5
+> I pray that my service
+speaker medium push x0.5
+
+[SerenaHaven]
+> I understand thy sorrow
+speaker medium push x0.5
+"forced to leave behind" speaker close arc x0.5
+"weighs upon my heart" speaker face push x0.4
+"any comfort I may give" listener close push x0.5
+> I thank thee, but I do not
+speaker close push x0.5
+"beyond all hope" speaker face high push x0.4
+> Then thy Anezka is fortunate
+speaker shoulder push x0.5
+"only more sorrow" speaker two pull x0.7
+
+[Brandl]
+> We know of these disappearances
+speaker full low push
+"Little happens in Prague" speaker medium low arc x0.6
+> How now
+speaker medium push x0.6
+> We can direct thee aright
+speaker close low push x0.5
+> I cannot imagine such a thing
+speaker shoulder
+> We desire a reliquary
+speaker medium low arc x0.7
+"antechamber of the cathedral" speaker close push x0.5
+"doth repel Cainites" wide crane x0.7
+"we cannot cross" speaker close low push x0.5
+> We tire of thee
+speaker full low pull x0.7
+> Nay! To withhold such knowledge
+speaker close push
+"Has the Prince no pity" speaker face low push x0.6
+"for a price" listener close push x0.4
+> I warn thee, stripling
+speaker close low push
+"staked fledglings" listener close high push x0.5
+"unmake thee with a word" speaker eyes low push x0.4
+> Pray forgive him
+speaker close arc x0.7
+> Silence
+speaker medium low push
+"bravery in the silver mines" Christof close high push x0.5
+"impertinent Brujah tongue" speaker face low push x0.5
+
+[Recovery]
+> The mighty walls of Prague
+speaker two slide x0.6
+"overtaken a silver mine" speaker medium push x0.6
+"by night to kill" speaker close push x0.5
+"dragged alive from their homes" listener face push x0.5
+"unspeakable purpose" speaker face push x0.4
+> I will never let them take thee
+speaker close push
+> Oh, sir...
+speaker face push x0.4
+> Tomorrow I shall venture
+speaker medium low push x0.6
+"flush the vermin" speaker close low push x0.5
+> Thou must not! Thy wound
+speaker close push x0.8
+> Nay. I am resolved
+speaker medium low push
+"the fright they have given thee" listener close push x0.5
+> Should they harm thee
+speaker face push x0.4
+> Come away Anezka
+speaker full low push x0.7
+> Thou hast wasted enough
+speaker medium low push x0.6
+"thy idle chatter" Anezka close high push x0.5
+> Christof, the Lord smiles
+speaker close low push x0.5
+"pray for thy victory" listener medium slide x0.6
+> I shall not fail
+speaker close low push x0.5
+> this raid upon the convent
+speaker medium low push x0.6
+"descend into the accursed silver mine" listener close push x0.5
+"send all within to hell" speaker face low push x0.5
+
+[Smith]
+> Hail, good sir blacksmith
+speaker two slide x0.7
+> Ho there, young Crusader
+speaker medium push x0.6
+"And who will ye be slayin'" speaker close push x0.5
+> Ye look a bit sickly
+speaker close push x0.6
+"special protection" speaker face push x0.5
+> Ha! Tell that to yer armor
+speaker medium arc x0.7
+"Gypsy charms" listener close push x0.5
+> Why, did not King Saul
+speaker medium push x0.6
+"once banished all witches" speaker two slide x0.6
+"the spirit of Samuel the Prophet" speaker close push x0.5
+> Yer zeal in the name of our Lord
+speaker medium push x0.6
+"doom yer soul" listener close push x0.5
+"the healing power of the Lord" speaker close push x0.5
+> Ye must promise me
+speaker close push x0.6
+> Go ye to the Golden Lane
+speaker medium arc x0.6
+"something to aid ye" speaker close push x0.5
+
+[UnornaMenu]
+> Of the thirteen great vampire clans
+speaker medium push x0.6
+"dark Carpathian Mountains" speaker close arc x0.5
+"abduct us from the streets" listener close push x0.5
+"craft the flesh to fashion monsters" speaker face push x0.5
+"corrupt mortals with wealth" speaker medium slide x0.6
+"drink the blood of their masters" speaker close low push x0.5
+"children are born as Revenants" listener face push x0.5
+"vampiric blood coursing" speaker face push x0.4
+> Methuselahs are among the most ancient
+speaker medium low push x0.6
+"the foul heart" speaker close push x0.5
+"Even an army" speaker two pull x0.7
+> Though every mother's child
+speaker medium arc x0.6
+"descended from Caine" speaker close push x0.5
+> Do not blaspheme so
+speaker close push
+> Not Adam and Eve
+speaker medium push x0.6
+"Lilith was Adam's first wife" speaker close arc x0.5
+"the company of angels and devils" speaker medium slide x0.6
+"When Caine slew his brother" speaker face push x0.4
+"the blood he spilled from Abel" listener face push x0.4
+"Lilith found the outcast" speaker close low push x0.5
+"the powers of Heaven and Hell" speaker medium low rise x0.7
+"all vampires are called Cainites" speaker two pull x0.6
+> You will heed me
+speaker close low push x0.6
+> The vampires do prey on mortals
+speaker medium push x0.6
+"forever at war" speaker close arc x0.5
+"a fearsome Jyhad" speaker face low push x0.4
+"into their dark tapestry" wide pull x0.7
+
+[Ahzra]
+> Blasphemy! Let the builders
+wide low crane
+"show their wicked faces" speaker medium low push x0.7
+"Taste the steel" speaker close low push x0.6
+> I am Ahzra, the Unliving
+speaker wide low push x0.6
+"Although I have found thee" speaker medium low arc x0.6
+"an inhospitable and ungrateful" speaker close low push x0.5
+> God strike thee down
+speaker medium low push
+> Nay, verily, all the Earth
+speaker medium low arc x0.7
+"our numbers swell" listener close high push x0.5
+"shall rule all of Prague" speaker full low push x0.8
+"tremble at our coming" speaker face low push x0.5
+> The purity of the holy places
+speaker close push x0.6
+> Purity can be sullied
+speaker close low push x0.5
+"The Methuselah of Vysehrad" speaker medium low rise x0.7
+"leave corruption in his wake" listener close push x0.5
+"Purity is sweet meat" speaker face low push x0.4
+"thy rich blood" speaker eyes low push x0.4
+> Die, thou damned beast
+speaker medium low push
+"I scourge thee" speaker close low push x0.6
+"far from the sight of God" speaker full low push x1.2
+
+[Residents]
+> Hurrah for Christof
+wide crane
+> The mines are safe again
+speaker medium push x0.7
+"the crusading hero" Christof medium low arc x0.6
+> We thank thee for restoring
+speaker medium push x0.6
+"new silver to craft" speaker two slide x0.6
+> God bless thee, Sir Christof
+Christof close low push x0.5
+
+[Report]
+> I am newly returned
+speaker full low push x0.7
+> The splendor of the Lord
+speaker medium low push x0.6
+"this wrought-silver cross" listener close push x0.5
+> I would hear all thou knowest
+speaker medium push x0.6
+> They are evil
+speaker close low push x0.6
+"corrupt my soul" speaker face low push x0.5
+> I thank thee.
+speaker medium push x0.5
+
+[Vigil]
+> Ahem
+speaker full low push x0.6
+> Explain thy intentions
+speaker medium low push x0.7
+"speak only truth before God" listener close push x0.5
+> I find her the fairest
+speaker medium push x0.6
+"the cruel fate" speaker close push x0.5
+"as man and wife" speaker face push x0.4
+> Such thoughts are evil
+speaker close low push
+"dooms Anezka" listener close high push x0.5
+"Do not tempt her away" speaker medium low arc x0.7
+"Her place is with me" speaker face low push x0.4
+"Here in the convent" speaker medium pull x0.7
+"striking the fear of God" speaker two slide x0.7
+"strong enough to return" speaker close low push x0.6
+> Humph. Well, the streets of Prague
+speaker medium arc x0.7
+"thy hot blood" listener close push x0.5
+> I must protest
+speaker medium low push x0.6
+"sought to defile holy places" speaker close push x0.5
+> Thy Archbishop shall dictate
+speaker close low push x0.8
+> But I shall protect the streets
+speaker close low push x0.6
+> I shall be watching thee
+speaker close low push x0.6
+
+[Locket]
+> Milady Anezka. I must speak
+speaker full crane x0.7
+> Hush! Lest thou rouse
+speaker medium push x0.6
+> I have wandered the city for hours
+speaker medium slide x0.7
+"did lead me back here" listener close push x0.5
+> My lord, 'tis dusk
+speaker medium push x0.7
+"Fiends shall soon" speaker two arc x0.6
+> I would fight all fiends of hell
+speaker medium low push x0.6
+"to stand at thy door" listener close push x0.5
+> Milady, thou must hear me
+speaker shoulder push x0.6
+"fear took my voice" speaker close push x0.5
+> What power could daunt
+speaker close push x0.5
+> The face of an angel
+listener face push x0.4
+> Oh. Milord, I...
+speaker close push x0.4
+> Thou hast stuck me a wound
+speaker medium push x0.6
+"My life's blood pours" speaker close push x0.5
+"I do love thee, fair Anezka" listener face push x0.4
+"with a passion" speaker face push x0.4
+> Milord, I must protest
+speaker medium pull x0.6
+"affront to Heaven" speaker two high slide x0.6
+> If thou deny me
+speaker close high push x0.6
+> I... I cannot deny thee
+speaker face push x0.4
+"the only cure" listener eyes push x0.4
+> My soul fell when first
+speaker close push x0.5
+"cleft in twain" speaker face high push x0.4
+"torn me to ribbons" listener close push x0.5
+"betray one to keep faith" speaker two pull x0.6
+> Thus my sins do pour out
+speaker close push x0.5
+"thy innocent bosom" listener close push x0.5
+> Nay! 'Tis my wanton desire
+speaker medium push x0.6
+"I was a fool to confess" speaker close high push x0.5
+"but never thine" speaker face push x0.4
+> Then truly we are lost
+speaker above pull x0.6
+"beyond all hope" speaker close push x0.4
+> Milord! Look thou, at the locket
+speaker medium push x0.6
+"the locket of Saint Jude" speaker close push x0.5
+"lost causes" listener face push x0.4
+> Thus fate makes a bitter mockery
+speaker close push x0.5
+> Say not so! Where the saints tread
+speaker medium arc x0.6
+"hope past all hope" speaker face push x0.4
+> I pray so too
+speaker shoulder push x0.5
+"Farewell, fair Anezka" speaker full pull x0.7
+> Nay! The streets are not safe
+speaker close push x0.7
+"'til the sun shines again" listener close push x0.4
+> May God have mercy upon my soul
+speaker medium push x0.5
+"the most impure of notions" speaker close push x0.5
+"cast away all holiness" speaker face push x0.4
+"one night by thy side" listener face push x0.3
+> Know thee that thou art not alone
+speaker eyes push x0.3
+> Then truly, I am damned
+speaker close push x0.7
+"drag thee into the abyss" listener face push x0.4
+"I must flee this holy place" speaker full pull
+> Milord! Come back
+speaker wide high pull
+
+[Witness]
+> It appears I am once again
+speaker two slide x0.6
+"in our time of need" speaker close push x0.5
+> As I am in thy debt
+speaker shoulder push x0.6
+"thy uncommon valor" listener close push x0.5
+> I pray, milord
+speaker close push x0.5
+> Milady, I pledge my arm
+speaker medium low push x0.6
+"and beyond" speaker face push x0.4
+> Then I have faith
+listener close push x0.5
+"our humble convent" speaker wide pull x0.7
+> His skill is great
+speaker medium low push x0.6
+"the strength of a demon" speaker close push x0.5
+> His courage has opened the mines
+speaker medium arc x0.6
+"the gift of Caine" speaker close low push x0.5
+> Aye, he has done great service
+speaker two slide x0.6
+"surpassing care" speaker close push x0.5
+> With so many of us missing
+speaker medium push x0.6
+"for the Embrace by now" listener close push x0.5
+> No doubt. But hast thou forgotten
+speaker medium low arc x0.6
+"the strength behind his steel" speaker close push x0.5
+"Stripped of his faith" speaker face push x0.4
+> He has been cut from the herd
+speaker close low push x0.5
+"Like any stray" listener close
+"bend rather than break" speaker face push x0.4
+> Thou art wise, Cosmas
+speaker shoulder push x0.5
+"Yet I am not convinced" speaker close
+> The Premysls are enraged
+speaker medium push x0.6
+"a rich bounty upon his head" speaker close low push x0.5
+"outlive the next moon" listener face push x0.4
+> Get thee to the Prince
+speaker medium low push x0.5
+"awakens another into darkness" speaker face low push x0.4
+> Thy will is done
+speaker medium pull x0.6
+> And Cosmas
+speaker close push x0.4
+> Should this Christof falter
+speaker face low push x0.3
+"he must fall" speaker eyes low push x0.3
+
+[Teacher]
+> Christof, thou must do my bidding
+speaker medium low push x0.6
+"rend thee asunder" speaker close low push x0.5
+"run in rivulets" listener close push x0.4
+> And why should I not die
+speaker close high push x0.5
+"the solace of the sepulcher" speaker face push x0.4
+> Has not thy Lord forbidden it
+speaker medium low arc x0.6
+> Alas, thou speaks true
+speaker medium push x0.6
+"by mine own hand" speaker above push x0.5
+"Can the dead die again" speaker face push x0.4
+> How simple is thy creed
+speaker medium slide x0.6
+"the complexity of the world" speaker close low push x0.5
+"Not thy unlife" speaker face low push x0.4
+> I live on, yet I am not alive
+speaker close push x0.5
+"neither in heaven nor hell" speaker face high push x0.4
+> And so thou must continue
+speaker shoulder push x0.5
+> I can not-I dare not
+speaker medium push x0.5
+"The Devil may have my soul" speaker close push x0.5
+"a way to recover my soul" speaker face push x0.4
+"cursed to continue it" listener close push x0.5
+"shun the tranquility" speaker close high push x0.4
+"this unquiet grave" speaker above pull x0.6
+
+[Fealty]
+> I am newly remade
+speaker medium push x0.6
+"follow thy lead" speaker close push x0.5
+> I submit to thee in all things. I am thine
+speaker medium high push x0.6
+"thine to command" speaker close high push x0.5
+> I do NOT agree
+speaker close low push
+"shun thy evil works" speaker face low push x0.6
+"I take my leave" speaker medium pull x0.7
+> He displays as much fealty
+speaker medium arc x0.6
+> Then thou may hold his leash
+speaker close low push x0.5
+"with more deference" Christof close push x0.5
+> Humph. I had expected more fire
+speaker medium push x0.6
+"misjudged his spine" listener close push x0.5
+> Mayhap he takes instruction
+speaker close low push x0.5
+> The man he was can do little else
+speaker medium push x0.5
+> The vampire he is must do otherwise
+speaker face low push x0.5
+> He will learn
+speaker medium slide x0.6
+"survive his own folly" Christof close push x0.5
+> Thou speakest sagely
+speaker medium low arc x0.6
+"I shall not strike thee down" speaker close low push x0.5
+"neither shall I lift my hand" Christof close push x0.5
+"the fruits of such disobedience" speaker face low push x0.4
+> Then, farewell, fair cruelty
+speaker medium push x0.6
+"my own damnable un-life" speaker close push x0.5
+"only in death" speaker face high push x0.4
+"the loss of my soul" speaker above pull x0.6
+> Such a death would not end
+"ever meet a wraith" speaker close push x0.5
+"paradise compared to the anguish" Christof close push x0.5
+"saving thee from a far greater damnation" speaker face low push x0.5
+"come in out of the sun" speaker medium slide x0.7
+"guard my back" speaker two slide x0.6
+"let us return to Ecaterina" speaker full pull x0.7
+
+[Pledge]
+> Christof, thou must understand
+"infests Prague like a plague" speaker medium low push x0.6
+"in payment for the slaying of Ahzra" listener close push x0.5
+"master the powers of thy blood" speaker close push x0.5
+"a gibbering monster" speaker face low push x0.4
+> Mistress Ecaterina, I crave
+speaker medium push x0.6
+"a man of action" Christof close push x0.5
+"Let me take him" speaker close push x0.5
+"a stout broadsword" speaker two slide x0.6
+> Christof is not yet ready
+speaker close low push x0.5
+> Verily, he is as ready
+speaker medium push x0.6
+> I would have thy counsel
+speaker shoulder push x0.5
+> Christof is no Brujah philosopher
+speaker medium arc x0.6
+"and curdles" speaker close push x0.5
+"mastered our ways" Christof close low push x0.5
+> Very well. Christof, go thou
+speaker medium low push x0.6
+"outlive the night" speaker close low push x0.5
+"Go, my swordsmen" speaker full low pull x0.7
+
+[Clan]
+> The Cappadocians are a strange clan
+speaker medium push x0.6
+"the secrets of the grave" speaker close low push x0.5
+"guarded by the walking dead" listener close push x0.5
+> The stench of death
+speaker close push x0.5
+
+[Petrin]
+> Behold Petrin Hill Monastery
+speaker wide crane x0.8
+"Cappadocian vampires" speaker medium push x0.6
+> Nay. The Cappadocians lurk
+speaker medium low push x0.6
+"provide them with fresh blood" listener close push x0.5
+"the real master of the monastery" speaker close low push x0.5
+
+[Reliquary]
+> A mission of misfortune
+speaker medium push x0.6
+"I take no pleasure" speaker close push x0.5
+"have stolen from her" listener close push x0.5
+"the Book of Nod" speaker close arc x0.5
+> We know not. Until we learn all
+speaker close low push x0.5
+
+[Mural]
+> Behold! The mural depicts
+speaker wide crane x0.7
+"Caine's sacrifice of grain" speaker medium push x0.6
+"the Lord craved blood" speaker close push x0.5
+"the blood of his brother Abel" speaker face low push x0.4
+"The Lord raised up Caine" speaker medium low arc x0.6
+"set a mark on him" listener close push x0.5
+"truly a blessing" speaker close push x0.4
+> And thou? Dost thou believe
+speaker close push x0.5
+> If I am favored of the Lord
+speaker face push x0.5
+
+[Fragment]
+> What means this dire portent
+speaker medium push x0.6
+> This is a great secret
+speaker medium push x0.5
+"rise from their age-old sleep" speaker close low push x0.5
+"fall upon us" listener close push x0.5
+"gorge their unholy thirst" speaker face low push x0.4
+"called Gehenna" speaker medium low rise x0.6
+"the end of all that is" listener face push x0.4
+"even now Ecaterina searches" speaker two pull x0.7
+> Why didst thou not tell me of this
+speaker close push x0.6
+> Forgive us
+speaker medium push x0.6
+
+[FirstCapp]
+> Thy mind is troubled, warrior
+speaker full low crane x0.7
+"the comfort of the tomb" speaker close push x0.5
+> Thy coffin awaits thee
+speaker medium low push x0.6
+"yawns to swallow" speaker face low push x0.4
+> We have cut a shroud
+speaker close dutch push x0.5
+> Feel the cold embrace
+speaker face low push x0.5
+
+[AfterVaclav]
+> There are worse fates than death
+speaker medium push x0.6
+"worse than unlife" listener close push x0.4
+
+[Confession]
+> Forgive me, Wilhem. I was a fool
+speaker medium high push x0.6
+"yon villain Mercurio" speaker close push x0.5
+> Many Cainites will seek
+speaker medium push x0.6
+"the life thou lost" listener close push x0.5
+"There is no redemption" speaker face push x0.4
+
+[Retreat]
+> We must hurry. Dawn approaches
+speaker full slide
+"The sun is our destroyer" speaker close push x0.5
+"no sunlight can enter" listener close push x0.5
+"Let us return to the University" speaker two slide x0.7
+> I cannot share thy pleasure
+speaker close push x0.5
+> Come now. Before thy Embrace
+speaker medium low push x0.6
+> That is scant solace
+speaker medium high push x0.4
+> Thou dost brood too much
+speaker medium arc x0.6
+"the blood-drenched soil" speaker close low push x0.5
+"even the most troubled heart" listener close push x0.4
+> I well know the seduction
+speaker shoulder push x0.5
+> Then thou knowest the joy
+speaker close low push x0.6
+> The only joy I felt
+speaker medium push x0.6
+"this fallen state" speaker close high push x0.5
+"allow men to become demons" speaker face push x0.4
+"the promise of salvation" speaker above pull x0.6
+> God allows the innocent child
+speaker close push x0.5
+"the misery of a killer" listener face push x0.4
+> I do not know. I have not
+speaker close push x0.4
+> Come. I promised thee
+speaker full slide x0.8
+
+[Missing]
+> I am not surprised the little nun
+speaker medium push x0.6
+> Dost thou know of her
+speaker close push x0.6
+> Yes. We shall lie to thee no longer
+speaker medium low push x0.5
+"in search of thee" listener close push x0.5
+"Childer of Caine" speaker close push x0.5
+"no fear of us" speaker face push x0.4
+> We told her thou wert not among us
+speaker medium push x0.6
+"and she left" listener face push x0.4
+> She insisted on leaving this letter
+speaker two slide x0.6
+"knew we had lied" listener close push x0.4
+
+[Missing2]
+> Why didst thou not tell me
+speaker close push
+> Whelp! Thou must leave her world
+speaker medium low push
+> Thou hast doomed her
+speaker close push
+"the safety of the convent" speaker medium low arc x0.7
+> Nay. Thou canst not control
+speaker medium push x0.5
+"a mania that shone in her eye" speaker close push x0.5
+"such a one as my Childe" listener face push x0.4
+> Nay! Her soul must remain pure
+speaker close push x0.8
+"as in my dream" speaker face push x0.4
+> The nun was not the only one missing
+speaker medium low arc x0.6
+"thy mortal nun" listener close push x0.5
+> Therefore we are resolved
+speaker medium low push x0.6
+"withholding this letter" listener close push x0.5
+"we go tonight" speaker full low pull x0.7
+
+[OldTownWalk]
+> Ecaterina is a scholar
+speaker medium arc x0.6
+"hurl them from the nest" speaker two slide x0.7
+"Give me a stout broadsword" speaker close low push x0.5
+"akin to me" listener close push x0.5
+> I am not akin to thee
+speaker medium low push x0.6
+"gorge on their blood" speaker close push x0.5
+> Thou shalt feed upon blood
+speaker medium low push x0.6
+"thou need not kill" speaker close push x0.5
+"that way lies the Beast" speaker face low push x0.4
+> A Beast born of Caine's sin
+speaker close push x0.5
+"Keep it at bay" listener face push x0.4
+"Acts of cruelty unleash" speaker medium low arc x0.6
+"Ahzra's kin" speaker close push x0.5
+> The Beast made them madmen
+speaker medium push x0.6
+> Nay, the mad vampires
+speaker medium arc x0.6
+"God help thee" speaker close push x0.5
+"the curse of Caine" speaker face low push x0.4
+"wayfarers in the land" speaker two slide x0.6
+"By our acts of compassion" listener close push x0.5
+"devoured from within" speaker face push x0.4
+
+[Rant1]
+> He hath taken me
+speaker medium low push x0.6
+"left nothing but a shell" speaker close push x0.5
+"in his halls of skin" speaker face dutch push x0.4
+"he hath taken all I had" speaker wide high pull x0.7
+
+[Rant2]
+> I walked, and under my feet
+speaker full low slide x0.7
+"I looked, and beheld" speaker close dutch push x0.5
+"more wretched than I" listener close push x0.4
+
+[Rant3]
+> Once I had the faith of an innocent
+speaker medium push x0.5
+"into his cathedral of flesh" speaker close low arc x0.6
+"Even the sound of my screams" speaker face push x0.4
+"Like gel-sacs of rot" speaker close dutch push x0.5
+
+[Rant4]
+> He will awaken soon
+speaker close push x0.5
+"My innocent faith fed him" speaker medium low arc x0.6
+"defile the purity of the world" listener close push x0.4
+"My soul is beyond all salvation" speaker face push x0.4
+"all souls will be damned" speaker wide high pull x0.7
+
+[VisitBridge]
+> These powers tempt me
+speaker medium low push x0.6
+"rain devastation" speaker close low push x0.5
+> Thy fear and thy power conspire
+speaker medium push x0.6
+"an anchor for thy humanity" listener close push x0.5
+> Anezka...
+speaker face push x0.4
+> Love for a mortal
+speaker close push x0.5
+> I must see Anezka
+speaker medium push x0.5
+> That is most unwise
+speaker shoulder push x0.5
+> I must see her again
+speaker close push x0.6
+"for a moment" speaker face push x0.4
+> Ecaterina would not be pleased
+speaker medium arc x0.6
+"display valor" speaker close low push x0.5
+"as she sleeps" listener close push x0.4
+"Our mission lies ahead" speaker full pull x0.7
+
+[GolemCharge]
+> This is most excellent, Wilhem
+speaker wide crane x0.7
+"reveal Mercurio's treachery" speaker medium low arc x0.6
+"a Brujah of surpassing splendor" listener close push x0.5
+> In modesty, Mistress
+speaker medium push x0.6
+"Christof's aid" Christof close push x0.5
+> Christof performed admirably
+speaker medium push x0.6
+"the oncoming struggle" speaker close push x0.5
+> What struggle is this
+speaker close push x0.5
+> The Jyhad. The great war
+speaker face low push x0.4
+"The Tzimisce against the Tremere" speaker medium low arc x0.6
+> The Tremere were once a house of mages
+speaker medium low push x0.6
+"stole Caine's gift" speaker close low push x0.5
+"control all the world" Christof close push x0.5
+"unspeakable magic" speaker face low push x0.4
+> The fiends from the Carpathians
+speaker medium slide x0.6
+"a strange alliance" speaker close push x0.5
+"our great city of Carthage" speaker face push x0.4
+"the Ventrue Rudolf Brandl" speaker two pull x0.7
+> Thou hast reason to hate the Ventrue
+speaker medium push x0.6
+"made puppets of thy leaders" Christof face push x0.4
+"Most of the barbarians" speaker close push x0.5
+> Other clans maintain havens
+speaker medium low arc x0.6
+"lurk below the graveyard" speaker close push x0.5
+"are Tzimisce ghouls" Christof close push x0.5
+"avert this horror" speaker medium low push x0.6
+> Many in Prague have disappeared
+speaker medium push x0.6
+"stop the abductions" speaker close push x0.5
+> First we must seek to undo
+speaker medium arc x0.6
+"warn the Rabbi" speaker close push x0.5
+> We have no alliance with the Kabbalists
+speaker close low push x0.6
+> We have a duty
+speaker face push x0.5
+> Should we deliver unto them
+speaker medium low slide x0.6
+"In three night's time" speaker close push x0.5
+"Take Christof with thee" Christof close push x0.5
+"no love for the likes of us" speaker face push x0.4
+> Three night's time may be too late
+speaker face low push x0.4
+> After one mission with Wilhem
+speaker medium low arc x0.6
+"become very like him" Christof close push x0.5
+"So be it" speaker close push x0.5
+"warn the Rabbi" speaker full low pull x0.7
+
+[JosefSecond]
+> But not wisdom enough
+speaker medium low push x0.5
+"this night's slaughter" speaker close low push x0.4
+
+[JosefSecond RequestReturn]
+> Wise? Not wise enough
+speaker close push x0.5
+"And neither was I" speaker face push x0.4
+> It has now been set right
+speaker medium low push x0.6
+> Has it? Another quarter
+"defenseless before the fiends" speaker close push x0.5
+"Sons of Caine and sons of Abel" speaker face push x0.4
+"Send my greetings" speaker medium pull x0.7
+> Where do these many passages lead
+speaker medium arc x0.6
+> Everywhere. Everywhere mortals live
+speaker medium slide x0.7
+"the most impregnable fortresses" Christof close push x0.5
+> Enter them not, stripling
+"peel thy pretty" speaker face low push x0.4
+"a fair and tender mask" Christof close high push x0.4
+"only for Nosferatu" speaker medium low pull x0.6
+> Or those who pay the price
+speaker close push x0.5
+> Bring me a goblet
+speaker close low push x0.5
+"of beautiful visage" speaker face low push x0.4
+"Or venture not" speaker medium low pull x0.6
+
+[Request RequestReturn]
+> Josef, do thy hidden tunnels
+speaker medium push x0.6
+> Aye. My tunnels undermine
+"sanctified ring of protection" speaker medium low arc x0.6
+"gorged myself" speaker face low push x0.4
+> Then I shall bring thee
+speaker medium push x0.5
+"a beautiful Cainite elder" speaker close push x0.4
+
+[TooLateAgain]
+> The streets run crimson
+speaker wide high crane
+"strikes at my heart" speaker close push x0.5
+> The golem was to be the protector
+speaker medium push x0.6
+"the agent of their destruction" speaker close push x0.5
+
+[MendelShem]
+> The demon is no more
+speaker full low push x0.7
+> The Golem was no demon
+speaker medium push x0.6
+> It was, and we have sent it
+speaker close low push x0.6
+> The Golem was animated
+speaker medium arc x0.6
+"Abraham's bosom" speaker close push x0.5
+> What? Blaspheming Sorcerer
+speaker medium low push
+"has no soul" speaker close push x0.6
+> I am no Sorcerer
+speaker medium push x0.6
+"all life is from God" speaker close push x0.5
+"Even Vampires such as thee" Christof face push x0.4
+> Liar! Thou dost toy
+speaker medium low push x0.8
+"cannot be redeemed" speaker close push x0.5
+"an outcast from heaven" speaker face high push x0.4
+> Not so. All life comes
+speaker close push x0.5
+> Why should God make such creatures
+speaker shoulder push x0.5
+> To vex mankind
+speaker medium arc x0.6
+"the simple faith of Job" speaker close push x0.5
+"How hast thy faith endured" Christof face push x0.4
+> Not well. For God hath abandoned
+speaker face high push x0.4
+> The question is not whether God
+speaker close push x0.5
+"thou wilt abandon God" Christof face push x0.4
+"And become a beast" Christof eyes push x0.4
+> I shall consider thy words
+speaker medium pull x0.6
+> Nay, there is no magic in the Shem
+speaker medium push x0.6
+"the true Source of power" speaker close push x0.5
+> Nonetheless, the Cappadocians
+speaker two slide x0.7
+> The Shem is thine
+speaker shoulder push x0.5
+"as thou pleaseth" speaker close push x0.5
+
+[ReturnArm]
+> Behold the reliquary
+speaker medium push x0.6
+"those that are missing" speaker close push x0.5
+> Yes. Thou hast done well
+"now dwell in Vienna" speaker medium low arc x0.6
+"turn them into ghouls" speaker close low push x0.5
+"abduct their fellow vampires" Ecat close push x0.5
+"demonic gargoyles" speaker face low push x0.4
+"a grandchilde of Caine" speaker medium low pull x0.6
+> Where have they taken the slaves
+speaker medium push x0.6
+> We know not. But our spies
+speaker medium low push x0.6
+"His name is Ardan" speaker close low push x0.5
+> We seek thy Princely permission
+speaker medium slide x0.6
+> Such dispensation I do not give
+"a debt of blood" speaker face low push x0.4
+"liberate such Cainite slaves" speaker medium low pull x0.6
+> May we liberate mortal slaves
+speaker close low push x0.6
+"whose blood sustains us" Brandl close push x0.5
+> Now that thou hast paid the price
+speaker full low push x0.7
+"get thee from my sight" speaker close low push x0.5
+
+[Siege]
+> Thou hast brought evil
+speaker medium low push
+"thy soiled soul" Christof close push x0.5
+> The she-cow's vile purity
+speaker medium dutch push x0.8
+> Back to the abyss, hellspawn
+speaker medium low push
+"Die! And be damned" speaker close low push x0.6
+> Away with thee! We forbid
+speaker medium low push x0.6
+"this holy place" speaker close push x0.5
+
+[Raid]
+> Oooh, 'tis the little warrior
+speaker full low crane
+> I bet yer soft and tender
+speaker close dutch push x0.6
+> I'll eat yer gizzard
+speaker medium low push x0.7
+"yer quivering body" Christof close push x0.5
+> This is thy payment
+speaker medium low push
+"Ahzra the Unliving" speaker close low push x0.6
+
+[Prisoners]
+> Thou art free of thy bondage
+speaker medium low push x0.6
+> Thanks upon thanks
+speaker close high push x0.5
+> Ye have saved us surely
+speaker two slide x0.6
+"Blessings upon ye" Christof close push x0.5
+
+[Farewell]
+> Come, we leave for Vienna
+speaker full slide
+> Ecaterina hath learned
+speaker medium push x0.6
+"to overtake them" Christof close push x0.5
+> Strange, is it not
+speaker medium slide x0.6
+"after Anezka" speaker close push x0.5
+"hast forsaken her" Christof face push x0.3
+
+[Revenants]
+> Where is she? Where is Anezka
+speaker medium low push
+"Where is Anezka" speaker close push x0.6
+> Christof! The murderer of Ahzra
+speaker medium low push x0.7
+> Christof! The butcher
+speaker close dutch push x0.6
+> Christof! Ravager
+Christof full low arc x0.7
+> Perhaps we should flee
+speaker close high push x0.6
+> Fools! He's only a fledgling
+speaker medium low push
+> Come, fools! Thy Final Death
+speaker close low push x0.6
+
+[LibussaHelp]
+> Come with me, quickly
+speaker medium push x0.7
+> Why should I enter thy trap
+speaker medium low push x0.6
+> Please! For Anezka
+speaker close push x0.6
+"when your cause is lost" listener face push x0.4
+> But I go with my sword
+speaker close low push x0.5
+> Nay. Thou art defiled and damned
+speaker close low push x0.6
+
+[CastleFall]
+> So predictable
+"when a woman beckons" speaker face low push x0.4
+> Oh, how thy sinful words
+speaker medium low arc x0.6
+"die with thy mortal flesh" speaker close push x0.5
+> Love! Love that is pure
+speaker close push x0.6
+"Love can release thee" speaker face push x0.4
+> Fool! Only the bards
+speaker close low push x0.6
+> O fair Anezka
+speaker close high push x0.5
+> All manner of delightful things
+speaker medium low arc x0.6
+"all because of thee" speaker face low push x0.5
+> Forgive me, Anezka
+speaker face high push x0.4
+> But thou harmed me all the same
+speaker close low push x0.5
+"the taste of thy Brujah blood" speaker face low push x0.4
+"Bid the Devil greetings" listener close high push x0.5
+"I send thee to hell" speaker medium low push
+> Anezka is mine now whelp
+speaker medium low rise x0.7
+"another of my servants" Anezka close push x0.5
+"Even now she grows strong" speaker close low push x0.5
+"the night sky of the new millennium" speaker full low crane
+"shudder in fear" speaker face low push x0.5
+> I shall protect thee
+speaker medium low push x0.6
+> I have a ceremony
+speaker close push x0.6
+> Nay.
+speaker face push x0.5
+
+[ArdanDeath]
+> Ecaterina will rejoice
+speaker full low push x0.7
+
+> But then I shall go to Vienna
+speaker medium low push x0.6
+"reclaim fair Anezka" speaker face push x0.4
+
+[Street]
+> The cheerful daylight world
+speaker wide crane x0.8
+"the horrors that prowl by night" speaker medium push x0.6
+"such evil abroad" speaker close push x0.5
+
+[Knights]
+> Hail and well met, Crusader
+speaker medium push x0.6
+> 'Tis good to hear the voice
+speaker medium arc x0.6
+"far from home" speaker close push x0.5
+> Say not so. We should gladly
+speaker medium low push x0.6
+"in service to our lord" speaker close push x0.5
+
+[Inn]
+> Hail good Sir Knight
+speaker medium arc x0.6
+"these demons have brought great suffering" speaker close push x0.5
+"beg for their bread" listener close push x0.5
+"the blessings of the Lord" speaker two pull x0.6
+
+[Shop]
+> I desire only to bring the Lord's justice
+speaker medium low push x0.6
+"the devils that rule the night" speaker close push x0.5
+> They are vampires
+speaker close push x0.6
+"in mines and crypts" speaker medium arc x0.6
+"scald the flesh" speaker face push x0.5
+> Then perhaps I shall show them
+speaker close low push x0.6
+> Weapons canna' kill the fiends
+speaker medium push x0.6
+"a buckler of faith" listener close push x0.5
+
+[Goodbye]
+> Go with God, young one
+speaker medium push x0.6
+"the wickedness that walks" speaker close push x0.5
+> I shall send all such wickedness
+speaker medium low push x0.6
+
+[SmithAfterUnorna]
+> Hail, good sir blacksmith
+speaker wide low push x0.6
+"I seek to replace armor" speaker close push x0.5
+> Ho there, young Crusader
+speaker medium arc x0.6
+"who will ye be slayin'" speaker close push x0.5
+> I seek to slay the demons
+speaker close low push x0.6
+
+[Guards]
+> Beware the mines, Crusader
+speaker medium low push x0.6
+"would have slain them long ago" listener close push x0.5
+> We lock these gates
+speaker medium push x0.6
+"wait without until dawn" speaker close push x0.5
+
+[Cry]
+> Alarums from within the convent
+speaker medium low push
+"I will protect thee" speaker close push x0.6
+
+[SaintJude]
+> An amulet of Saint Jude
+speaker close push x0.6
+"from this ungodly tomb" speaker medium low arc x0.6
+
+[Ending]
+> Farewell, foul misery
+speaker medium low push x0.6
+"The sweet redemption" speaker close low push x0.5
+"eternal torments of Hell" speaker full low pull x0.7
+
+[GateReturn]
+> Who comes there? Ah, the Crusader
+speaker medium push x0.6
+> All of Prague may rest
+speaker medium low push x0.6
+"the demon queen" speaker close low push x0.5
+> Praise be to Christof
+speaker full low crane x0.8
+
+[Collapse]
+> Christof! Thy wound
+speaker close push x0.7
+> Nay. 'Tis nothing
+speaker close high push x0.6
+
+[FirstFeed]
+> I grow faint
+speaker close high push x0.6
+> The hunger overcomes thee
+speaker medium push x0.6
+"uncoiling in thy heart" Christof face push x0.4
+"Thou must feed" speaker close low push x0.5
+> Feed or die, Christof
+speaker medium low push
+"let the Beast claim thee" speaker face low push x0.5
+
+[AfterFeed]
+> (he drinks)
+speaker two low push x0.6
+45% speaker profile push x0.5
+> Only what thou needs
+speaker medium low push x0.6
+"No more" Christof two level pull x0.6
+> Behold. His wound vanishes
+#72 medium push x0.6
+> Monsieur shouldn't drink so much wine
+speaker medium arc x0.6
+"Do not worry" speaker wide high pull x0.6
+"Most mortals" Christof medium push x0.6
+"in the dark kiss" speaker shoulder push x0.5
+
+[FirstWounds]
+> My wounds close
+speaker close push x0.6
+> 'Tis the power of the blood
+speaker close push x0.5
+
+[UnornaReturn]
+> Hello young one. What is it you
+speaker medium push x0.6
+"You do look so strangely" listener close push x0.5
+"They have hurt you" speaker close push x0.6
+"fear not" speaker medium arc x0.6
+
+[UnornaAsk]
+> Without thy lore I could not
+speaker medium push x0.6
+"did shake my soul" speaker close push x0.5
+
+[UnornaLetter]
+> A comely young sister
+speaker medium push x0.6
+"more valorous than many" speaker close push x0.5
+"this letter" listener close push x0.5
+
+[AnezkaLetter]
+> Dearest Christof
+Christof medium push x0.5
+"swallowed by the creatures" Christof close push x0.4
+"renounce my holy orders" Christof face push x0.4
+"search for such panacea" Christof medium slide x0.5
+"Thou hath captured my heart" Christof close high push x0.4
+"yet shall we both be found" Christof eyes push x0.3
+
+[MissingWindow]
+> Noooo
+speaker full high pull
+
+[Mendel]
+> Yes. But the Rabbi is dead
+speaker medium push x0.6
+> The Golem's life cometh from Truth
+speaker close push x0.5
+> The word "Truth" hath been writ
+speaker medium push x0.6
+"within the brow of the creature" speaker close push x0.5
+"but a single letter apart" speaker face push x0.4
+"the creature falls in death" Christof close push x0.5
+
+[JosefFirst]
+> Now that the golem is dead
+speaker medium arc x0.6
+"the Nosferatu embrace curses them" speaker close push x0.5
+"out of sight of the mortals" listener close push x0.5
+"they have wisdom" speaker two pull x0.7
+
+[Elder]
+> We crave a goblet
+speaker medium push x0.6
+> I do give thee a goblet
+speaker medium low push x0.6
+"arm us with absent friends" speaker close push x0.5
+
+[Exchange]
+> Oh yes! It is lovely
+speaker medium low push x0.6
+"Thou mayst enter my halls" speaker full low pull x0.6
+
+[Vaclav]
+> Who is it disturbeth
+speaker full low crane x0.7
+> One who prizes the living
+speaker close low push x0.6
+> Thou hast entered the halls
+speaker medium low push x0.6
+"unraveled from thy Cainite bones" speaker face low push x0.4
+"naked of all" speaker full low rise x0.7
+
+[MountainMob]
+> Good people of Prague! For too many
+speaker medium low push x0.6
+"this hell-hated mountain" wide low crane
+"wage bloody war" speaker close low push x0.6
+"burn this wicked castle" wide high crane x0.8
+
+[MercuryFight]
+> Thou dost fight thy allies
+speaker medium push x0.6
+
+[HavenWalk]
+> Thou hast life everlasting
+speaker medium slide x0.7
+
+# ---------------------------------------------------------------------------------------------------- Vienna
+
+[MeetOrsi]
+> Welcome, Cainites
+"This is Kazi" #41 two slide
+"beautiful daughters" #43 close arc x0.7
+"lost the ability to speak" #42 close push x0.6
+"harsh master" speaker medium push x0.6
+"remove their tongues" #43 face push x0.5
+"fitting fashion" speaker close push x0.6
+"say my darlings" #42 full pull
+> We come seeking Brujah
+speaker medium push x0.6
+"mortal woman" listener close
+> Slaves? Oh yes
+speaker close arc x0.6
+"as if by divine providence" speaker medium slide
+"surpassing fury" listener close
+"humble Ventrue" speaker close low push x0.6
+> Dost thou think me a fool
+speaker medium low push
+"Presumptuous bumpkin" listener close
+"perform a mission" speaker close push x0.6
+> Or we shall slice thy head
+speaker close low push
+"beg to tell" listener close high push x0.6
+> The Duke himself protecteth
+speaker close low push
+"never find" listener close push x0.6
+"It is business" speaker medium pull
+
+[MeetLuther]
+> Thou hast come to kill me
+speaker close push x0.5
+> Come then. Kill me if thou can
+speaker medium low push x0.6
+"sacrament of thy blade" speaker close push x0.5
+"Orsi the betrayer" listener close
+> Shall I not drink it
+speaker face push x0.5
+> Blasphemer
+speaker close low push
+"bitterness of thy unlife" listener face push x0.5
+> Thou too seek holy refuge
+speaker close push x0.6
+"holy refuge" listener face push x0.5
+> Now I wish only to save she
+speaker close push x0.5
+> If thou would redeem, redeem me
+speaker face push x0.6
+> Please! I beg of thee
+speaker close high push
+"I cannot enter heaven" speaker face high push x0.6
+"act of holiness" listener close low push x0.5
+> If I take up thy burden
+speaker medium push x0.6
+"mine alone to bear" speaker close
+"my damnation" speaker face push x0.5
+> Wilt thou do this for me all the same
+speaker close push x0.5
+"take my sins" listener eyes push x0.4
+> We shall bind thee
+speaker medium low pull
+
+[ErikFreed]
+> Hold! What manner of Cainite
+speaker medium push
+"more animal than man" listener medium low push x0.6
+> Thou hast saved Erik
+speaker medium low rise
+"I owe thee a life boon" speaker close push x0.5
+"accompany thee and protect" listener close push x0.5
+> Thou speaks with honor
+speaker close push x0.5
+> Thy providential attack
+speaker medium arc
+"mindless gargoyle" speaker close push x0.5
+"slithered into the chambers" listener close push x0.5
+"shriveled heart burst" speaker face low push x0.6
+> Thou mayst tear
+speaker medium low push x0.6
+"pried truthful answers" listener close push x0.5
+"let us go" wide pull
+
+[Virstania]
+> Where are the slaves
+speaker medium low push
+"Tell me, and thou" speaker close push x0.6
+> Meddling coster-mongers
+speaker full low crane
+"Thou cannot comprehend" speaker close push
+> And for that small mercy
+speaker close push x0.5
+> I shall destroy thee
+speaker medium low push
+"for torture" speaker face low push x0.6
+> One thing at a time
+speaker medium low arc
+
+[EtriusFirst]
+> When the cat is away
+speaker full low crane
+"The luck of the gods" speaker medium low arc x0.7
+"dissolved thee into slop" listener close push x0.5
+"Flee this place now" speaker close low push x0.5
+> Where are the slaves
+speaker medium push
+> Fools! I have no time
+speaker medium low push
+"allowing thee to flee" speaker close arc x0.6
+"Go now" speaker face low push x0.6
+> Give us the slaves
+speaker close push x0.5
+> Or look to protect
+speaker medium low push
+> What?! Heh
+speaker medium pull x0.7
+"Etrius is beyond" speaker close low push x0.5
+> He is not. But prithee
+speaker close push x0.5
+"beyond all harm" speaker face low push x0.4
+> I shall remember thy insolence
+speaker face push x0.4
+> There is no need for further bloodshed
+speaker medium push x0.6
+"the mortal woman Anezka" speaker close push x0.5
+"leave this house in peace" speaker shoulder
+> And if I give them not
+speaker eyes low push x0.4
+> Then I shall pop thy
+speaker face low push
+> I warned thee, Gangrel
+speaker medium low push
+"cycle of transformation" listener close high push x0.6
+"Behold the power" speaker full low crane x1.2
+
+[Captured]
+> Thou hast serviced me well
+speaker medium low arc
+"I did not become the greatest" speaker close push x0.5
+"my tidy ledger books" speaker medium slide x0.7
+"deliver the news" Christof close high push x0.5
+"Take them away" speaker close low push
+
+[CellOrsi]
+> At least tell me
+speaker close push x0.5
+> That's thy only concern
+speaker medium low arc
+"The health of some other slave" speaker close low push x0.5
+"if thou wish to survive" listener close high push x0.5
+> Tell me if Anezka has been harmed
+speaker face low push x0.5
+> Oh, who can keep track
+speaker medium low slide
+"silver poureth in like water" speaker close low push x0.5
+> If Anezka has been harmed, I will
+speaker close push x0.5
+"most painful manner possible" speaker eyes push x0.4
+"a thousand years" listener close push x0.4
+> Thou art impertinent
+speaker medium low push
+"weeks of starvation" listener above push x0.6
+"thy hot blood" speaker close low push x0.5
+> Thou hast heard my oath
+speaker face low push x0.6
+> I have spent too much time
+speaker medium pull
+
+[LutherReturn]
+> Why dost thou return
+speaker medium push
+"God's glorious sun" speaker face high push x0.5
+"Make haste" speaker close push
+"so simple a task" speaker above pull x0.7
+
+[LutherDawn]
+> Salvation at last
+speaker face low rise x0.7
+
+[Leave]
+> This means traveling through the Bohemian forest
+speaker medium push x0.6
+"mortal enemies of our kind" speaker close push x0.5
+"Few Cainites survive" listener close push x0.5
+> There will be no trouble
+speaker medium low push x0.6
+"My clan has made peace" speaker close push x0.5
+> Let us leave by the east gate
+speaker full slide x0.7
+
+[OrsiMission]
+> Pray sup with me
+speaker medium arc x0.6
+"hors d'oeuvres" speaker two slide x0.6
+"we shall have them flogged" speaker close push x0.5
+> State thy business, Orsi
+speaker close low push x0.6
+> Well. I can see thou hast no courtly manners
+speaker medium push x0.6
+"Die Haus De Hexe" speaker close push x0.5
+"try to kill me" listener close push x0.5
+"Only Duke Leopold" speaker medium low arc x0.6
+"he will owe thee a boon" speaker close push x0.5
+> The end to the reign
+speaker close low push x0.5
+"Luther was but a mortal priest" speaker medium slide x0.6
+"dared to Embrace Luther" speaker close push x0.5
+"We sent the sire to hell" speaker face low push x0.4
+"the faith he had in life" listener close push x0.5
+"a cross of pure silver" speaker medium arc x0.6
+"fancies himself a martyr" speaker close push x0.5
+"a ring of holy ground" speaker two pull x0.7
+> Better to ask how to BIND him
+speaker close push x0.5
+"strange powers beyond thy ken" listener close push x0.5
+> Here are chains
+speaker medium push x0.6
+"I am a master of metal work" speaker close arc x0.5
+"the magics in thy blood" listener close push x0.5
+"Destroy Luther Black" speaker face low push x0.4
+> (0.8)
+#40 full arc x0.5
+42% #35 medium low push x0.6
+78% Christof close push x0.5
+> (0.9)
+#40 close low push x0.5
+> Not to my liking
+speaker close push x0.5
+"'Tis my only vice" speaker face push x0.4
+> Enough of this dainty preening
+speaker medium low push
+> Refinement is wasted
+speaker medium low push x0.6
+"put in their place" Erik close low push x0.5
+"Behind our famous astrological clock" speaker close arc x0.5
+"undetected" speaker medium pull x0.7
+> Good. Now get thee hence
+speaker full low pull x0.7
+
+[HexDoor]
+> Where are the slaves
+speaker medium low push
+"Where is Anezka" speaker close push x0.6
+> Intruders in our sanctum
+speaker medium low push
+
+[OrvusAmulet]
+> Only that the magi within
+speaker medium push x0.6
+"grateful for anything" speaker close push x0.5
+> Thou needs must have the Amulet
+speaker close push x0.5
+> This is the very thing
+speaker medium arc x0.6
+"with the Journal of Etrius" speaker close push x0.5
+> We seek to cleanse our Hermetic Order
+speaker medium push x0.6
+"the frightening loss of magic" speaker close push x0.5
+"Magic fades from the world" speaker face push x0.4
+"will not share them" speaker two pull x0.7
+> Go quickly. The Tremere are invading
+speaker medium low push x0.6
+"largely unguarded" listener close push x0.5
+
+[SerenaCorpse]
+> Arrr! I cannot shatter
+speaker medium dutch push
+> Noooo! I will not go back
+speaker close push
+> Then lend me a bit of thy blood
+speaker close push x0.5
+"I have a plan" speaker face push x0.5
+> Take all thou needs
+speaker medium push x0.5
+
+[EtriusEnd]
+> Curse thee, boy
+speaker medium high push x0.7
+"the willing loss of my soul" speaker close push x0.5
+"the dying Salout" speaker face dutch push x0.5
+"But I will not suffer" speaker close low push x0.6
+"Thy precious Anezka is not here" Christof face push x0.4
+"The hated Tzimisce laid a trap" speaker medium push x0.6
+"the fiends plot to burn the world" speaker face low push x0.5
+"Now go" speaker full pull x0.7
+> I have wanted no part
+speaker medium push x0.6
+"one step closer to Anezka" speaker close push x0.5
+"a jot more humanity" speaker face high push x0.4
+> I cannot answer thee
+speaker close push x0.4
+> Oh, Christof. My heart aches
+speaker close push x0.4
+
+[Friedrich]
+> Be thou welcome in the weapon shop
+speaker medium arc x0.6
+> Thou hast an impoverished look
+speaker medium push x0.6
+"Hast thou the coin" speaker close push x0.5
+> If such uncharitable suspicion
+speaker medium low push x0.6
+> We can pay in gold or in blood
+speaker close push x0.5
+"The choice is thine" speaker face low push x0.4
+
+[Triplets]
+> We are looking for a Ventrue
+speaker medium push x0.6
+> Come to his mansion
+speaker medium low arc x0.6
+"the finest virgin skin parchment" speaker close push x0.5
+> I like not this talk
+speaker close push x0.5
+
+[CellFreedom]
+> Free! How sweet is freedom
+speaker full low crane x0.7
+> I have a score to settle
+speaker medium push x0.6
+"I must smite them" speaker close low push x0.5
+> Freedom is sweet
+speaker close low push x0.6
+
+[TeutonPatrol]
+> The slaves are free
+speaker medium push x0.8
+> Why escape when we can stay
+speaker close push x0.5
+"thy soft, warm blood" speaker face low push x0.4
+
+[WarRoom]
+> There are Tremere here
+speaker medium slide x0.7
+> Maps. They show strikes
+speaker medium high push x0.6
+> This fortress appears to be
+speaker close push x0.5
+> We must tell this to Ecaterina
+speaker medium push x0.6
+
+[OrvusFirst]
+> Another Tremere
+speaker medium low push x0.7
+> Nay! He is mortal
+speaker close push x0.6
+> Aye. Not Tremere, but a mortal mage
+speaker medium push x0.6
+> Hail to thee, I am Orvus
+speaker medium arc x0.6
+
+[ReturnJournal]
+> We give thanks to thee
+speaker medium push x0.6
+"help thee deflect flame" speaker close push x0.5
+> And thy gift should prove helpful
+speaker medium low push x0.6
+
+[HausGate]
+> They are magically sealed
+speaker medium low push x0.6
+
+[ChantryIntro]
+> This shop is but a mask
+speaker medium slide x0.7
+"in their lair" speaker close low push x0.5
+
+[LivingTree]
+> What wonders are these
+speaker full low crane x0.7
+"have rooted in this terrible place" speaker close push x0.5
+> These are magicked trees
+speaker medium push x0.6
+"to reshape the world" speaker close push x0.5
+
+[HexLibrary]
+> Where are the slaves
+speaker medium low push x0.7
+"Tell me, and thou shalt" speaker close low push x0.6
+> I know not why thou intrudes
+speaker medium arc x0.6
+"pray do not tell me" speaker close low push x0.5
+"moist fragments of thy entrails" speaker face low push x0.4
+
+[EtriusNext]
+> Rest in peace, my friend
+speaker close high push x0.5
+> Thou hast killed the Gangrel
+speaker medium low push x0.6
+"in thy disloyal neck" speaker face low push x0.5
+
+# ---------------------------------------------------------------------------------------------------- London
+
+[MeetPink]
+> Bottoms up
+speaker shoulder reveal
+"bit di-looted" speaker medium arc
+"fresh out the grave" listener medium push x0.6
+"You look it" speaker close push x0.6
+> Do not presume to mock me
+speaker close low push
+"no patience" listener close
+> Barkeep! Get this antique
+speaker medium
+"Barkeep" #101 full push
+"antique bloodsucker" speaker two slide
+"mortal worm" speaker close low
+> Thou art Brujah
+speaker shoulder
+> You MUST be a fossil
+speaker medium arc x0.7
+"long dead" listener close push x0.6
+"What's yer name" speaker close
+> once of the Order of the Swordbrethren
+speaker medium push x0.5
+"once a Promethian" speaker close push x0.5
+"I know not what" speaker face push x0.4
+"And damned" speaker wide high pull
+> Damned I can't 'elp
+speaker medium push x0.6
+"no one is alone" two arc x0.7
+"last a' the Promethians" speaker medium low
+"Welcome to the New World" speaker wide crane
+> All I wanted was to be with my Anezka
+speaker face push x0.4
+> But fair Anezka was taken
+speaker close push x0.5
+"Vukodlak" listener close
+"After such horrors" speaker medium high push x0.6
+"finally lost ALL" speaker face push x0.5
+"For I have lost her" speaker eyes hold
+> Not so fast, Squire
+speaker medium push x0.6
+"Ghouls can live" speaker shoulder
+"fall apart faster" speaker close
+"one of us" listener close push x0.5
+"as a Tzimisce" speaker face
+> Thou dost compound my misery
+speaker close push x0.5
+"thousand years" speaker profile slide x0.6
+> Take it from 'ol Pink
+speaker medium arc x0.6
+"hope even for us" speaker close push x0.5
+> Should Anezka have been preserved
+speaker medium push x0.5
+"Whether she is ghoul" speaker close push x0.6
+"destroy him" speaker face low push x0.7
+"angry blood" listener close
+"only her grave" speaker close high push x0.4
+"exceeding glad" speaker eyes hold
+> Rare thing, such passion
+speaker medium push x0.6
+"help you find this bird" two slide x0.6
+"sinkin' me fangs" speaker close low push x0.6
+> Wot hasn't
+speaker medium arc x0.7
+"Outta fear of Gehenna" listener close
+"Our real enemy" speaker close low push x0.6
+"bloody grave" speaker close
+"beat you to the brink" speaker face push x0.5
+"madness killing" listener face push x0.4
+"So I work" two pull
+
+[BarterHeart]
+> Damn you! Damn you
+speaker close low push x1.2
+> Now give me a good reason
+speaker medium low push
+"bloated blood-pump" listener close high
+> thou wilt free Lily
+speaker medium push x0.6
+"her blood bond" Lily close push x0.5
+> Lily, you are free to go
+speaker close
+"free to go" Lily face push x0.5
+> Now give me the heart
+speaker medium push x0.6
+"St. Magdalena" listener close
+"sacred earth" speaker close push x0.6
+"Now give me the heart" speaker face low push x0.6
+> She could be lying
+speaker medium push x0.6
+> Behold the power of Set
+speaker medium low rise x1.2
+
+[FirstMember]
+> Where is she
+speaker face low push x0.5
+> Who?
+speaker close high push x0.5
+> Trifle not with me
+speaker medium low push
+"the hunger is so great" speaker eyes push x0.4
+"squeeze all thy blood" listener face high push x0.5
+"Where is Anezka" speaker close low push
+> I don't know any Anezka
+speaker close high push
+> Where is thy master
+speaker shoulder push
+"the ancient Vukodlak" speaker face push x0.5
+> Thou speakest the language of England
+speaker medium arc x0.7
+"Who is thy master" speaker close low push x0.5
+> I'm with the Society of Leopold
+speaker medium high push x0.6
+> I know them not
+speaker close push x0.5
+> We slay vampires
+speaker face dutch push x0.7
+> (0.10)
+speaker medium low push x1.2
+> (0.11)
+speaker two push x0.7
+> My name is Christof Romuald
+speaker medium low push x0.5
+"a man of God" speaker close push x0.5
+"outcast of heaven" listener face high push x0.5
+"I am Kindred" speaker face low push x0.4
+"I am a Vampire" speaker eyes push x0.3
+
+[Lucretia]
+> Is it you that assist these infidels
+speaker full low crane
+"sharper than a serpent" Lily close high push x0.5
+"ungrateful child" speaker close low push x0.5
+> I hate you
+speaker face push x0.6
+> Let us destroy her
+speaker medium low push
+> Tell us of thy shipping routes
+speaker medium push x0.6
+"free Lily of the bonds" Lily close push x0.5
+"part in peace" speaker close push x0.5
+> No peace with the Setites
+speaker close push
+> Quiet, lummox
+speaker medium low push
+"you look so young" listener close push x0.5
+"I give nothing" speaker close low push x0.5
+"killing my worshippers" speaker eyes low push x0.5
+
+[Mugger]
+> My garments have moldered
+speaker full slide x0.7
+"one of the damned" speaker close push x0.5
+> Oi! You need a lot more
+speaker medium low push
+"hand over yer wallet" speaker close push x0.6
+> I know not thy language
+speaker medium push x0.5
+"a common cutpurse" speaker close low push x0.5
+> I shall give thee my blade
+speaker face low push x0.5
+> Ow! Please don't hurt me
+speaker medium high push x0.7
+"Just don't hurt me" speaker close high push x0.5
+> I thank thee for this gift
+speaker medium low push x0.6
+"steal no more" speaker close push x0.5
+
+[PinkModern]
+> All these horseless carriages
+speaker medium arc x0.6
+"yer little medieval mind" listener close push x0.5
+> I have witnessed the perverse experiments
+speaker medium low push x0.6
+"have no power to enthrall me" speaker close push x0.5
+> You better stick close
+speaker shoulder push x0.6
+
+[PinkUpdate]
+> I should bring you up to date
+speaker medium arc x0.6
+"peddlers and moneychangers" speaker close push x0.5
+"Peasants rule themselves" listener close push x0.5
+"walked on the moon" speaker medium slide x0.7
+> The Lord completed the world
+speaker close push x0.5
+"faith has not died" speaker face push x0.4
+
+[EastFeed]
+> I'm damn thirsty
+speaker medium slide x0.7
+> We shall not take the lives
+speaker medium low push x0.6
+> As long as we have greater power
+speaker close push x0.5
+> Yer a fat lot of fun
+speaker close push x0.6
+
+[MeetSumner]
+> Well, well, well
+speaker medium low arc x0.6
+> More than you can handle
+speaker close low push x0.6
+> Sumner Montague, at your service
+speaker medium push x0.5
+"somewhat honored" speaker close push x0.5
+> Do not test me, blood drinker
+speaker face low push x0.4
+> Perhaps you need to keep
+speaker close push x0.5
+> Of course. My sanctum
+speaker medium arc x0.6
+"For the time being" speaker face push x0.4
+
+[MeetLily]
+> Don't kill me
+speaker medium high push x0.7
+"I'm from Clan Toreador" speaker close push x0.6
+> Prove it
+speaker medium low push x0.7
+> You mean the American band
+speaker medium push x0.6
+"the most depressing" speaker close push x0.5
+> Enough. She's a Torrie
+speaker medium arc x0.6
+> Please protect me
+speaker close high push x0.5
+> I trust no one
+speaker close low push x0.6
+> We offer protection
+speaker medium push x0.5
+> Oh, 'ave a 'eart, Chris
+speaker medium slide x0.6
+
+[LilyClue]
+> Thank you for freeing me
+speaker medium push x0.6
+"nearly a year" speaker close push x0.5
+"a handsome Setite" speaker two slide x0.6
+> Most mortals love the delirium
+speaker close push x0.5
+"Especially the way I do it" speaker face push x0.4
+> That would be Lucretia
+speaker close push x0.5
+"the Temple of Set" speaker medium low arc x0.6
+"until she's dead" speaker face push x0.4
+> In the storage area
+speaker medium push x0.6
+"some secret way" speaker close push x0.5
+
+[NotDead]
+> She can't be killed because
+speaker medium push x0.6
+"They rip out their hearts" speaker close push x0.5
+> Then we must find Lucretia's heart
+speaker close low push x0.5
+> Lucretia leaves the brothel
+speaker medium push x0.6
+"to the Tower" speaker close push x0.5
+
+[TowerIntro]
+> Wow! The Tower of London
+speaker wide crane
+> This place has gone downhill
+speaker medium push x0.6
+> A great evil has been done
+speaker medium low push x0.5
+"The walls cry out" speaker close push x0.5
+"the presence of the dead" speaker face push x0.4
+
+[FindHeart]
+> Behold!
+speaker medium low push x0.6
+> Lucretia's heart
+speaker close push x0.6
+> No. We need it
+speaker medium low push x0.6
+"more agreeable now" speaker close push x0.5
+
+[FreeLily]
+> Free! I'm free of those
+speaker medium arc x0.8
+"All because of you, Christof" speaker close push x0.5
+"the smog of London" speaker two slide x0.6
+> Wither wilt thou go
+speaker shoulder push x0.5
+> I have nowhere to go
+speaker close push x0.5
+"Alexandra Ruthven" speaker face push x0.4
+> Christof, I owe you
+speaker close push x0.5
+> Thou hast done yeoman service
+speaker medium low push x0.6
+> I'll gladly travel with you
+speaker close push x0.5
+"fight by your side" Christof close push x0.5
+> Oh. Just what we need
+speaker medium low push x0.6
+"This is a gent's club" speaker close push x0.5
+> Thank you, Christof. I'd like that
+speaker close push x0.4
+"as long as you'd have me" speaker face push x0.3
+> Ere! I'm leader
+speaker medium low push
+> Thy Toreador strength
+speaker medium push x0.6
+"my beloved Anezka" Lily face push x0.4
+> Oh. Yeah. Anything you want
+speaker close push x0.4
+
+[Father]
+> Hello, filthy little Kindred
+speaker full low crane x0.8
+"killed bloodsuckers like you" speaker close low push x0.5
+> Then give up your blood
+speaker medium low arc x0.6
+"Vintage Twelfth Century" speaker close push x0.5
+> I wish only to leave
+speaker close push x0.5
+> Your time is dead, boy
+speaker medium low push x0.6
+"You have no one" listener close high push x0.5
+"You are nothing" speaker face low push x0.4
+"eternal loneliness and pain" listener face high push x0.4
+> I did not endure
+speaker close low push x0.6
+
+[Basement]
+> Where am I
+speaker medium high push x0.6
+> Anezka...
+speaker face push x0.4
+
+[Relics]
+> Look how all the world hath aged
+speaker medium slide x0.6
+"I feel old and drained" speaker close push x0.5
+
+[Exposure]
+> Wretched fool. Thou seekest not
+speaker medium low push x0.6
+"thine own exaltation" speaker close low push x0.5
+"How little men have changed" speaker full low pull x0.7
+
+[Spill]
+> Nay! My vitae! My precious vitae
+speaker medium high push x0.8
+"I'll die without it" speaker wide high pull x0.6
+
+[LondonIntro]
+> Now is all my reason thrown down
+speaker medium push x0.6
+"Towers of glass loom" wide low crane
+"The cobbled Roman roads" speaker medium slide x0.7
+"night-walking Londoners" speaker wide high crane
+"phantom torches which pierce" speaker close low push x0.5
+"Surely my world has died" speaker face push x0.4
+
+[MeetSumnerAlone]
+> Well, well, well
+speaker medium low arc x0.6
+> Very well, then. Sumner Montague
+speaker medium push x0.6
+
+[SecondSumnerAlone]
+> Greetings Christof. I see
+speaker medium arc x0.6
+"somewhat honored" speaker close push x0.5
+> Do not test me, blood drinker
+speaker face low push x0.4
+> Perhaps you need to keep
+speaker close push x0.5
+> Of course. My sanctum
+speaker medium arc x0.6
+"For the time being" speaker face push x0.4
+
+[FirstOtto]
+> We need to get you some REAL weapons
+speaker medium arc x0.6
+"I bet that necklace" speaker close push x0.5
+> NEVER
+speaker close low push x0.6
+
+[Proposition]
+> Hey boys. I've got
+speaker medium push x0.6
+> I take it back
+speaker close push x0.5
+
+[HeartChoice]
+> I shall drain this heart
+speaker medium low push x0.6
+"gain the power" speaker face low push x0.5
+> I shall destroy this heart
+speaker medium low push x0.6
+"end forever the wickedness" speaker close low push x0.5
+> (1.0)
+Christof medium low push x0.6
+52% Christof close high push x0.5
+> (1.1)
+#161 full push x0.7
+58% Christof face low push x0.5
+> (2.0)
+Christof medium low push x0.6
+50% Christof close low push x0.5
+> (2.1)
+#161 full push x0.7
+58% Christof face low push x0.5
+
+[Stowaways]
+> (they attack)
+speaker two arc
+> (the second falls)
+speaker two low push
+> (the first falls)
+speaker medium low push x0.6
+
+# ---------------------------------------------------------------------------------------------------- New York
+
+[Alexandra]
+> I just need a little more time
+speaker medium high push x0.5
+"A rat, a little mouse" speaker profile push x0.6
+> ...Lily? They've taken you too
+speaker face push x0.5
+"you had escaped" listener close
+> The end. The end comes soon
+speaker close high push x0.5
+"how sweet" Lily close push x0.5
+"lose you again" two pull x0.7
+> There is no forever
+speaker close push
+"no place far enough" speaker face push x0.5
+> The Tzimisce demon they made me paint
+speaker face push x0.5
+"this night" Christof close low push x0.6
+> Then he rises in time to die
+speaker close low push
+
+[MeetGeorge]
+> Special Agent George Thorn
+speaker medium low push
+"Let's see some ID" speaker close push
+> You're late
+speaker medium arc
+"Good, ah, disguises" Christof full slide
+"what did you learn" speaker close push x0.5
+> The "big boss"
+speaker shoulder push x0.6
+"You must attack" speaker close push x0.5
+"contraband of Prague" listener close push x0.5
+> Good job
+speaker medium slide
+"like a fortress" speaker close push x0.5
+"make yourselves scarce" speaker two pull x0.6
+> We shall join thy raid
+speaker close low push x0.6
+> Uh, thanks, but
+speaker medium push x0.6
+"kill you at sea" Christof close push x0.5
+"get lost" speaker close push x0.6
+> I must be a good influence
+speaker medium arc x0.7
+> I lied for Anezka
+speaker face push x0.4
+"what manner of beast" speaker medium pull x0.6
+
+[SaveSamuel]
+> Thank you! Thank you! I'm in your debt
+speaker medium high push
+"of Clan Nosferatu" speaker face push x0.5
+> Like we couldn't figure
+speaker close push x0.6
+> Be still. This is Pink
+speaker medium low push x0.6
+"This is Pink" Pink close push x0.5
+"this is Lily" Lily close push x0.5
+"I am Christof" speaker close low push x0.5
+> Thank all of you
+speaker medium arc
+"jumped by my own coterie" speaker close push x0.5
+"worse than dead" speaker face high push x0.4
+"They think the world will end" speaker medium push x0.5
+"the year 2000" Christof close push x0.5
+"some ancient evil" speaker eyes push x0.4
+> What a load a rot
+speaker medium push
+> Perhaps wise Ecaterina
+speaker close push x0.4
+"our ancient foe" speaker face push x0.4
+> I owe you all a life boon
+speaker full slide
+"fight your enemies" speaker close push x0.6
+> Oi! Oi
+speaker close push
+"proper ladies and gents" speaker medium slide x0.7
+> Oh, shut up, Pink
+speaker close push x0.6
+> Peace, Pink. I require allies
+speaker medium low push x0.6
+> You better pull yer
+speaker shoulder push
+> Well Pink, I can help
+speaker close low push x0.6
+"dragging on the pavement" Pink close push x0.5
+> But I know someone
+speaker medium push x0.6
+"completely brilliant hacker" speaker close arc x0.6
+"he's Malkavian" speaker face push x0.5
+> Well, forget it then
+speaker full pull
+> I'm gonna kick you
+speaker close push
+"barf all over" speaker medium arc
+"while we watch" Lily close push x0.5
+> Malkavian or not
+speaker medium low push x0.6
+> I can see you never dealt
+speaker close push x0.4
+> I shall learn
+speaker close low push x0.6
+"take us hence" wide crane
+
+[MeetEmelia]
+> Greetings to thee, shop owner
+wide slide
+> Hello, gorgeous
+speaker medium low arc x0.7
+"see something you want" speaker close push x0.4
+> I'll bet you do
+speaker close push x0.5
+"a look at your wares" Christof close push x0.5
+"ancient relics" speaker medium slide x0.7
+> So perhaps I require
+speaker shoulder
+> Anything you want
+speaker close arc x0.5
+"three hundred" Christof face push x0.4
+"damn good" speaker face push x0.4
+> If that's all you want
+speaker medium pull x0.7
+
+[Thorne]
+> I told you to go back
+speaker medium push
+> Thou hast a strange way
+speaker medium low arc x0.7
+> Who are you, anyway
+speaker close push x0.6
+> Be content to know
+speaker close low push x0.5
+"we are thy salvation" speaker face push x0.4
+> I don't want your salvation
+speaker close push
+> Then you're lucky we give it free
+speaker close push x0.5
+> And what the hell are these
+speaker medium slide
+"some kind of mutants" speaker close push x0.5
+> Thou art safe now
+speaker shoulder push x0.6
+> I'm coming with you
+speaker close low push x0.6
+> Thou wouldst surely die
+speaker face push x0.4
+> I can handle myself
+speaker medium push x0.6
+> No.
+speaker face low push x0.3
+
+[BigAl]
+> You're bad for business
+speaker full low push x0.7
+> We're bad for your health
+speaker close push x0.6
+> I despise messiness
+speaker medium low arc x0.7
+"Let us deal" speaker close push x0.4
+> Because you're smarter
+speaker close low push x0.4
+> You require an arrangement
+speaker medium low push x0.5
+> Where is Vukodlak
+speaker face low push x0.5
+> I don't know any such person
+speaker close push x0.4
+> Where dost thou send
+speaker shoulder push x0.6
+> We simply unload them
+speaker medium slide x0.7
+"preserve his anonymity" speaker close push x0.4
+"leave me to tidy" listener close push x0.4
+> Stand, sir
+speaker medium low push
+"squatting upon thy arse" listener above push x0.7
+
+[OrsiOffice]
+> Could it be? Ecaterina's brood
+speaker medium push x0.6
+"what was your name" speaker close
+> Mark my name well, Orsi
+speaker medium low push x0.6
+"the Devil will wish" speaker close push x0.6
+"cheerless realm" listener close
+"Christof Romuald, whose soul" speaker face low push x0.5
+"hope beyond all hope" speaker eyes push x0.4
+> I remember you now, crusader
+speaker medium arc x0.7
+"naughty boys" speaker close
+> Your hate is so delicious
+speaker close push x0.6
+"new era" speaker full slide
+"kill Luther Black" Christof face push x0.5
+"where power really comes from" speaker close low push x0.6
+> All mortal power is fleeting
+speaker medium low push
+"rulership of the world" speaker close low
+"new millennium" speaker wide crane
+> Vukodlak acts on our behalf
+speaker medium push x0.6
+"into the grave" listener close
+"feed upon them" speaker close low push x0.6
+> Your old friend has joined him
+speaker medium push x0.6
+"a place at the table" speaker close
+"joined him willingly" Christof close push x0.5
+"The little nun" speaker face push x0.5
+> Anezka!
+speaker face vertigo
+> Nooooo
+speaker face low push x1.3
+
+[PinkExposed]
+> Why didst thou attack him
+speaker medium push
+> Because Pink is a liar
+speaker medium low push
+"an assassin" Pink close push x0.4
+> God hath blessed me
+speaker close push x0.5
+"thy return" listener close push x0.5
+> You can't trust Pink
+speaker medium push x0.6
+"from Clan Assamite" Pink close push x0.4
+"murder you as soon" speaker close push x0.5
+"kill his Setite" Christof face push x0.4
+> What? That's a damn lie
+speaker close push
+> No one understands him
+speaker medium arc
+"as insane as he is" speaker close push x0.6
+"He's Sabbat" Wilhem close push x0.4
+"to tell you that" Christof close push x0.5
+> Is't the truth
+speaker face push x0.4
+> Yes, it's true, Christof
+speaker close push x0.4
+"Cosmas fell" speaker medium high push x0.5
+"We needed new allies" speaker two slide x0.6
+"Archbishop of the Sabbat" Christof close push x0.5
+"Yes, I am Sabbat" speaker face push x0.4
+"Pink is no Brujah" Pink medium push x0.6
+> Abdul Al-Hazim
+speaker medium low push x0.6
+"idiotic Brujah aesthetic" speaker close arc x0.5
+"My taqiyya is finished" speaker face low push x0.4
+"put my knife into" Christof close push x0.4
+"kill my Setite enemies" speaker medium slide x0.7
+"wasted so much" speaker close low push x0.4
+"cannot possibly reach him" Christof face high push x0.4
+"that stupid" speaker eyes push x0.4
+"Farewell" speaker full low pull
+> This is not a time for sorrow
+speaker medium push x0.6
+"my trusted friend Wilhem" Wilhem close push x0.5
+> Forgive me, Wilhem
+speaker close push x0.4
+> Summons? Ecaterina sent no
+speaker medium push x0.5
+"gave you up for dead" Christof face push x0.3
+> Then who
+speaker eyes push x0.3
+> The time for the fiend
+speaker medium low push x0.5
+"New Year's Eve" speaker close push x0.4
+"trying to find and destroy" wide slide x0.7
+> Wilhem, thou told me
+speaker close push x0.5
+"wicked creatures" speaker shoulder push x0.5
+> A lot can happen
+speaker medium high push x0.4
+"what I have seen" speaker face push x0.3
+"very little humanity left" speaker above pull x0.6
+> Let us redeem thy humanity
+speaker medium low push x0.6
+"prevent the rise of Vukodlak" Wilhem close push x0.4
+"reclaimed our lost humanity" speaker face low push x0.4
+> Yes.
+speaker face push x0.3
+
+[FinalVuk]
+> You survived my hosts
+speaker full low crane
+"You have earned something" speaker medium low arc x0.7
+"Your final vision" Christof close high push x0.5
+"Watch as I reveal" speaker face low push x0.5
+"absolute power" speaker full low crane x1.2
+
+[OfferVuk FightVuk DrainVuk]
+> Enter freely, Christof
+speaker wide low push
+"I bid you welcome" speaker medium low push x0.6
+> at the beginning of the New Age
+speaker medium low arc x0.6
+"end of the last era" listener close push x0.5
+> I shall cause thy fall
+speaker close low push x0.6
+> I am nothing if not patient
+speaker medium low push x0.6
+"nearly a millennium" listener close
+"now I am omnipotent" speaker close low push x0.6
+> we have denied thee Orsi's statue
+speaker medium push
+> I'll live
+speaker face hold
+> I have already risen
+speaker medium low push x0.6
+"even Antediluvians" speaker close low
+> But I must extend my gratitude
+speaker medium low arc x0.6
+"My former vessel" speaker close push x0.6
+"But Anezka" Anezka close push x0.5
+"to defile" speaker face low push x0.5
+"never have found her" speaker close
+"You sent her to me" listener face push x0.4
+"so loyal" Anezka face arc x0.5
+"now Embrace her" two low slide x0.6
+"for all time" speaker wide low pull
+> Anezka is not thine
+speaker close low push x1.2
+> She sent a summons
+speaker close push
+"from Torpor" Anezka close push x0.4
+> Is this true, Anezka
+speaker close push x0.5
+> split Christof's joints
+speaker medium push x0.5
+"fleshcraft his bones" speaker face push x0.4
+"for thy glory" Christof face push x0.4
+> Ha ha ha ha
+speaker medium low rise
+> I'll destroy thee
+speaker close low push x1.3
+> I have a better idea
+speaker close push x0.4
+> I never thought thee a fool
+speaker close push x0.5
+> You don't really have any love
+speaker medium low push x0.5
+"Gehenna is coming" speaker close push x0.5
+"consume you" listener close push x0.5
+"I will prevent that" speaker medium low push
+"Life everlasting" speaker full low crane
+"their own blood" speaker face low push x0.6
+> One Antediluvian is no better
+speaker medium low push x0.6
+"let alone thee" speaker close
+> your beloved Anezka
+speaker close push x0.4
+"beloved Anezka" Anezka close push x0.4
+> What?
+speaker eyes push x0.4
+> Even if you could destroy me
+speaker medium low arc x0.6
+"destroy her as well" listener face push x0.4
+"she is my Ghoul" Anezka close push x0.4
+"If I die" speaker close low push x0.5
+"thousand year-old dust" Anezka face push x0.4
+"I'll give her to you" listener eyes push x0.4
+"What say you" speaker face low push x0.4
+> I said I would have her at any cost
+speaker close high push x0.4
+"my master" speaker above pull
+> There is another way
+speaker close low push
+"consume thy blood" speaker face push x0.5
+"as my own" speaker medium low push
+> I shall fight thee
+speaker medium low push
+"cost of my life" speaker face low push x0.6
+
+[AfterAlAttack]
+> I sure do love Italian
+speaker medium low push x0.6
+> Thy attack was most premature
+speaker medium push x0.6
+"more the thief could tell us" listener close push x0.5
+> Trust you? I'd sooner trust
+speaker close push x0.5
+
+[MeetDev]
+> Have you come from nowhere
+speaker close dutch push x0.5
+> Dev/Null, it's me
+speaker medium push x0.6
+> This triune entity is
+speaker two slide x0.7
+> Hi Chris. Or is it Maliki
+speaker close dutch arc x0.6
+"Hi, Pink" Pink close push x0.5
+"Hi, Lil-lita" Lily close push x0.5
+"Delight to meet all you" speaker medium dutch pull x0.7
+> What a gormless nutter
+speaker medium push x0.7
+> We seek thy aid
+speaker medium low push x0.6
+"Canst thou do such a thing" listener close push x0.4
+> What a conker
+speaker medium low push
+> The site you mentioned
+"prevents unauthorized access" speaker face push x0.4
+"that's what Par says" speaker close dutch push x0.4
+> Handle with care
+speaker close dutch push x0.5
+> This is a data tap
+speaker medium push x0.6
+> Wherein shall we attach
+speaker medium push x0.5
+> But then you have to get away
+"set up my gator-LAN" speaker close dutch push x0.5
+> I've heard that the sewers
+speaker medium push x0.6
+"called the Underprince" speaker close push x0.5
+"He uses alligators" Lily close push x0.5
+> Rafink is spooked
+speaker face dutch push x0.4
+> Dev/Null, we owe thee a boon
+speaker medium low push x0.6
+> Return? Yes
+"Find the fiend" speaker eyes dutch push x0.4
+> Could it be that a Kindred
+speaker close push x0.4
+
+[EnterSewers]
+> Lovely places you take me
+speaker full slide x0.7
+> Aw, does it offend
+speaker medium push x0.6
+"right at home here" Samuel close push x0.5
+> It has a certain... honest charm
+speaker medium low push x0.6
+"a tough Brujah" Pink close push x0.5
+
+[Lake]
+> Albino alligator
+speaker medium push x0.7
+
+[Chamber]
+> Eeech! An' I thought
+speaker medium push x0.6
+> You should have stayed
+speaker full low crane x0.7
+"world of pretty colors" speaker close low push x0.5
+"defile my lair" speaker medium low arc x0.6
+"your unspoiled voices" speaker face low push x0.4
+> Ah, Samuel. You belong
+"we will make you one of us" Samuel close push x0.5
+"leave in peace" speaker close low push x0.5
+> Great. Take him, please
+speaker medium arc x0.6
+> Never! He's one of us
+speaker close push x0.6
+> Pink, I no longer owe you
+speaker medium low push x0.5
+> By not tearing out
+speaker face low push x0.4
+> We have no need of war
+speaker medium push x0.6
+> Vermin thou art
+speaker close low push x0.6
+> Oh there's ALL the need of war
+"misery in my heart" speaker face low push x0.4
+"for all time" speaker medium low pull x0.7
+
+[GetCodes]
+> I'm not Dev/Null. I'm a stalking panther
+speaker close dutch arc x0.6
+"open up the anomaly couplings" speaker medium dutch slide x0.7
+"a pinch of witch hazel" speaker face dutch push x0.4
+> Hey! Come back to real life
+speaker medium push x0.6
+> Real life? The life of Ria
+"On the altar of my altered state" speaker close dutch push x0.5
+"I forget" speaker face push x0.4
+> I'm gonna kill 'im
+speaker medium low push
+"I'm gonna tear" speaker close low push x0.6
+> You'll have to go through me first
+speaker close low push x0.6
+> OK. It's B...V
+speaker close push x0.5
+"I'll just print it out" speaker medium pull x0.7
+> I thank thee, worthy Malkavian
+speaker medium push x0.5
+> I'm not! We don't know
+speaker medium low push x0.6
+"right into a trap" speaker close push x0.5
+> Speak sense
+speaker close low push x0.7
+> I dunno, I think he's charming
+speaker medium arc x0.6
+> Oh, maya
+speaker close dutch push x0.5
+> I thank thee for thy service, noble lunatic
+speaker medium push x0.6
+
+[InterpolDie]
+> Tell Agent Thorn
+speaker above push x0.5
+"the big boss is Allesandro" speaker close high push x0.5
+"Everything! Please" speaker face high push x0.4
+> I'll be damned
+speaker medium push x0.6
+
+[ThorneGone]
+> George Thorn is no longer here
+speaker medium low push x0.6
+> Lot of blood, though
+speaker close push x0.5
+> Did he escape
+speaker close push x0.5
+
+[Palette]
+> It's her palette
+speaker close push x0.5
+"Alexandra Ruthven" speaker face push x0.5
+> No, I swear it
+speaker medium high push x0.6
+"her own blood" speaker close push x0.5
+> The blood is fresh
+speaker medium low push x0.6
+> She may be nearby
+speaker medium pull x0.7
+
+[AfterGoons]
+> My thanks to you, Christof
+speaker medium push x0.6
+> I'd love to paint you
+speaker close push x0.5
+"noble brow" Christof close low push x0.5
+> Lily, my lovely thrall
+speaker medium push x0.5
+"it grieves me" Lily close push x0.5
+"Orsi must die" speaker close push x0.5
+"like the toad he is" speaker face push x0.4
+
+[Fred]
+> Go ahead, take the elevator
+speaker medium arc x0.6
+> I am eager to see Orsi again
+speaker close low push x0.5
+> We seek Orsi
+speaker medium push x0.6
+"I owe him a debt" speaker close push x0.5
+> Then you're about two days too late
+speaker medium slide x0.7
+"I'm Fred Varney" speaker close push x0.5
+> He said he'd own the world
+speaker medium push x0.6
+"didn't need just one home" Christof close push x0.5
+> Oh sure. Act like
+speaker medium arc x0.6
+> No idea. You think I got invited
+speaker medium push x0.6
+"With Euro-trash accents" Wilhem close push x0.5
+
+[SistersNY]
+> Where is Vukodlak
+speaker medium low push x0.6
+> That we cannot tell you
+speaker close push x0.5
+> The fiend is below the blackened church
+speaker medium push x0.6
+"in his Cathedral of Flesh" speaker close push x0.5
+"in but a few moments" listener close push x0.5
+> We shall find the fiend without
+speaker close low push x0.5
+"Thou hast earned my pity" listener close high push x0.4
+> Wait! Crusader
+speaker medium push x0.6
+
+[Memory1]
+> I am damned. In the holy orders
+speaker medium low push x0.5
+"Eternity is now mine" speaker close push x0.4
+"pleased to defile me" Christof close push x0.4
+"Only empty torment" speaker face push x0.4
+"Still I live" speaker eyes push x0.3
+> Oh, Anezka
+speaker face push x0.4
+
+[Memory2]
+> I have lived for fifty years
+speaker medium low push x0.5
+"My beloved Christof has perished" Christof face push x0.4
+"so I rejoice" speaker close push x0.4
+"as Libussa is broken" speaker face push x0.4
+"fills mine with pain" speaker eyes push x0.3
+> I cannot bear it
+speaker face push x0.4
+
+[Memory5]
+> For more than two hundred years
+speaker medium low push x0.5
+"the chaste and inviolate woman" speaker close push x0.4
+"the last whisper of hope" speaker face push x0.4
+"the only defilement I cannot bear" Christof close push x0.4
+"the walls of his accursed Cathedral" speaker medium low pull x0.5
+"shatter like glass" speaker eyes push x0.3
+> My poor, poor Anezka
+speaker face push x0.4
+> Christof, you can't blame yourself
+speaker close push x0.5
+> Aye. Perhaps thou art correct
+speaker face high push x0.4
+
+[Memory6]
+> It is two centuries and a half
+speaker medium low push x0.5
+"against my will, like a puppet" speaker close push x0.4
+"So, I must change" speaker face low push x0.4
+"perform my tasks with zeal" Christof face push x0.4
+"the final measure of my innocence" speaker close low push x0.4
+"'Tis the only way" speaker eyes low push x0.3
+> Oh no! She gave up
+speaker close push x0.5
+> I mourn for her soul
+speaker face push x0.4
+> Thou dost squander precious time
+speaker medium low push x0.6
+
+[Memory7]
+> I have now lived more than three hundred years
+speaker medium low push x0.5
+"But my plan has succeeded" speaker face low push x0.4
+"usurped all of Libussa's power" speaker close low push x0.4
+"stripped her of her soul" Christof close push x0.4
+"I have no tears to shed" speaker face push x0.4
+"resurrection day draws nigh" speaker eyes push x0.3
+> That gives me the creeps
+speaker medium push x0.6
+"the purest woman in the world" Christof face push x0.4
+> You're right. Christof, I'm so sorry
+speaker close push x0.4
+> My feelings be damned
+speaker face low push x0.5
+"slaughter every denizen" speaker medium low push x0.6
+
+[FleshDrop]
+> Little fool! You have no hope
+speaker full low crane
+> I have hope beyond hope
+speaker close push x0.5
+> Your skin and bones
+speaker face low push x0.5
+> (afterwards)
+Christof above pull
+
+[Nightmare]
+> It's OK. It's OK. Just a nightmare
+speaker close push x0.5
+
+[LilyIdent]
+> Look. I changed their ID's
+speaker close push x0.5
+
+[MeetEmeliaNoPink]
+> Hello, gorgeous
+speaker medium arc x0.6
+> I'll bet you do
+speaker medium push x0.6
+"your wares, too" speaker close push x0.5
+> I am myself an ancient relic
+speaker close push x0.5
+> OK. If that's all you want
+speaker medium slide x0.6
+
+[Hank]
+> These are great, but do you have
+speaker medium push x0.6
+> Modified these myself
+speaker medium arc x0.6
+"It's a beautiful thing" speaker close push x0.5
+> I get your kind in here
+speaker close push x0.5
+"I've seen worse in my day" speaker face push x0.4
+
+[AttachTrans]
+> Here it is! FBI CC Line
+speaker medium push x0.6
+> That pathetic weed
+speaker medium low push x0.6
+> We'll, I sure ain't picking up HBO
+"dancing hamster" Pink close dutch push x0.5
+"let sleeping aunties lie" Samuel medium push x0.5
+"for a long, long time ago" Christof close push x0.5
+> Arrr! We're risking our lives
+speaker close low push x0.6
+> Come. Let us see if the Malkavian
+speaker medium push x0.6
+
+[WarehouseEntry]
+> The mad Malkavian was true
+speaker medium low push x0.6
+
+[Smack]
+> Whoa! Look at all these packs
+speaker medium slide x0.7
+> I'm not sure how to explain it
+speaker medium push x0.6
+"think of it as poison" speaker close push x0.5
+> Then truly it is the stuff
+speaker close low push x0.5
+
+[AlSquat]
+> All right! I'll tell you
+speaker close high push x0.6
+> Orsi? The selfsame Orsi
+speaker medium low push x0.6
+"betray us" speaker close low push x0.5
+
+[AlexandraBack]
+> Please hurry! Orsi wants
+speaker close push x0.6
+"made me paint" speaker face push x0.5
+
+[WallWhisper]
+> I am the Wall of Memory
+speaker close push x0.5
+
+[Memory8]
+> On the eve of his resurrection
+speaker medium low push x0.5
+"the lessons of corruption" speaker close push x0.4
+"I poison his heart" speaker face low push x0.4
+"the merchant toad Orsi" Christof close push x0.4
+"every doubt I whisper" speaker close low push x0.4
+"crushed his own resurrection" speaker eyes push x0.3
+> Wow. She sacrificed her innocence
+speaker close push x0.5
+
+[Memory10]
+> Vukodlak's rage is implacable
+speaker medium low push x0.5
+"our entire Cathedral of Flesh" speaker close push x0.4
+"I am well pleased" speaker face low push x0.4
+
+[Memory11]
+> Alas! I fear I can no longer
+speaker medium low push x0.5
+"on the eve of the new millennium" speaker close push x0.4
+"his resurrection is now inescapable" speaker face push x0.4
+"the one man Vukodlak fears" Christof close push x0.4
+"I pray that God restores" speaker eyes push x0.3
+
+[LastCry]
+> Nooooo
+speaker face push x0.6
+
+[LibussaGo]
+> Go now! There is little time
+speaker medium push x0.8
+"topple this vile cathedral" speaker close push x0.6
+> Now my dark love
+speaker medium high push x0.5
+"sweetly cruel visage" speaker close push x0.4
+"My defilement is complete" speaker face push x0.4
+
+[BrokenLibussa]
+> The Master has awoken
+speaker close low push x0.6

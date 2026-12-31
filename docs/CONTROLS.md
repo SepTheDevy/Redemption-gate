@@ -65,6 +65,8 @@ Right-click a portrait and choose **Formation**, or press **Ctrl+G** to cycle th
 
 **I** opens the Bag. **Tab** shows the bags of the whole group.
 
+Each hero can save three outfits. Click an empty **I**, **II** or **III** beside the figure to remember what the hero wears. Point at a saved outfit to see what would change and which items are missing. Click to put it on, or right-click to replace or clear it. You can change outfits outside fights and scenes.
+
 - Double-click an item to equip, use or unequip it.
 - Drag it to a worn place, a portrait, the bar or the ground. Click a worn place to see what fits there.
 - Hold **Shift** while dragging a stack to choose how many. Type the number, or change it with the wheel or **Up** and **Down**. **Enter** confirms and **Esc** cancels.
@@ -89,6 +91,8 @@ Two gems of one family in the same piece form a link with its own bonus. The sam
 A scroll teaches the first dot of a Discipline. Put it in the student's own Bag, right-click it and choose **Read**. This costs the scroll and one blood. Each student can do it once per chapter. Later dots cost experience.
 
 ## Fight
+
+Point at a mark beside a portrait to see what the effect does and how long it lasts. If the Beast takes over after a failed Self-Control roll, you can spend **1 Willpower** to take the turn back.
 
 ### Strike
 

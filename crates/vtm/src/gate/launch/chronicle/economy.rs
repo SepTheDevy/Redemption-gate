@@ -1,7 +1,36 @@
 //! Exercise the live trainer in the apartment and the same sheet after a reload.
 use super::*;
 use Room::Place as P;
+use inventory::Bag;
 use prague::Visit::{Coffin, Door};
+use ui::gesture::DOUBLE;
+
+/// What the group can spend. The new trade window puts everybody's coins into
+/// one purse, so only the sum says whether a price was charged correctly.
+pub(super) fn purse(c: &Campaign) -> u32 {
+    let others = c.party.others.iter().map(|m| m.bag.wealth());
+    c.bag.wealth() + others.sum::<u32>()
+}
+
+/// The same things in both bags. The coins move to whoever goes shopping.
+pub(super) fn same_goods(now: &Bag, before: &Bag) -> bool {
+    let bare = |bag: &Bag| {
+        let mut bag = bag.clone();
+        // An heirloom comes to its owner by itself, on whatever walk it is due.
+        for heirloom in Item::RELICS.iter().filter(|i| i.heir().is_some()) {
+            if before.count(*heirloom) == 0 && bag.count(*heirloom) == 1 {
+                bag.take(*heirloom);
+            }
+        }
+        for coin in [Item::Silver, Item::Gold] {
+            while bag.count(coin) > 0 {
+                bag.take(coin);
+            }
+        }
+        bag
+    };
+    bare(now) == bare(before)
+}
 
 /// While the load halves the leader's pace: hand the heaviest spare thing to
 /// whoever carries least.
@@ -482,22 +511,35 @@ impl JourneyAudit {
         if g.story.shop != Some(prague::Visit::Event(45)) || g.campaign.party.lead != Person::Pink {
             return Err("Wrong buyer at the club".into());
         }
-        let b = &g.campaign.bag;
-        let cash = b.wealth();
-        let held = b.count(Item::Flask);
+        let cash = purse(&g.campaign);
+        let held = g.campaign.bag.count(Item::Flask);
         if let Some(frame) = self.frame("club-stock") {
             return Ok(Some(frame));
         }
-        if self
-            .ordered
-            .take()
-            .is_some_and(|expected| expected != (cash, held))
-        {
-            return Err(format!("Club price or quantity drift {cash} / {held}"));
+        // The shop ignores a second click right after the first one, so that
+        // nobody buys what has just moved under the pointer.
+        if g.new_screen() && self.bought > 0 && g.ui.wire.now < self.bought + 2 * DOUBLE {
+            return Ok(None);
         }
-        if cash >= 24 && held < 16 {
-            click_action(g, input, Action::Trade(0, false), t)?;
+        if let Some(expected) = self.ordered.take()
+            && expected != (cash, held)
+        {
+            return Err(format!(
+                "Club price or quantity drift {cash} / {held}, expected {expected:?}"
+            ));
+        }
+        // The club may run out before the bag is full.
+        let there = g.in_stock(prague::Visit::Event(45), Item::Flask);
+        if g.campaign.bag.wealth() >= 24 && held < 16 && there {
+            // The driver counts frames. Two purchases need the time of the
+            // window, or the second one looks like a double-click.
+            let at = match g.new_screen() {
+                true => g.ui.wire.now as u32,
+                false => t,
+            };
+            click_action(g, input, Action::Trade(0, false), at)?;
             self.ordered = Some((cash - 24, held + 1));
+            self.bought = g.ui.wire.now;
         } else {
             println!("Club balance {cash}, carrying {held} flasks.");
             self.snapshots.insert("stocked".into());
@@ -564,8 +606,10 @@ impl JourneyAudit {
         h: &Handle,
         marker: String,
     ) -> Result<Option<String>, String> {
-        if matches!(self.phase, 52 | 53 | 59) && self.advance_at_haven(g, h) {
-            return Ok(None);
+        if matches!(self.phase, 52 | 53 | 59)
+            && let Some(shot) = self.advance_at_haven(g, input, t, h)?
+        {
+            return Ok(shot);
         }
         let c = &g.campaign;
         if g.shown_panel() == Panel::Training {
@@ -691,12 +735,19 @@ impl JourneyAudit {
 
     /// Spend through a real haven only. Follow two different itineraries for
     /// the two builds without giving them any items, blood or refunds.
-    pub(super) fn advance_at_haven(&mut self, g: &mut Gate, h: &Handle) -> bool {
+    /// Returns the picture to take, if any, while it is still busy.
+    pub(super) fn advance_at_haven(
+        &mut self,
+        g: &mut Gate,
+        input: &mut Input,
+        t: u32,
+        h: &Handle,
+    ) -> Result<Option<Option<String>>, String> {
         if (self.coverage == 0 && !matches!(self.phase, 52 | 53))
             || g.shown_panel() != Panel::Training
             || !g.at_coffin()
         {
-            return false;
+            return Ok(None);
         }
         let blade = g.campaign.double_health;
         let lessons: &[usize] = match (self.phase, blade) {
@@ -719,16 +770,31 @@ impl JourneyAudit {
             (59, _) => &[7, 6, 0],
             _ => &[],
         };
+        let lead = g.campaign.party.lead;
+        if !lessons.is_empty()
+            && g.new_screen()
+            && let Some(shot) = self.frame(&format!("lessons-{}-{lead:?}", self.phase))
+        {
+            return Ok(Some(Some(shot)));
+        }
         for &i in lessons {
-            let key = format!("paid-{:?}-{i}", g.campaign.party.lead);
-            if self.snapshots.insert(key) {
-                let xp = g.campaign.spent_xp();
-                g.act(h, Action::Train(i));
-                if g.campaign.spent_xp() > xp {
-                    return true;
+            if !self.snapshots.insert(format!("paid-{lead:?}-{i}")) {
+                continue;
+            }
+            if g.new_screen() {
+                // The dot has a button only while the XP suffice. The next
+                // step presses Learn for whatever is marked.
+                if click_action(g, input, Action::Train(i), t).is_ok() {
+                    return Ok(Some(None));
                 }
+                continue;
+            }
+            let xp = g.campaign.spent_xp();
+            g.act(h, Action::Train(i));
+            if g.campaign.spent_xp() > xp {
+                return Ok(Some(None));
             }
         }
-        false
+        Ok(None)
     }
 }

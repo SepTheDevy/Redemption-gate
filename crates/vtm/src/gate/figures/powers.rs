@@ -175,7 +175,8 @@ impl Gate {
         Caster {
             who: c.party.lead,
             wits: self.units[i].f.wits,
-            control: c.vitae().map(|v| v.control),
+            control: c.vitae().map(|v| v.control.min(v.humanity)),
+            humanity: c.vitae().map(|v| v.humanity),
         }
     }
     /// The roll of a power for a member. The target decides some difficulties.

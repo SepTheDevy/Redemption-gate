@@ -49,6 +49,8 @@ pub struct Light {
     /// Zero for every lamp that stays. A light that is gone in a moment gets by with a rough
     /// shadow, and this is the share of it.
     pub brief: f32,
+    /// Falls on people and nothing else, and only where the light painted on them is weak.
+    pub faces: bool,
 }
 impl Default for Light {
     fn default() -> Self {
@@ -65,6 +67,7 @@ impl Default for Light {
             fall: 12.,
             shadow: true,
             brief: 0.,
+            faces: false,
         }
     }
 }
@@ -157,7 +160,8 @@ impl Light {
         out.push(cone.outer_cos);
         out.extend([cone.inner_cos, cone.spill, cone.gain]);
         out.push(slot.unwrap_or(-1.));
-        out.extend([level - 1., self.brief, self.fall, self.size]);
+        let brief = if self.faces { -1. } else { self.brief };
+        out.extend([level - 1., brief, self.fall, self.size]);
     }
 }
 
@@ -414,7 +418,9 @@ mod tests {
                 })
                 .collect(),
         );
-        let moving = [Light::default(); 20];
+        let mut moving = [Light::default(); 20];
+        moving[1].brief = 0.5;
+        moving[2].faces = true;
         let thrown = Thrown {
             side: 64.,
             across: 7.,
@@ -431,6 +437,9 @@ mod tests {
         assert_eq!(data[HEADER + 3], 5. * style::METRE);
         assert_eq!(data[HEADER + 15], 0.);
         assert_eq!(data[HEADER + FLOATS + 15], -1.);
+        // A light that stays, one that is gone in a moment and one for faces only.
+        let brief = |n: usize| data[HEADER + (FIXED + n) * FLOATS + 17];
+        assert_eq!([0, 1, 2].map(brief), [0., 0.5, -1.]);
     }
 
     #[test]

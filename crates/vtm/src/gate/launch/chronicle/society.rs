@@ -177,11 +177,14 @@ impl JourneyAudit {
         }
         let f = s.floor(i);
         if i == 75 && g.shown_panel() == Panel::Training {
+            if let Some(f) = self.frame("society-lessons") {
+                return Ok(Some(f));
+            }
             if !c.trained_gun {
-                g.act(h, Action::Train(4));
-                if !g.campaign.trained_gun {
-                    return Err(g.note.clone());
+                if !self.snapshots.insert("society-gun".into()) {
+                    return Err(format!("No firearms lesson / {}", g.note));
                 }
+                click_action(g, input, Action::Train(4), t)?;
             } else {
                 press(input, Dik::ESCAPE, t);
             }

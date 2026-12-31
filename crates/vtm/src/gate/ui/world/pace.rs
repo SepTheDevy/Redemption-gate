@@ -37,8 +37,9 @@ pub(in crate::gate) const SWING_SOUND: u32 = 145;
 pub(in crate::gate) const BOW_SOUND: u32 = 165;
 /// The torch of Anezka meets its foe at this moment of the clip.
 pub(in crate::gate) const TORCH: u32 = 500;
-/// A bite lets go. Only the pose waits for it.
-pub(in crate::gate) const LET_GO: u32 = 420;
+
+/// The Beast breaks loose. Its clip may be shorter or longer than that.
+pub(in crate::gate) const FRENZY: RangeInclusive<u32> = 700..=1600;
 
 /// The choices of the setting "Enemy turns", in thousandths of the normal speed.
 pub(in crate::gate) const SPEEDS: [(&str, u32); 3] =

@@ -1,5 +1,6 @@
 //! Boar signet, Surgeon's grip and Pilgrim's cord.
 use super::*;
+use crate::gate::badges::tests::mark;
 use Item::{Boar, FineCut, Mercy};
 use Person::{Christof, Wilhem};
 
@@ -271,10 +272,13 @@ fn a_called_wound_tears_when_the_foe_walks() {
         );
         deal(&mut g, &h, 0, 2, kind, 1);
         assert_eq!(memory(&g, 2).cut, Some((2, Christof)), "{kind:?}");
+        let told = |g: &Gate| mark(g, 2, FineCut.name()).map(|m| m.0);
+        assert_eq!(told(&g).unwrap(), "Loses 1 health when it next walks");
         reloaded(&mut g);
         stroll(&mut g, &h, 2, 1.5, Goal::Ground);
         assert_eq!(hurt(&g, 2), 2, "{kind:?}");
         assert!(memory(&g, 2).cut.is_none() && logged(&g, TORN));
+        assert_eq!(told(&g), None);
         assert_eq!(g.units[2].condition.grudge, Some(Christof));
         // It tears once.
         stroll(&mut g, &h, 2, 1.5, Goal::Ground);

@@ -1,6 +1,18 @@
 //! Everything that is pressed: buttons, tabs, round and square ones, key caps.
 use super::super::spot::{Id, Traits};
-use super::{Edge, Feel, Ink, Paint, Rect, hue::*, inner, plain, sign::Sign, strong, stud::Stud};
+use super::{
+    Edge, Feel, Ink, Paint, Rect, hue::*, inner, plain, sign::Sign, strong, stud::Stud, title,
+};
+
+/// How a round mark with a numeral stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(in crate::gate) struct Medal<'a> {
+    pub on: bool,
+    /// There is nothing behind it, or not everything.
+    pub dim: bool,
+    /// Why it does nothing now.
+    pub off: Option<&'a str>,
+}
 
 /// The three heights of a button.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -329,6 +341,34 @@ impl Paint<'_, '_> {
             [x - side / 2., y - side / 2., side, side],
             edge.text(),
         );
+        feel
+    }
+    /// A round button with a numeral. The right button of the mouse opens more.
+    pub fn medal(&mut self, [x, y]: [f32; 2], wide: f32, id: Id, word: &str, m: Medal) -> Feel {
+        let half = wide / 2.;
+        let hit = half.max(15.);
+        let area = [x - hit, y - hit, 2. * hit, 2. * hit];
+        let feel = self.spot(area, id, Traits::TIP | Traits::MENU, m.off);
+        let hot = if m.off.is_some() { 0. } else { feel.hot };
+        let y = if feel.sunk { y + self.one() } else { y };
+        let edge = Edge {
+            hot,
+            sunk: feel.sunk,
+            on: m.on,
+            off: m.off.is_some() && !m.on,
+        };
+        let light = hot.max(if m.on { 0.6 } else { 0. });
+        self.disc([x, y], half, edge.ground(), light);
+        if m.on {
+            self.garnet(x, y + half - 1., (wide * 0.13).max(4.));
+        }
+        let tint = match m {
+            Medal { on: true, .. } => IVORY,
+            Medal { dim: true, .. } => super::blend(0xff77758a, IVORY, hot),
+            _ => edge.text(),
+        };
+        let line = [x - half, y - half, wide, wide];
+        self.say(line, word, title(wide * 0.42, tint).center());
         feel
     }
     /// A round ground in a bevelled silver ring with small garnets.

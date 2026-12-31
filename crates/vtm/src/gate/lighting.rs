@@ -231,6 +231,23 @@ impl Lab {
         self.folk = atmosphere::folk(&r.world);
         self.senses.take();
     }
+    /// Lets it rain harder or softer than the look of the place says.
+    pub fn rain(&mut self, amount: f32) {
+        use render::style::{Sky, Weather};
+        let Some(room) = &mut self.room else { return };
+        let room = Arc::make_mut(room);
+        let style = Arc::make_mut(&mut room.style);
+        if let Some(rain) = style.weather.iter_mut().find(|w| w.kind == Sky::Rain) {
+            rain.amount = amount;
+        } else {
+            style.weather.push(Weather {
+                kind: Sky::Rain,
+                amount,
+                wind: [0.9, 0.3],
+                colour: None,
+            });
+        }
+    }
 }
 
 pub(super) fn scene(night: bool) -> Campaign {
@@ -394,31 +411,30 @@ impl Gate {
                 }
             })
         };
-        let reflected =
-            if self.story.castle_ms > 0 && self.campaign.journey.room == prague::Room::Place(73) {
-                Some(Lamp {
-                    at: [232., -527., -220.],
-                    colour: [1., 0.43, 0.22],
-                    radius: 480.,
-                    power: 1.75,
-                    cone: None,
-                    wick: false,
-                    enclosed: false,
-                })
-            } else {
-                self.story
-                    .bounce
-                    .filter(|_| self.story.talk.is_some())
-                    .map(|at| Lamp {
-                        at,
-                        radius: 224.,
-                        power: 0.83,
-                        colour: [1., 0.68, 0.45],
-                        cone: None,
-                        wick: false,
-                        enclosed: false,
-                    })
-            };
+        let falls = self.story.castle_ms > 0 && !self.story.lens.holds();
+        let reflected = if falls && self.campaign.journey.room == prague::Room::Place(73) {
+            Some(Lamp {
+                at: [232., -527., -220.],
+                colour: [1., 0.43, 0.22],
+                radius: 480.,
+                power: 1.75,
+                cone: None,
+                wick: false,
+                enclosed: false,
+            })
+        } else {
+            self.story.bounce.map(|at| Lamp {
+                at,
+                radius: 224.,
+                power: 0.83,
+                colour: [1., 0.68, 0.45],
+                cone: None,
+                wick: false,
+                enclosed: false,
+            })
+        };
+        // Outside the two great changes it is there for the face the scene shows.
+        let face = self.story.lens.face_light();
         let hex = if self.campaign.journey.room == prague::Room::Place(59) {
             let state = &self.campaign.journey.story.hex;
             let turning = self.story.change_ms;
@@ -458,7 +474,7 @@ impl Gate {
             && !self.units.is_empty()
             && distance(self.hero().at, [525., 807., 0.]) < 660.
         {
-            let scene = self.story.queued == Some(prague::dialogue::Cue::CellFreedom);
+            let scene = self.story.lens.shows_lever();
             Some(Lamp {
                 at: if scene {
                     [843., 330., 177.]
@@ -498,7 +514,11 @@ impl Gate {
         let mut moving = moving::Moving::new(&room.style);
         moving.torches(carried.iter().flatten().chain(&held));
         moving.magic(spell.iter().chain(&hex));
-        moving.scene(reflected.iter().chain(cell.iter().filter(|_| !lit)));
+        match face {
+            Some((at, glow)) => moving.face(at, glow.share, glow.colour),
+            None => moving.scene(reflected.iter()),
+        }
+        moving.scene(cell.iter().filter(|_| !lit));
         moving.scripted(&frame.dynamic_lights);
         moving.spells(&frame.magic.lights);
         let hero = self.units.first().map(|u| u.at);

@@ -205,6 +205,7 @@ impl Gate {
             Cue::ThorneGone => self.pose_company(h, Some(3)),
             Cue::BigAl | Cue::AlSneak | Cue::AlSquat => {
                 self.pose_company(h, Some(0));
+                self.bare_hands(h);
                 if let Some(id) = h.run(|r, _| r.guid(91)) {
                     vtm_game::services::thing::Animation::play_script_motion(
                         h, id, 140, false, 30.,
@@ -224,18 +225,25 @@ impl Gate {
             _ => (),
         }
     }
+    /// Nobody holds a weapon in the office of Al. The room is loaded anew when the talks are
+    /// over, and with it everybody has their own again.
+    fn bare_hands(&self, h: &Handle) {
+        use vtm_script::natives::actor::ActorPort;
+        let actors = vtm_game::services::actor::ServicesPort(std::rc::Rc::new(h.clone()));
+        for u in &self.units[..self.team()] {
+            actors.override_weapon(u.id, "Punch", false, false);
+        }
+    }
     pub(super) fn warehouse_visit(&mut self, h: &Handle, n: u8, v: Visit) -> bool {
         let w = &self.campaign.journey.story.warehouse;
         match (n, v) {
             (103, Event(248)) if !w.smack && !w.exposed => self.start_talk(h, Cue::Smack),
-            (103, Event(250 | 252 | 246)) if !w.exposed => self.start_talk(
-                h,
-                if w.thorne {
-                    Cue::ThorneReturn
-                } else {
-                    Cue::Thorne
-                },
-            ),
+            (103, Event(250 | 252 | 246)) if !w.exposed && !w.thorne => {
+                self.stop(h);
+                // Thorne has a fight of their own to finish first.
+                self.story.queued = Some(Cue::Thorne);
+            }
+            (103, Event(250 | 252 | 246)) if !w.exposed => self.start_talk(h, Cue::ThorneReturn),
             (103, Event(246 | 250 | 252)) if !w.gone => self.start_talk(h, Cue::ThorneGone),
             (103, Event(248 | 246 | 250 | 252)) => self.message("The loading bay is quiet."),
             (105, Event(77 | 85)) if !w.exposed => {
@@ -320,7 +328,10 @@ impl Gate {
                 self.story.queued = w.entry(105);
             }
             Cue::AlSneak | Cue::AlSquat => {
-                if let Some(u) = self.units.iter().find(|u| u.person == Some(Person::Pink)) {
+                // The original script lets Pink strike. Without it a blow must do.
+                if !self.story.originals.staged
+                    && let Some(u) = self.units.iter().find(|u| u.person == Some(Person::Pink))
+                {
                     Self::cast_motion(h, u.id, "punch", false);
                 }
                 self.story.queued = Some(Cue::AfterAlAttack);

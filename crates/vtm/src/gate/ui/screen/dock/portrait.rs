@@ -1,5 +1,9 @@
 //! The portrait of the acting person with health, blood and states.
-use super::{Dock, lay::Spot};
+use super::{
+    super::party::{number, time},
+    Dock,
+    lay::Spot,
+};
 use crate::gate::{
     Gate,
     ui::{
@@ -58,5 +62,9 @@ pub fn show(g: &Gate, p: &mut Paint<'_, '_>, dock: &Dock) {
         }
         let look = Item::new(m.icon, Tone::Plain);
         p.faded(if m.live { 1. } else { 0.5 }, |p| p.thing(r, &look, feel));
+        if m.rank > 0 {
+            number(p, r, &m.rank.to_string(), m.lasts);
+        }
+        time(p, r, m.lasts);
     }
 }
