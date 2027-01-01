@@ -529,7 +529,7 @@ impl Gate {
                 let mut last = None;
                 for k in 0..=84 {
                     let (sn, cs) = (k as f32 * std::f32::consts::TAU / 84.).sin_cos();
-                    let d = u.alert_range([sn, cs], self.rules.sneaking, self.silence());
+                    let d = self.watch_range(u, [sn, cs]);
                     let p = v.spot([u.at[0] + sn * d, u.at[1] + cs * d, u.at[2] + 2.]);
                     if let (Some(a), Some(b)) = (last, p) {
                         c.etched(a, b, if d > 230. { 0xf6ef7751 } else { 0xd7d4a774 });

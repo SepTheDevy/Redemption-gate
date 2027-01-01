@@ -6,7 +6,6 @@ use super::super::{
 };
 use super::*;
 use crate::gate::figures::percent;
-use render::world3d::projection::View;
 
 /// How often a held button asks for a new way, and how far the pointer has
 /// to be from the old end. Shorter steps would make the figure stutter.
@@ -70,17 +69,8 @@ impl Gate {
             return Pointed::default();
         }
         let ground = (on.is_none() && (self.hud.hidden || self.over_floor(cursor)))
-            .then(|| {
-                let layout = self.layout();
-                crate::menus::rollover::ground_under_cursor(
-                    h,
-                    layout.virtual_point(cursor),
-                    layout.size,
-                    View::Full,
-                )
-            })
-            .flatten()
-            .map(|g| (g.point.map(|v| v as f32), g.walkable));
+            .then(|| self.floor_at(h, cursor))
+            .flatten();
         Pointed { on, ground }
     }
 

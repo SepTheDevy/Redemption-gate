@@ -3,7 +3,8 @@
 //! has done what it says.
 use super::{
     super::{
-        Action, Gate, METRE, Panel, Phase, Plan, Pos, SiteKind, distance,
+        Action, Gate, HERO, METRE, Panel, Phase, Plan, Pos, SiteKind, distance,
+        feeding::Source,
         keys::{Bind, Keys},
     },
     look::sign::Sign,
@@ -95,6 +96,58 @@ const HINTS: &[Hint] = &[
         at: Some(Part::Dock),
         when: |g| fighting(g) && g.hero().acted && g.note.is_empty(),
         learned: |g| g.round > 4,
+    },
+    Hint {
+        id: "hunt",
+        text: "Click a marked person to feed. Check for witnesses.",
+        key: None,
+        icon: Sign::Blood,
+        at: None,
+        when: |g| {
+            exploring(g)
+                && g.hero().f.vampire
+                && g.nearest_vessel()
+                    .is_some_and(|i| g.hunt_available(i) && near(g, g.sites[i].at, 10.))
+        },
+        learned: |g| {
+            !g.campaign.journey.story.hunts.is_empty()
+                || matches!(g.panel, Panel::Feeding(Source::Hunt { .. }))
+        },
+    },
+    Hint {
+        id: "feed",
+        text: "Right-click the foe within 1 m and choose Feed.",
+        key: None,
+        icon: Sign::Blood,
+        at: Some(Part::Target),
+        when: |g| {
+            open(g)
+                && g.prey()
+                    .is_some_and(|i| g.bite_won(i) && g.drink_limit(Source::Opponent(i)) > 0)
+                && g.bite_reason().is_none()
+        },
+        learned: |g| matches!(g.panel, Panel::Feeding(Source::Opponent(_))),
+    },
+    Hint {
+        id: "grapple",
+        text: "To feed, land Hold, Clinch or Tackle in Grapple and trip.",
+        key: None,
+        icon: Sign::Blood,
+        at: Some(Part::Target),
+        when: |g| {
+            open(g)
+                && g.hero().f.vampire
+                && g.campaign.vitae().is_some_and(|v| v.pool < v.limits().0)
+                && g.hero().condition.bite_foe.is_none()
+                && !g.communes(HERO)
+                && g.units
+                    .iter()
+                    .skip(g.team())
+                    .any(|u| u.engaged && !u.unseen() && u.available_blood() > 0)
+        },
+        learned: |g| {
+            g.phase == Phase::Player && g.hero().f.vampire && g.hero().condition.bite_foe.is_some()
+        },
     },
     Hint {
         id: "attack",

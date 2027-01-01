@@ -468,6 +468,12 @@ impl Gate {
         }
     }
 
+    pub(in crate::gate) fn open_shadow(&mut self, who: usize) -> bool {
+        self.units[who].gifts().contains(&Shadow)
+            && self.refusal(who, Shadow).is_none()
+            && self.commit_gift(who, Shadow)
+    }
+
     fn commit_gift(&mut self, who: usize, g: Gift) -> bool {
         let (round, used) = (self.round, self.used_up(who, g));
         let u = &mut self.units[who];

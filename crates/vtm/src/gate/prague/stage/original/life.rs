@@ -97,14 +97,7 @@ impl Gate {
         let at = self.hero().at;
         self.units.iter().any(|u| {
             let delta = [at[0] - u.at[0], at[1] - u.at[1]];
-            u.id == id
-                && !u.kind.neutral()
-                && u.detects_at(
-                    delta,
-                    distance(at, u.at),
-                    self.rules.sneaking,
-                    self.silence(),
-                )
+            u.id == id && !u.kind.neutral() && distance(at, u.at) <= self.watch_range(u, delta)
         })
     }
 

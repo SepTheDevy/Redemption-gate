@@ -295,7 +295,7 @@ const versus = (a, b) => 1 - margin(a, b)[0];
 const MOVES = [
   ['strike', 'Weapon strike', 'Hit with the sword. You may choose a body part.', 'attack', 'hero-strike-hit'],
   ['great', 'Great blow', 'Two more damage dice at one more difficulty. You cannot defend this round.', 'attack', 'hero-heavy-hit'],
-  ['clinch', 'Clinch', 'Grab the enemy. You can bite or drink on your next turn.', 'attack', 'hero-feed'],
+  ['clinch', 'Clinch', 'Grab the enemy. Next round, choose Feed to drink or Bite to wound.', 'attack', 'hero-feed'],
   ['crush', 'Crush', 'Squeeze the enemy you hold. It cannot miss.', 'attack', 'hero-feed'],
   ['bite', 'Bite to wound', 'Tear with your fangs while you hold the enemy.', 'attack', 'hero-feed'],
   ['feed', 'Feed', 'Drink one blood from the enemy you hold. You let go afterwards.', 'attack', 'hero-feed'],
@@ -353,7 +353,7 @@ function refusal(s, id) {
   if (id === 'escape') return !inClinch(s) ? 'Nobody holds you.' : null;
   if (id === 'bite' || id === 'feed') {
     if (!inClinch(s)) return 'First clinch your target.';
-    if (s.round <= s.grip) return 'Bite on your next turn.';
+    if (s.round <= s.grip) return id === 'feed' ? 'Feed next round.' : 'Bite next round.';
     if (id === 'feed' && s.foe.blood === 0) return 'No blood available.';
     if (id === 'feed' && h.blood >= h.maxBlood) return 'Your blood is full.';
     return attackPool(h, id, s.foe) === 0 ? 'No bite dice or action available.' : null;
@@ -707,7 +707,7 @@ function heroAttack(s, ev, id, aim, step) {
   } else if (id === 'clinch' && landed && s.turn !== 'over') {
     s.grip = s.round;
     ev.push({ type: 'status', who: 'foe', status: 'held' });
-    say(s, ev, `${s.hero.name} holds ${s.foe.name}. The bite is ready next round.`);
+    say(s, ev, `${s.hero.name} holds ${s.foe.name}. Next round, choose Feed to drink or Bite to wound.`);
   }
 }
 function contest(s, ev, who) {

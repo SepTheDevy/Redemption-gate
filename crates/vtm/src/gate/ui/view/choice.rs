@@ -453,6 +453,14 @@ fn feed(g: &Gate, src: Source) -> Option<ChoiceView> {
     let most = blood.limits().0;
     let mut v = ChoiceView::new(g, Kind::Feed);
     let foe = match src {
+        Source::Hunt { site, seen } => {
+            v.name = g.sites.get(site)?.name.into();
+            v.head = crate::gate::feeding::Hunt::warning(seen).into();
+            if limit > 2 {
+                v.head += " Drinking 3 wounds them.";
+            }
+            None
+        }
         Source::Offer(i) => {
             let sire = g.sites.get(i)?.kind == SiteKind::Prague(Visit::Sire);
             (v.name, v.head) = if sire {
@@ -489,7 +497,19 @@ fn feed(g: &Gate, src: Source) -> Option<ChoiceView> {
     v.head += &format!("{gap}Blood {} of {most}.", blood.pool);
     for n in 1..=limit {
         let mut row = Row::new("feedingIcon", format!("Drink {n}"), Action::Drink(n));
-        row.note = format!("Blood {} of {most}, no wound", blood.pool + n);
+        row.note = if matches!(src, Source::Hunt { .. }) && n > 2 {
+            // A narrow choice can drop the note. Keep the wound in the
+            // heading and the Humanity risk on the button at every size.
+            if g.overfeeding_test() {
+                row.name = "Drink 3 · Risk 1 Humanity".into();
+                String::new()
+            } else {
+                row.name = "Drink 3 · Wound them".into();
+                "No Conscience roll".into()
+            }
+        } else {
+            format!("Blood {} of {most}, no wound", blood.pool + n)
+        };
         if let Some(u) = foe {
             row = row.cost(Some(Cost::Action(1)), "1 action");
             if u.f.vampire {

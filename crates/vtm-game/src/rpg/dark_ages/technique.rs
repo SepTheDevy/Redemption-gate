@@ -98,8 +98,26 @@ impl Fighter {
         })
     }
     pub fn attack_gear(self, k: Attack) -> i8 {
-        let mut book = ();
-        let mut t = Tally::new(&mut book);
+        self.attack_gear_in(k, &mut ())
+    }
+    /// Only attack properties take part in this preview. Damage, defense
+    /// and other independent rolls have their own limits.
+    pub fn attack_property(
+        self,
+        k: Attack,
+        stat: super::Edge,
+        rank: u8,
+    ) -> Option<super::Contribution> {
+        if k == Attack::Crush {
+            return None;
+        }
+        let (gain, _) = self.gear_dice(|x| x.attack(k, self), &mut Tally::new(&mut ()));
+        self.mods.kit.contribution(k, self, gain, stat, rank)
+    }
+    /// Breakdown of just the equipment on this attack, including the shared
+    /// limit and the costs that still apply after it.
+    pub fn attack_gear_in(self, k: Attack, book: &mut impl Ledger) -> i8 {
+        let mut t = Tally::new(book);
         self.tell_attack_gear(k, &mut t);
         t.count() as i8
     }

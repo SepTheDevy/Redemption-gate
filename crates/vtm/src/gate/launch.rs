@@ -1153,6 +1153,7 @@ pub fn launch(args: &[String]) -> Result<(), String> {
                     || frame
                     || tick == 2
                     || asking
+                    || matches!(g.shown_panel(), Panel::Loot(_))
                     || g.new_screen()
                         && (g.ui.windows.any() || g.ui.ask.is_some() || g.ui.menu.is_some())
                     || (audit.company_test && !audit.formed)
@@ -2948,6 +2949,11 @@ fn keep_trophy(g: &mut Gate, input: &mut Input, t: u32) -> Result<bool, String> 
     };
     let item = p.pieces.0[0].item;
     if g.new_screen() && visible_item(g, item, true).is_err() {
+        return Ok(true);
+    }
+    // On a room change, the offer travels with the coterie. The legacy
+    // HUD can still show the last scene until the first loot paint.
+    if !g.new_screen() && !g.hud.regions().any(|(_, a)| matches!(a, Action::Take(_))) {
         return Ok(true);
     }
     if g.new_screen()

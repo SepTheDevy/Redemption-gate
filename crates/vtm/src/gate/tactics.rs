@@ -58,6 +58,13 @@ pub(super) struct Condition {
     pub imprint: wonders::Imprint,
     #[serde(default, skip_serializing_if = "boss::State::empty")]
     pub boss: boss::State,
+    /// One real guard, chosen when battle begins. Enemy slots stay fixed
+    /// even when the party changes leader.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calling: Option<usize>,
+    /// A hostile Discipline this foe saw used, by person rather than slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saw_cast: Option<(Person, u32)>,
     #[serde(default)]
     pub echoes: u8,
     #[serde(default)]
@@ -603,6 +610,20 @@ impl Gate {
         let reach = self.attack_range(HERO, kind, own.weapon) * METRE;
         self.walk_ahead(to, reach) > 0. && f.attack_pool(kind) > 0
     }
+    /// The same conditions drive the actual roll and the selected foe
+    /// example on an item card. Do not spend or preview a planned move.
+    pub(super) fn gear_against(&self, who: usize, kind: Attack, to: usize, f: &mut Fighter) {
+        let target = &self.units[to];
+        // A close attack walks up to its target before it lands.
+        let distance_m = distance(self.units[who].at, target.at) / METRE;
+        f.mods.kit.near = !kind.ranged() || distance_m <= 3.;
+        f.mods.kit.far = kind.ranged() && distance_m > 10.;
+        f.mods.kit.enemy_hurt = target.f.wounds > 0;
+        f.mods.kit.enemy_prone = target.condition.grounded(self.round);
+        f.mods.kit.enemy_vampire = target.f.vampire;
+        f.mods.kit.surprise = who == HERO && self.rules.surprise.is_some_and(|(foe, _)| foe == to);
+    }
+
     /// The same attack at a later step of a plan. The step itself is in `f`.
     pub(super) fn offense_at(
         &self,
@@ -618,14 +639,7 @@ impl Gate {
         }
         self.numbed(who, &mut f);
         self.charm_attack(who, Some(to), kind, now.used, &mut f);
-        // A close attack walks up to its target before it lands.
-        let distance_m = distance(self.units[who].at, target.at) / METRE;
-        f.mods.kit.near = !kind.ranged() || distance_m <= 3.;
-        f.mods.kit.far = kind.ranged() && distance_m > 10.;
-        f.mods.kit.enemy_hurt = target.f.wounds > 0;
-        f.mods.kit.enemy_prone = target.condition.grounded(self.round);
-        f.mods.kit.enemy_vampire = target.f.vampire;
-        f.mods.kit.surprise = who == HERO && self.rules.surprise.is_some_and(|(foe, _)| foe == to);
+        self.gear_against(who, kind, to, &mut f);
         let masked = target
             .rites()
             .ward

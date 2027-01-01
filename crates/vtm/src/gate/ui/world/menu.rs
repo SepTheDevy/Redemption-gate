@@ -260,10 +260,58 @@ impl Gate {
             .map(|k| self.strike_line(h, i, k, k.label()))
             .collect();
             out.push(Line::more("Grapple and trip", sub));
-            // Drinking asks for the one who is held, so only that foe offers it.
-            if self.campaign.vitae().is_some() && self.hero().condition.bite_foe == Some(i) {
-                let why = self.blood_reason(vitae::Power::Feed).map(Into::into);
-                out.push(line("Feed", Action::Blood(vitae::Power::Feed), why));
+            // The bar can pick a victim automatically. A right-click must never
+            // drink from somebody else (including an ally's shared hold).
+            if let Some(v) = self.campaign.vitae() {
+                let ready = self.prey() == Some(i);
+                // A damaging bite is still legal against a dry target or
+                // with a full pool. Say so before the player spends a turn.
+                let bite_only = if self.units[i].available_blood() == 0 {
+                    Some("No blood to take")
+                } else if v.pool >= v.limits().0 {
+                    Some("Blood pool full")
+                } else {
+                    None
+                };
+                let why = if ready {
+                    self.blood_reason(vitae::Power::Feed)
+                } else if self.bite_ready(i) {
+                    Some("Finish your own hold or mark this foe first.")
+                } else if self.hero().condition.bite_foe == Some(i)
+                    && self.hero().condition.bite > self.round
+                {
+                    Some(if bite_only.is_some() {
+                        "Next round, stay within 1 m to bite."
+                    } else {
+                        crate::gate::feeding::NEXT_ROUND
+                    })
+                } else if self.bite_won(i) || self.communes(HERO) {
+                    Some("Move within 1 m and use an action.")
+                } else if bite_only.is_some() {
+                    Some("Hold first to bite.")
+                } else {
+                    Some("Grapple and trip: land Hold, Clinch or Tackle first.")
+                };
+                let mut feed = line(
+                    "Feed",
+                    Action::Blood(vitae::Power::Feed),
+                    why.map(|reason| match bite_only {
+                        Some(info) if !ready => format!("{info}. {reason}"),
+                        _ => reason.into(),
+                    }),
+                );
+                if why.is_some() {
+                    // This also keeps disabled actions out of the legacy list.
+                    feed.does = None;
+                } else {
+                    feed.note = if let Some(info) = bite_only {
+                        format!("Bite only · {info}")
+                    } else {
+                        let blood = self.drink_limit(crate::gate::feeding::Source::Opponent(i));
+                        format!("Up to {blood} blood")
+                    };
+                }
+                out.push(feed);
             }
             for p in self.foe_powers() {
                 let why = self.power_at(h, p, i).map(Into::into);

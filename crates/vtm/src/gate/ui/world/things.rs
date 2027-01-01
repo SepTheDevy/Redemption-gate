@@ -16,6 +16,9 @@ impl Gate {
         if !self.available(s) {
             return Some("Sealed. Open this passage from the far side.".into());
         }
+        if matches!(s.kind, SiteKind::Prague(Visit::Hunt(_))) {
+            return self.blood_reason(vitae::Power::Feed).map(Into::into);
+        }
         let link = self.map.control_links.get(&i)?;
         Some(format!("Sealed. {}", self.sites[*link].name))
     }
@@ -58,6 +61,8 @@ impl Gate {
             SiteKind::Loot | SiteKind::Dropped => say(Deed::Take, "Take"),
             SiteKind::Prague(Visit::Door(_)) => say(Deed::Use, "Travel to"),
             SiteKind::Prague(Visit::Sword) => (Deed::Take, "Take broadsword".into()),
+            SiteKind::Prague(Visit::Hunt(_) | Visit::Vessel) => say(Deed::Use, "Feed on"),
+            SiteKind::Prague(Visit::Sire) => (Deed::Use, name.into()),
             SiteKind::Prague(Visit::Event(_)) => match name {
                 "Reliquary" | "Shem" | "Fragment of Nod" | "Vitae" | "Skull of Lamia"
                 | "Bone key" => say(Deed::Take, "Take"),

@@ -163,6 +163,23 @@ fn places(
     if target::view(g, state).is_none() {
         all.push(below(Part::Turns));
     }
+    // At small sizes the end-turn prompt sits directly over the last
+    // lines of the fight log, including how to feed after a grapple.
+    // Keep it by the bar if we can slide it clear of the log.
+    if shown(Part::Log) {
+        let [left, top, width, height] = at(Part::Log);
+        if sight.at == Some(Part::Dock) && first.1 == Points::Down && first.0[0] + wide > left {
+            let ([x, y], dir, middle) = first;
+            let shifted = fit([x.min(left - 8. - wide), y]);
+            all.insert(1, (shifted, dir, middle));
+        }
+        all.retain(|&([x, y], ..)| {
+            x + wide + 4. <= left
+                || x >= left + width + 4.
+                || y + HIGH + 4. <= top
+                || y >= top + height + 4.
+        });
+    }
     all
 }
 

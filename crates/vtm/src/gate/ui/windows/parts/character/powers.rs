@@ -103,6 +103,7 @@ pub struct State {
     who: Person,
     /// The leading member is shown. Only that one can act and has a bar here.
     leads: bool,
+    exploring: bool,
     /// Why another one cannot act.
     idle: String,
     /// The sheet stands beside the list.
@@ -296,6 +297,7 @@ fn refresh(g: &Gate, mine: &mut State, who: Person) {
         (mine.who, mine.pick) = (who, None);
     }
     (mine.leads, mine.idle) = (who == lead, acts(g, who));
+    mine.exploring = !g.fighting();
     let c = g.sheet_of(i);
     let mut all = g.crafts(i);
     // The disciplines stay in one order, whatever is learned.
@@ -688,6 +690,7 @@ fn power(p: &mut Paint<'_, '_>, r: Rect, n: usize, mine: &State) {
         (Some((what, _)), _) if card.next => format!("Next: {what}"),
         (Some((what, _)), _) => format!("Needs {what}"),
         (None, Some(needs)) => needs.clone(),
+        _ if k.power == Power::Feed && mine.exploring => "Find a vessel to feed on".to_owned(),
         _ => words::brief(k.power).to_owned(),
     };
     let right = 26. + 28. * card.costs.len() as f32;

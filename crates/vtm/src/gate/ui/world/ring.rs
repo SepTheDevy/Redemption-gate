@@ -293,7 +293,7 @@ impl Gate {
         let u = &self.units[i];
         std::array::from_fn(|k| {
             let (s, c) = turned(k).sin_cos();
-            let far = u.alert_range([c, s], self.rules.sneaking, self.silence());
+            let far = self.watch_range(u, [c, s]);
             let wall = (0..256 / VIEWS)
                 .map(|n| walls[(k * 256 / VIEWS + n) % 256])
                 .fold(f32::MAX, f32::min);

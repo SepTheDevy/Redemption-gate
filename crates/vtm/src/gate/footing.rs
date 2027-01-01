@@ -275,7 +275,8 @@ impl Gate {
         if self.units[who].faction() == Some(faction::Faction::Teutons) && !self.first_steps() {
             return self.close_ranks(h, who, kind);
         }
-        if !self.occupied(who) && !self.slips(who) {
+        let pressed = self.under_pressure(who);
+        if !self.occupied(who) && !self.slips(who) && !pressed {
             return false;
         }
         let mut ways = self.ways_round(h, who, kind, false);
@@ -287,6 +288,15 @@ impl Gate {
         }
         for way in &mut ways {
             way.worth = self.worth_at(who, kind, way, None);
+            if pressed {
+                let at = way.route.last().copied().unwrap_or(self.units[who].at);
+                let flanked = self.units[1..self.team()]
+                    .iter()
+                    .any(|u| u.alive() && distance(u.at, at) < 2. * METRE);
+                if flanked {
+                    way.worth *= 0.6;
+                }
+            }
         }
         let worth: Vec<f32> = ways.iter().map(|w| w.worth).collect();
         let temper = self.temper(who, 0.8);
@@ -379,6 +389,7 @@ impl Gate {
             spots.push((spot, foe));
         }
         let ready = self.can_hit(h, who, HERO, kind);
+        let pressed = self.under_pressure(who);
         for (n, (spot, foe)) in spots.iter_mut().enumerate() {
             if n == 0 && !ready {
                 continue;
@@ -386,11 +397,13 @@ impl Gate {
             let p = spot.route.last().copied().unwrap_or(from);
             spot.own = self.obstructions(h, to, high, p, tall).min(3);
             let room = match self.nearest_hero(p) / METRE {
+                r if pressed && r < 3. => 0.35,
+                r if pressed && r < 5. => 0.7,
                 r if r < 2. => 0.6,
                 r if r < 4. => 0.85,
                 _ => 1.,
             };
-            let hidden = if shoots {
+            let hidden = if shoots || pressed {
                 1. + 0.25 * f32::from(spot.own)
             } else {
                 1.

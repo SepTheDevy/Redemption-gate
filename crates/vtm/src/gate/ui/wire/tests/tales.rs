@@ -317,6 +317,25 @@ fn lines(t: &Table) -> Vec<u32> {
 }
 
 #[test]
+fn an_ellipsis_keeps_the_last_line_of_a_long_warning() {
+    let mut t = Table::shaped("world fight", Fill::Plain, ((1280, 720), 100), |_| {});
+    let mut show = |text| {
+        t.g.feed.clear();
+        t.g.log(text);
+        t.frame();
+        t.spot(Id::Log(0)).rect[3]
+    };
+    let one = show("A call.".into());
+    let two = show("Virstania calls a gargoyle. Wound her arm or hand before she acts.".into());
+    let old = show("Virstania calls a gargoyle. Wound her from behind or target her arm or hand before she acts. If she goes first, you have until round two.".into());
+    assert!(one < two && two < old, "log heights {one} {two} {old}");
+    for word in ["a ", "die ", "help ", "hold "] {
+        let last = show(word.repeat(100));
+        assert_eq!(last, old, "ellipsis dropped a whole row of {word}");
+    }
+}
+
+#[test]
 fn the_log_follows_the_newest_line_until_the_wheel_leaves_it() {
     let mut t = table("world");
     fill_log(&mut t, 200);

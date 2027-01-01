@@ -8,7 +8,7 @@ mod parts;
 #[cfg(test)]
 mod sample;
 mod technique;
-pub use equipment::{Edge, Kit};
+pub use equipment::{Contribution, Edge, Kit};
 pub use parts::{
     CEILING, Cause, Causes, FIRE_SOAK, Field, GEAR, Ledger, Part, STANDARD, Tally, UNKNOWN, WEAPON,
 };
@@ -2324,6 +2324,45 @@ mod tests {
         v.vampire = false;
         v.fortitude = 0;
         assert_eq!(burn(v), (Damage::Lethal, 1, 0, 0));
+    }
+
+    #[test]
+    fn attack_property_preview_follows_the_pool_and_its_five_round_clock() {
+        use Contribution::*;
+        use Edge::*;
+        let mut f = Fighter {
+            weapon: Weapon::Spear,
+            ..KNIGHT
+        };
+        let attack = Attack::Strike;
+        f.mods.kit.add(Blade, 2);
+        f.mods.kit.add(Opening, 5);
+        f.mods.kit.add(Hunter, 5);
+        let mut count = 0;
+        for beat in 0..5 {
+            f.mods.kit.beat = beat;
+            let active = f.attack_gear(attack) == 1;
+            assert_eq!(
+                f.attack_property(attack, Blade, 2),
+                Some(if active { Counts } else { OffRound })
+            );
+            assert_eq!(f.attack_property(attack, Hunter, 5), Some(Condition));
+            assert_eq!(f.attack_property(attack, Opening, 5), Some(Condition));
+            assert_eq!(f.attack_property(attack, Heavy, 5), None);
+            count += u8::from(active);
+        }
+        assert_eq!(count, 2);
+        f.mods.kit.add(Blade, 3);
+        f.mods.kit.first = true;
+        f.mods.kit.enemy_vampire = true;
+        f.mods.kit.add(Blade, -5);
+        // The curse costs a die after the cap. It cannot free a place.
+        assert_eq!(f.attack_gear(attack), 1);
+        assert_eq!(f.attack_property(attack, Opening, 5), Some(Counts));
+        assert_eq!(f.attack_property(attack, Hunter, 5), Some(AtLimit));
+        f.mods.kit.first = false;
+        assert_eq!(f.attack_property(attack, Hunter, 5), Some(Counts));
+        assert_eq!(f.attack_property(Attack::Crush, Blade, 2), None);
     }
 
     #[test]

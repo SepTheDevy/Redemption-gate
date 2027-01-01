@@ -200,7 +200,7 @@ internal sealed partial class Launcher
         {
             offer = await Task.Run(() => global::Update.Check(lifetime.Token));
             updateState = offer == null ? "current" : "new";
-            updateInfo = offer == null ? "No newer public release" : "Version " + offer.Number + " is available";
+            updateInfo = offer == null ? "No newer public release" : "Update keeps your saves. No reinstall needed.";
         }
         catch (Exception ex)
         {

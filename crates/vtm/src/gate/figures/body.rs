@@ -279,7 +279,17 @@ impl Gate {
             1 => "Wounds take 1 die from every roll.".into(),
             n => format!("Wounds take {n} dice from every roll.").into(),
         };
-        Figure::new("Health", Worth::Left { now, most }, book).note(note)
+        let track = match (f.track.levels(), f.double_health) {
+            (7, false) => {
+                "Seven wound levels are standard. Soak can stop damage before it marks a level."
+                    .into()
+            }
+            (7, true) => "Seven wound levels, two boxes each. Soak can stop damage first.".into(),
+            (levels, _) => {
+                format!("This creature has {levels} wound levels instead of the usual seven.")
+            }
+        };
+        Figure::new("Health", Worth::Left { now, most }, book).note(format!("{note} {track}"))
     }
     pub(in crate::gate) fn willpower_figure(&self, i: usize) -> Figure {
         let now = self.resolve_left(i);

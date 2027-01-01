@@ -170,6 +170,24 @@ impl Views {
     pub fn screen(&self, p: Pos) -> Option<(i32, i32)> {
         self.spot(p).map(|(x, y)| (x as i32, y as i32))
     }
+    /// Where the pointer crosses a horizontal mark drawn by this camera.
+    /// The ray can strike scenery before it reaches the floor underneath.
+    pub fn at_height(&self, (x, y): (i32, i32), z: f32) -> Option<Pos> {
+        let (camera, lens) = self.camera.as_ref()?;
+        let rect = CameraRect::from_size(0, 0, self.size.0, self.size.1);
+        let (cx, cy) = rect.centre();
+        let f = f64::from(lens.focal(&rect));
+        let right = (f64::from(x) + 0.5 - cx) / f;
+        let up = (cy - f64::from(y) - 0.5) / f;
+        let ray = |k: usize| camera.forward[k] + camera.right[k] * right + camera.up[k] * up;
+        let depth = (f64::from(z) - camera.pos[2]) / ray(2);
+        if !depth.is_finite() || depth < 4. {
+            return None;
+        }
+        Some(std::array::from_fn(|k| {
+            (camera.pos[k] + depth * ray(k)) as f32
+        }))
+    }
     /// The same between the units, for lines and rings.
     pub fn spot(&self, p: Pos) -> Option<(f32, f32)> {
         let (camera, lens) = self.camera.as_ref()?;

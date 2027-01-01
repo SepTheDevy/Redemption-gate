@@ -19,7 +19,7 @@ use crate::gate::ui::{
 const PICTURE: f32 = 128.;
 const HEADING: f32 = 28.;
 /// The row of a property and of a socket.
-const TRAIT: f32 = 42.;
+const TRAIT: f32 = 50.;
 const SOCKET: f32 = 78.;
 const STONE: f32 = 62.;
 const LINE: f32 = 26.;
@@ -72,9 +72,31 @@ impl Shown {
     /// Everything below the description, in the order of the card.
     fn blocks(&self) -> Vec<Block<'_>> {
         let out = &mut Vec::new();
-        let mut own: Vec<Block> = self.traits.iter().map(Block::Trait).collect();
-        if !own.is_empty() {
+        if let Some(roll) = &self.roll {
+            out.push(Block::Words(roll, IVORY));
+            out.push(Block::Gap(8.));
+        }
+        let changes = self.changes.iter().map(Block::Change);
+        group(
+            out,
+            if self.removing {
+                "If removed"
+            } else {
+                "If equipped"
+            },
+            changes.collect(),
+        );
+        let mut own = Vec::new();
+        if !self.traits.is_empty() {
             own.extend(self.idle.map(|why| Block::Words(why, AMBER)));
+            if let Some(attack) = &self.attack {
+                own.push(Block::Words(attack, IVORY));
+            }
+            own.extend(self.traits.iter().map(Block::Trait));
+            own.push(Block::Words(kinds::LIMITS, LABEL));
+            if self.traits.iter().any(|t| t.rank < 5) {
+                own.push(Block::Words("Matching dots add across active items. Five dots give one bonus every round the condition holds.", LABEL));
+            }
         }
         group(out, "Properties", own);
         group(out, "Curse", self.curse.iter().map(power).collect());
@@ -82,11 +104,15 @@ impl Shown {
         let mut sockets: Vec<Block> = Vec::new();
         for (n, s) in (0..).zip(&self.sockets) {
             sockets.push(Block::Socket(n, s));
+            sockets.extend(s.trigger.iter().map(power));
         }
         sockets.extend(self.links.iter().map(|l| Block::Words(l, MINT)));
         group(out, "Sockets", sockets);
-        let changes = self.changes.iter().map(Block::Change);
-        group(out, "What changes", changes.collect());
+        group(
+            out,
+            "Gem sets",
+            self.sets.iter().map(|s| Block::Words(s, IVORY)).collect(),
+        );
         out.pop();
         std::mem::take(out)
     }
@@ -107,6 +133,10 @@ impl Gate {
         let right = match s.price {
             Some(n) => format!("{}, worth {n}", s.weight),
             None => s.weight.clone(),
+        };
+        let right = match &s.origin {
+            Some(origin) => format!("{origin} · {right}"),
+            None => right,
         };
         let head = Head {
             title: &s.name,
@@ -213,6 +243,7 @@ impl Gate {
             Block::Gap(_) => {}
             Block::Heading(name) => p.heading([x, y, w, HEADING], name),
             Block::Trait(t) => {
+                use vtm_game::rpg::dark_ages::Contribution::*;
                 for n in 0..5 {
                     let stud = if n < t.rank {
                         Stud::Action
@@ -222,13 +253,24 @@ impl Gate {
                     let at = [x + f32::from(n) * 15., y + h / 2. - 7., 14., 14.];
                     p.c.stud(stud, at);
                 }
-                let often = plain(16., LABEL).right();
-                let room = p.wide(t.often, often);
-                p.say([x + w - room - 1., y, room + 1., h], t.often, often);
                 let left = x + RANKS + 2.;
-                let long = w - RANKS - room - 14.;
+                let long = w - RANKS - 4.;
                 let gain = format!("{} {}", t.name, t.gain);
-                p.say([left, y, long, h], &gain, strong(16., IVORY));
+                let ink = match t.contribution {
+                    Some(Counts) | None => IVORY,
+                    _ => LABEL,
+                };
+                p.say([left, y + 2., long, 23.], &gain, strong(17., ink));
+                p.say([left, y + 24., long, 22.], t.often, plain(15., LABEL));
+                if let Some(effect) = t.contribution {
+                    let (note, tint) = match effect {
+                        Counts => ("Counts on this roll", MINT),
+                        AtLimit => ("Already at +2", AMBER),
+                        OffRound => ("Off this round", LABEL),
+                        Condition => ("Condition unmet", LABEL),
+                    };
+                    p.say([left, y + 24., long, 22.], note, plain(15., tint).right());
+                }
                 p.fill([x, y + h - 1., w, 1.], 0x6057546a);
             }
             Block::Words(text, tint) => {
@@ -247,6 +289,13 @@ impl Gate {
                     better,
                 } = row
                 {
+                    // The arrow describes an improvement. Make the direction
+                    // explicit for rolls where a smaller number is better.
+                    let label = match label.as_str() {
+                        "Hit difficulty" => "Hit difficulty (lower is better)",
+                        "Soak difficulty" => "Soak difficulty (lower is better)",
+                        other => other,
+                    };
                     p.compare([x, y + 4., w, LINE - 4.], label, now, then, *better);
                 }
             }

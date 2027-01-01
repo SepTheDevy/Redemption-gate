@@ -42,11 +42,13 @@
 
 <p align="center"><sub>All of it is the released mod, with the optional HD textures and DLSS turned on.</sub></p>
 
-**[Version 1.3.0 is out.](https://github.com/SepTheDevy/Redemption-gate/releases/latest)** Conversations now have hand-planned shots in 182 scenes. Restored gestures and voices bring the cast back to life. In combat, hunger and wounds can wake the Beast. Spend a point of Willpower to take your turn back. [Read the changelog](CHANGELOG.md).
+**[Version 1.4.0 · The Dangerous World](https://github.com/SepTheDevy/Redemption-gate/releases/latest)**
 
-**Already on 1.2?** Back up your saves, keep the original English game installed and press **Update** in the launcher. The first launch adds the new voices to your campaign.
+A swordsman spots your party in Vienna. You have until his second turn to stop him calling a crossbowman. Sneak past the patrol, hold the caller or stand your ground. In Prague, seven townspeople offer a chance to feed, and a witness can end the hunt.
 
-The pictures above show 1.1.0. [See the 1.2 interface gallery](https://septhedevy.github.io/Redemption-gate/#roadmap/preview).
+**Updating from 1.2 or 1.3?** Close the game, back up your campaign with **Open saves** and press **Update** in the launcher. Keep the English game installed. [Read the changelog](CHANGELOG.md) or [help test the fights in Vienna](docs/PLAYTEST-1.4.md).
+
+The images above show 1.1.0. [See the new 1.4 screenshots and the 1.2 gallery](https://septhedevy.github.io/Redemption-gate/#roadmap/preview).
 
 The launcher brings five locations, a practice fight, searchable controls and the roadmap to the desktop. **Updates** shows the changelog. When GitHub has a newer public Windows release, one click downloads it, verifies the package and reopens the launcher.
 
@@ -54,13 +56,14 @@ The launcher brings five locations, a practice fight, searchable controls and th
 
 - **The whole campaign** on its original maps, with its voices and all three endings.
 - **Humanity and frenzy.** Your choices leave a record on your character sheet. Hunger, wounds and enemy fire can cost you control in a fight.
+- **Hunting in Prague.** Check who can see you before you drink. Taking a third point of blood hurts your victim and can cost Humanity.
 - **Real dice.** Pools of d10s, parries, dodges, soak, aimed blows and up to four moves in one turn.
 - **A new screen** in the manner of Baldur's Gate, with a hotbar you fill yourself and keys you can change.
 - **Disciplines and firearms**, paid for in blood, Willpower and bullets.
 - **Gems, sockets and relics** with six gem styles, companion heirlooms, boss rewards and equipment comparisons.
 - **A party you can arrange.** Pick a formation, send a group ahead or walk the leader with WASD.
 - **A desktop launcher** with offline turn practice, searchable controls, a changelog and one-click updates.
-- **Enemies that think.** They flank, plan together, lose their nerve and run.
+- **Enemies that think.** Guards can hear a fight, seek cover or call an ally. On Ruthless, a large party draws more attention.
 - **New light.** Weather, blue night in the windows, ray tracing and DLSS.
 
 <details>
@@ -83,6 +86,7 @@ The launcher brings five locations, a practice fight, searchable controls and th
 - Aim at a body part (body, head, arm, leg, hand, eye or heart), or through a gap in the armour.
 - Act more than once in a turn. **Combine** strings up to four moves together, each one costing dice.
 - Hover a result to see every die, or open the full combat log.
+- Most characters have seven wound levels. Soak can prevent wounds, and injuries can cost dice. Some creatures have a different number of levels.
 - When you start a new game, choose whether every ten is rolled again (the default) or only specialties do, and normal or doubled health.
 
 **A screen built for turns**
@@ -94,6 +98,7 @@ The launcher brings five locations, a practice fight, searchable controls and th
 - Orders given while someone is still walking are kept. Other turns play at three speeds, and **Space** hurries them.
 - The interface is drawn at your screen's real resolution and scales from 80% to 200%. Saving happens in the background.
 - Press **I** for the bag, **Tab** for the whole party, **N** for traits and **T** over an item to examine it.
+- Use **F1–F4** in Bag, Character, Powers, Moves or Defenses to inspect a companion on the same tab. Your leader and the active turn stay the same.
 - Save up to three outfits per hero. Hover over one to preview the changes, then click to equip it between fights.
 - Search and sort gear, select ranges with **Shift-click**, split stacks with **Shift-drag** and undo a move or trade with **Ctrl+Z**.
 - The map lists unexplored exits. The journal, conversations, saves, settings and help use the same keyboard navigation.
@@ -101,13 +106,15 @@ The launcher brings five locations, a practice fight, searchable controls and th
 **Disciplines, powers and firearms**
 
 - Potence, Celerity, Awe, Lure of Flames, Shambling Hordes (raise the fallen to fight for you) and more, paid for in blood and Willpower.
+- To feed, right-click a foe and choose **Grapple and trip**. Land **Clinch**, **Hold** or **Tackle** and stay within 1 m. Right-click again in the **next round** and choose **Feed**.
+- After the lesson on Judith Bridge, look for townspeople in Old Town, the Four Stags and Golden Lane. You can feed on each person once.
 - Learn new ones from scrolls, and train at your haven with experience.
 - In London and New York, firearms: aimed shots, reloading, bursts, automatic fire and strafing.
 
 **Gear, gems and relics**
 
 - Weapons and five classes of armour, in five grades from Common to Relic, each with its own bonuses and sockets.
-- Gems to fit, pair, recut and be cursed by. **Examine** shows each item's sockets and how often a bonus applies over five rounds.
+- Gems to fit, pair, recut and be cursed by. **Examine** shows which bonuses apply to this attack, how often they work over five rounds and which dice are over the limit. **If removed** previews what changes when you take an item off.
 - Techniques and wonders: rare effects your gear sets off in the right conditions, and cursed links with a price.
 - Seventeen named relics. Each exists once in a campaign and changes how one move works.
 - Seven heirlooms that grow with a deed, six gem styles, five bargains with a price and a choice of three rewards from ten bosses.
@@ -119,7 +126,8 @@ The launcher brings five locations, a practice fight, searchable controls and th
 - They flank, use doorways and cover, plan as a group and shout their orders.
 - They lose their nerve: they run, give up or go wild.
 - Factions fight in their own ways, and each boss has a rule to learn.
-- **Settings → Enemies**: Story, Standard or Ruthless. This changes how cleverly they play, never their numbers.
+- In **Settings → Enemies**, choose Story, Standard or Ruthless. On Standard and Ruthless, allies who see or hear a fight can join if they can reach it. Doors, noise and the way you approach matter.
+- On Ruthless, lookouts can spot a large group earlier. Hold, daze or knock down a caller before their second turn. Interrupt a ritual or break the gold ring that powers a ward.
 
 **Looks and sound**
 
@@ -149,6 +157,8 @@ The launcher brings five locations, a practice fight, searchable controls and th
 | See attacks and chances | Right-click a foe |
 | End your turn, or hurry the enemy's | **Space** |
 | Inventory, map, journal | **I**, **M**, **J** |
+| Inspect a companion in the same tab | **F1–F4** |
+| Examine an item under the pointer | **T** |
 | Edit the lighting | **F7** |
 | Change any key | **F11** |
 | Search help | **F12** |
@@ -220,9 +230,10 @@ Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads fol
 <br>
 
 - **From 1.1**, download the new ZIP, unpack it and run the EXE. Press Play once to refresh your shortcuts.
-- **From 1.2**, open **Updates** to read the changelog. Press **Update** to install a newer public Windows build. You can play offline if GitHub is unavailable.
+- **From 1.2 onward**, open **Updates** to read the changelog. Press **Update** to install a newer public Windows build. You can play offline if GitHub is unavailable.
 - **Repair** rebuilds the campaign files and keeps your saves.
 - **Open saves** takes you to `%LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves`.
+- **To move to a new PC**, complete setup on the new machine. Close the game on both PCs and press **Open saves** in each launcher. Back up both folders. Copy the contents of the old folder, including its subfolders, to the new one. Check your slots under **Load game** before discarding either backup.
 - **To uninstall**, back up your saves, delete the two shortcuts, then delete `%LOCALAPPDATA%\Redemption Gate`.
 
 </details>

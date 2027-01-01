@@ -452,9 +452,8 @@ impl Gate {
                     }
                     if more {
                         info.extend(p.lines());
-                    } else if let Some(curse) = p.curse {
-                        let (_, tag, cost) = curse.price();
-                        info.insert(1, format!("+1 first stat  /  {cost} {}", tag.label()));
+                    } else if let Some(terms) = p.curse_terms() {
+                        info.insert(1, terms);
                     }
                 }
                 let using = matches!(
@@ -550,8 +549,7 @@ mod tests {
         assert_ne!(a.mark, b.mark);
         let before = g.campaign.bag.clone();
         let note = g.compare_copy(item, Some(b));
-        assert!(note.starts_with("On"));
-        assert!(!note.starts_with("On removal"));
+        assert!(note.starts_with("If equipped"), "{note}");
         assert_eq!(g.campaign.bag, before);
         let c = &mut g.campaign;
         c.bag.add(item, 1);

@@ -14,6 +14,9 @@ use vtm_game::rpg::dark_ages::Damage;
 
 /// A hero this close to a ward steps on it.
 const TREAD: f32 = 1.1 * METRE;
+const WARD_RADIUS: f32 = 0.55 * METRE;
+const GOLD_RADIUS: f32 = 0.91 * METRE;
+const MARK_HEIGHT: f32 = 2.;
 /// Rounds without a ward before a new one can be drawn, and its price.
 const REDRAW: (u32, u8) = (2, 2);
 /// Nobody plans a blow against heroes farther away than this.
@@ -156,6 +159,9 @@ pub(super) enum Omen {
     Charge,
     Coil,
     Fire,
+    /// A finite ward guardian. The danger is centred on `at` and the
+    /// breakable ring that powers it is `to`.
+    Sentinel,
 }
 
 impl Omen {
@@ -163,6 +169,9 @@ impl Omen {
         let (first, every) = match self {
             Self::Word => (3, 3),
             Self::Fire => (2, 3),
+            // Once at the start and once when a ward broken in the
+            // opening round could first return. Never stack both.
+            Self::Sentinel => return round == 1 || round == 1 + REDRAW.0,
             Self::Charge => (1, 2),
             _ => (2, 2),
         };
@@ -178,6 +187,7 @@ impl Omen {
                 Self::Charge => 0.9,
                 Self::Coil => 3.5,
                 Self::Fire => 3.,
+                Self::Sentinel => 3.,
             }
     }
 
@@ -188,6 +198,7 @@ impl Omen {
             Self::Charge => (8, Damage::Bashing),
             Self::Coil => (6, Damage::Lethal),
             Self::Fire => (3, Damage::Aggravated),
+            Self::Sentinel => (4, Damage::Aggravated),
         }
     }
 
@@ -198,6 +209,7 @@ impl Omen {
             Self::Charge => "Charge",
             Self::Coil => "Sudden strike",
             Self::Fire => "Fire from below",
+            Self::Sentinel => "Ward guardian",
         }
     }
 
@@ -208,13 +220,16 @@ impl Omen {
             Self::Charge => "is about to charge. Leave the red line.",
             Self::Coil => "coils to strike. Leave the red circle.",
             Self::Fire => "draws fire up from below. Leave the red circle.",
+            Self::Sentinel => {
+                "summons a ward guardian. Step on the gold ring or leave the red circle before the caster acts."
+            }
         }
     }
 
     fn sign(self) -> spells::Sign {
         match self {
             Self::Call => spells::Sign::Steal,
-            Self::Fire => spells::Sign::Flame,
+            Self::Fire | Self::Sentinel => spells::Sign::Flame,
             Self::Word => spells::Sign::Dread,
             _ => spells::Sign::Might,
         }
@@ -266,6 +281,11 @@ pub(super) struct State {
 }
 
 impl State {
+    fn charged(&self, ward: Pos) -> bool {
+        self.portent
+            .is_some_and(|p| p.omen == Omen::Sentinel && p.to == ward)
+    }
+
     pub(super) fn empty(&self) -> bool {
         *self == Self::default()
     }
@@ -441,6 +461,7 @@ impl Gate {
             Omen::Charge => "About to charge",
             Omen::Coil => "Coils to strike",
             Omen::Fire => "Draws fire from below",
+            Omen::Sentinel => "Step on the gold ring or leave the red circle",
         })
     }
 
@@ -570,6 +591,15 @@ impl Gate {
         let share = self.past_guard(source, victim, kind);
         let round = self.round;
         let hurts = s.lost > 0 || s.staked || matches!(kind, Attack::Feed(_));
+        let u = &self.units[victim];
+        if u.kind == Kind::Resident(Resident::Virstania)
+            && s.lost > 0
+            && (u.condition.flank(self.units[source].at, u.at) == 2
+                || matches!(kind.aimed(), Some((_, Location::Arm | Location::Hand, _))))
+            && self.units[victim].condition.calling.take().is_some()
+        {
+            self.log("The blow breaks her concentration. Virstania loses the ritual.".into());
+        }
         if boss.guard == Guard::First && hurts {
             self.units[victim].condition.boss.turned = round;
         }
@@ -651,15 +681,35 @@ impl Gate {
             }
             let u = &self.units[i];
             let stuck = u.condition.dazed == self.round || u.condition.prone || self.bound(i);
-            if let Some(omen) = boss.omen
+            let guardian = Omen::Sentinel.due(self.round)
+                && matches!(u.kind, Kind::Resident(Resident::Regent | Resident::Ardan))
+                && u.blood > 1
+                && !u.condition.boss.wards.is_empty()
+                && self.rules.ambusher().is_none()
+                && self.ward_hears_company(i);
+            if let Some(omen) = boss.omen.or(guardian.then_some(Omen::Sentinel))
                 && omen.due(self.round)
                 && !stuck
                 && let Some(portent) = self.mark_ground(i, omen)
             {
-                let last = self.order.iter().map(|&n| self.units[n].score).min();
+                // A summoned guardian can fire on its master's turn, but
+                // always yield to at least one hero who can disrupt it.
+                let last = if omen == Omen::Sentinel {
+                    self.units[..self.team()]
+                        .iter()
+                        .filter(|u| u.alive() && !u.acted)
+                        .map(|u| u.score)
+                        .max()
+                } else {
+                    self.order.iter().map(|&n| self.units[n].score).min()
+                };
                 let u = &mut self.units[i];
                 u.condition.boss.portent = Some(portent);
-                u.score = last.unwrap_or(0).min(u.score) - 1;
+                u.score = if omen == Omen::Sentinel {
+                    u.score.min(last.unwrap_or(0) - 1)
+                } else {
+                    last.unwrap_or(0).min(u.score) - 1
+                };
                 let line = format!("{} {}", u.name(), omen.told());
                 self.log(line);
             }
@@ -682,6 +732,37 @@ impl Gate {
             })
         };
         match omen {
+            Omen::Sentinel => {
+                // The ring sustains a guardian at a point the caster can
+                // see. The Chantry has desks between the rings and the door.
+                let &source = u
+                    .condition
+                    .boss
+                    .wards
+                    .iter()
+                    .filter(|w| !self.map.shut_between(u.at, **w))
+                    .max_by(|a, b| self.nearest_hero(**a).total_cmp(&self.nearest_hero(**b)))?;
+                let at = (0..self.team())
+                    .filter_map(|j| {
+                        let hero = &self.units[j];
+                        (hero.alive()
+                            && hero.wild().shelter.is_none()
+                            && !hero.thought().shelter()
+                            && distance(u.at, hero.at) <= SIGHT
+                            && (u.at[2] - hero.at[2]).abs() <= 2. * METRE
+                            && self.lane(i, j).is_none_or(|l| l.foe < 4)
+                            && !self.map.shut_between(u.at, hero.at))
+                        .then_some(hero.at)
+                    })
+                    .max_by_key(|at| {
+                        let threatened = self.units[..self.team()]
+                            .iter()
+                            .filter(|v| v.alive() && distance(v.at, *at) <= omen.radius())
+                            .count();
+                        (threatened, -(distance(*at, u.at) as i32))
+                    })?;
+                portent(at, source)
+            }
             Omen::Fire if near <= SIGHT => portent(target, target),
             Omen::Charge if near <= SIGHT => {
                 // Straight at the nearest hero and a little beyond, as far as
@@ -728,11 +809,27 @@ impl Gate {
             self.log(format!("{}. {name} loses it.", p.omen.name()));
             return false;
         }
+        let sentinel = p.omen == Omen::Sentinel;
+        if sentinel {
+            let u = &self.units[who];
+            if !u.condition.boss.wards.contains(&p.to)
+                || u.blood <= 1
+                || self.map.shut_between(u.at, p.to)
+                || self.map.shut_between(u.at, p.at)
+                || self.obstructions(h, u.at, u.kind.height(), p.at, Kind::Christof.height()) == 4
+            {
+                self.log("The ward guardian falls silent.".into());
+                return false;
+            }
+            self.units[who].blood -= 1;
+            self.log(format!("{name} spends 1 blood. The ward guardian fires."));
+        }
+        let struck = |at| p.covers(at) && (!sentinel || self.map.sight(h, p.at, at));
         let caught = (0..self.team())
-            .filter(|&i| self.units[i].alive() && p.covers(self.units[i].at))
+            .filter(|&i| self.units[i].alive() && struck(self.units[i].at))
             .collect::<Vec<_>>();
         // Foes that a hero dragged there are in it as well.
-        let brought = self.brought(who, |at| p.covers(at));
+        let brought = self.brought(who, struck);
         let nobody = caught.is_empty() && brought.is_empty();
         self.spell_cue(
             who,
@@ -764,6 +861,17 @@ impl Gate {
                 "{}. Nobody stands on the marked ground.",
                 p.omen.name()
             ));
+        }
+        // The guardian acts from its ring, like a servant. Its master's
+        // regular action remains unless the blow must settle a death.
+        if sentinel
+            && self.units[who].alive()
+            && caught
+                .iter()
+                .chain(&brought)
+                .all(|&i| self.units[i].alive())
+        {
+            return false;
         }
         self.turned(who, Act::Cast, Why::Boss);
         if p.omen == Omen::Charge {
@@ -854,7 +962,7 @@ impl Gate {
         self.refresh(h);
         self.omen_entry(omen.name(), (who, i), kind, (hit, &soak), lost);
         self.set_off(i, lost);
-        if omen == Omen::Fire {
+        if matches!(omen, Omen::Fire | Omen::Sentinel) {
             self.threaten(who, i, lost);
         }
         self.shake(who, i, lost);
@@ -1001,6 +1109,13 @@ impl Gate {
             if left == 0 {
                 state.bare = round;
             }
+            if state
+                .portent
+                .is_some_and(|p| p.omen == Omen::Sentinel && !state.wards.contains(&p.to))
+            {
+                state.portent = None;
+                self.log("The gold ring breaks. Its guardian cannot fire.".into());
+            }
             let name = self.units[i].name();
             self.log(match left {
                 0 => format!("The last ward breaks. {name} stands open."),
@@ -1086,6 +1201,48 @@ impl Gate {
     pub(super) fn heart_in_place(&self, i: usize) -> bool {
         !victim_moved_heart(self.units[i].kind)
     }
+    fn standing_wards(&self) -> impl Iterator<Item = (Pos, bool)> + '_ {
+        self.units
+            .iter()
+            .skip(self.team())
+            .filter(|u| !u.condition.boss.wards.is_empty() && u.engaged && u.alive())
+            .flat_map(|u| {
+                let state = &u.condition.boss;
+                state.wards.iter().map(|&w| (w, state.charged(w)))
+            })
+    }
+
+    pub(super) fn ward_step(&self, to: Pos, stand: Pos) -> Option<&'static str> {
+        let (_, charged) = self.standing_wards().find(|&(w, _)| w == to)?;
+        Some(if distance(to, stand) > TREAD {
+            "Stops short of the ward"
+        } else if charged {
+            "Breaks the ward and stops the guardian"
+        } else {
+            "Breaks the ward"
+        })
+    }
+
+    /// Pick the visible ring itself, including where a bookcase or an
+    /// unwalkable floor face lies under it. The usual walk still checks the
+    /// route, movement allowance and anyone holding a passage.
+    pub(super) fn ward_at(&self, cursor: (i32, i32)) -> Option<Pos> {
+        if self.phase != Phase::Player || self.panel != Panel::World {
+            return None;
+        }
+        for (ward, charged) in self.standing_wards() {
+            let z = ward[2] + MARK_HEIGHT;
+            let Some(at) = self.hud.views.at_height(cursor, z) else {
+                continue;
+            };
+            let radius = if charged { GOLD_RADIUS } else { WARD_RADIUS };
+            if (at[0] - ward[0]).hypot(at[1] - ward[1]) <= radius {
+                return Some(ward);
+            }
+        }
+        None
+    }
+
     /// The ground a boss has marked, in red, and wards that still stand.
     pub(super) fn boss_marks(&self, c: &mut canvas::Canvas) {
         if self.panel != Panel::World {
@@ -1103,14 +1260,23 @@ impl Gate {
             (0..40)
                 .map(|n| {
                     let turn = n as f32 * std::f32::consts::TAU / 40.;
-                    [at[0] + turn.cos() * r, at[1] + turn.sin() * r, at[2] + 2.]
+                    [
+                        at[0] + turn.cos() * r,
+                        at[1] + turn.sin() * r,
+                        at[2] + MARK_HEIGHT,
+                    ]
                 })
                 .collect::<Vec<Pos>>()
         };
         for u in self.units[self.team()..].iter().filter(|u| u.alive()) {
             for &w in &u.condition.boss.wards {
-                edge(&ring(w, 0.55 * METRE), canvas::MINT);
-                edge(&ring(w, 0.35 * METRE), canvas::MINT);
+                let charged = u.condition.boss.charged(w);
+                let tone = if charged { canvas::AMBER } else { canvas::MINT };
+                edge(&ring(w, WARD_RADIUS), tone);
+                edge(&ring(w, 0.35 * METRE), tone);
+                if charged {
+                    edge(&ring(w, GOLD_RADIUS), tone);
+                }
             }
             let Some(p) = &u.condition.boss.portent else {
                 continue;

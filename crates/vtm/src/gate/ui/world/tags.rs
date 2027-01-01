@@ -420,6 +420,7 @@ impl Gate {
             _ if s.container => Some(Sign::Chest),
             SiteKind::Loot | SiteKind::Dropped => Some(Sign::Bag),
             SiteKind::Prague(Visit::Door(_)) => Some(Sign::Door),
+            SiteKind::Prague(Visit::Hunt(_) | Visit::Vessel | Visit::Sire) => Some(Sign::Blood),
             _ => None,
         }
     }

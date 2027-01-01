@@ -83,6 +83,15 @@ impl Gate {
                 vec![(Press, Why::Boss)]
             } else if u.condition.prone {
                 vec![(Press, Why::Prone)]
+            } else if u
+                .condition
+                .boss
+                .portent
+                .is_some_and(|p| p.omen == boss::Omen::Sentinel)
+            {
+                // While the ward turns incoming blows, use the normal
+                // action to attack or cast. Earth can wait until exposed.
+                vec![(Press, Why::Boss), (Earth, Why::Second)]
             } else if u.earth_dice().is_some() && u.blood > 0 && !u.condition.invoked {
                 vec![(Earth, Why::Earth)]
             } else if u.can_mend() {
@@ -564,9 +573,9 @@ impl Gate {
         true
     }
 
-    /// The open spot in walking range that is farthest from every hero. It
-    /// is never a corner no blade can reach, nor farther than half a hero's
-    /// stride, so whoever gives chase catches up.
+    /// Get farther from every blade. An outnumbered fighter tries to
+    /// fall in behind a companion. The same half-stride keeps a retreat
+    /// short enough that whoever gives chase catches up.
     pub(super) fn retreat_point(&self, h: &Handle, who: usize) -> Option<Pos> {
         if self.map.faces.is_empty() || self.remaining < 0.2 * METRE || self.bound(who) {
             return None;
@@ -575,19 +584,46 @@ impl Gate {
         let room = |p: Pos| self.nearest_hero(p);
         let tree = self.map.tree(from);
         let stride = self.stride();
-        let (mut best, mut most) = (None, room(from) + 0.15 * METRE);
+        let safe = room(from) + 0.15 * METRE;
+        let allies: Vec<_> = if self.under_pressure(who) {
+            self.standing()
+                .filter(|&j| {
+                    let u = &self.units[j];
+                    j != who
+                        && u.faction() == self.units[who].faction()
+                        && !u.condition.grounded(self.round)
+                        && !self.bound(j)
+                        && !u.unseen()
+                        && u.condition.nerve.broke.is_none()
+                        && distance(from, u.at) < stride + 2. * METRE
+                        && self.map.sight(h, from, u.at)
+                })
+                .map(|j| self.units[j].at)
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let (mut best, mut most) = (None, safe);
         for n in 0..48 {
             let (s, c) = ((n / 3) as f32 * std::f32::consts::TAU / 16.).sin_cos();
             let far = stride * [0.95, 0.6, 0.3][n % 3];
             let raw = [from[0] + c * far, from[1] + s * far, from[2]];
             let (_, p) = self.map.locate(raw);
-            if room(p) <= most
+            let space = room(p);
+            if space <= safe
                 || self
                     .units
                     .iter()
                     .enumerate()
                     .any(|(i, a)| i != who && a.alive() && distance(p, a.at) < 51.)
             {
+                continue;
+            }
+            let covered = allies.iter().any(|&a| {
+                distance(p, a) < 2. * METRE && room(a) < space && self.map.sight(h, p, a)
+            });
+            let worth = space + if covered { METRE } else { 0. };
+            if worth <= most {
                 continue;
             }
             let Some(route) = self.map.route(&tree, from, p) else {
@@ -600,7 +636,7 @@ impl Gate {
             {
                 continue;
             }
-            most = room(p);
+            most = worth;
             best = Some(p);
         }
         best

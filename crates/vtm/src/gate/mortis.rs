@@ -307,6 +307,10 @@ impl Gate {
                 for (order, i) in raised.into_iter().enumerate() {
                     self.raise_body(h, i, order == 0);
                 }
+                if self.lavish() && self.team() >= 3 && self.phase != Phase::Explore {
+                    let witnesses = self.visible_foes(h, 10.);
+                    self.notice_caster(&witnesses);
+                }
                 self.message(format!("Shambling Hordes   /   {n} raised   /   1 blood"));
             } else {
                 self.power_cue(p, None, false);

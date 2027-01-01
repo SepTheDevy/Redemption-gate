@@ -474,7 +474,17 @@ impl Gate {
             self.gear_actions(c, p, open);
             return;
         }
-        c.txt(421, 282, &c.fit(base.note(), BODY, 423), DIM, BODY);
+        // The entire rule is on hover. Give the narrow strip a complete
+        // summary as well, even with the wider installed typefaces.
+        let note = match base {
+            Item::Sword => "Strength +2 lethal (+3 in two hands). Harder to hit in melee.",
+            Item::Dagger => "Strength +1 lethal. Piercing 2 in melee. Parry at 5.",
+            Item::Spear => "Strength +2 lethal (+3 in two hands). Piercing 2. Can delay.",
+            Item::Shield => "+1 difficulty to hit you except with guns. No sword bonus.",
+            Item::Gauntlets => "Block shots and throws. −2 dice on weapon attacks.",
+            _ => base.note(),
+        };
+        line(c, 421, 282, note, 423, DIM);
         c.tooltip([418, 262, 431, 26], base.name(), vec![base.note().into()]);
         let next = self.phase == Phase::Explore;
         let round = self.campaign.rounds.wrapping_add(u32::from(next));
@@ -583,16 +593,13 @@ impl Gate {
             c.tooltip([419, y - 17, 429, 22], l.stat.label(), tip);
         }
         if let Some(curse) = p.curse {
-            let (why, edge, price) = curse.price();
+            let (why, _, _) = curse.price();
+            let terms = p.curse_terms().unwrap_or_default();
             c.rect([418, 429, 431, 26], WINE);
             c.txt(
                 425,
                 448,
-                &c.fit(
-                    &format!("{why}    +1 first stat  /  {price} {}", edge.label()),
-                    BODY,
-                    416,
-                ),
+                &c.fit(&format!("{why}    {terms}"), BODY, 416),
                 RED,
                 BODY,
             );

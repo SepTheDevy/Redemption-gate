@@ -1,5 +1,22 @@
 # Redemption Gate changelog
 
+## 1.4.0 · 1 January 2027
+
+### The Dangerous World
+
+Walking into Vienna with a full coterie draws more attention. Watch a sentry’s sight cone, find a quiet approach and listen for a call for help. You can still split a patrol, silence a caller or hunt alone.
+
+- **Party** Press F1 to F4 in Bag, Character, Powers, Moves or Defenses to inspect another companion on the same tab. Your leader and the current turn stay with you.
+- **Combat feeding** Right-click a foe to see what Feed requires. Land a Clinch, Hold or Tackle, stay close, then right-click the captive and choose Feed in the next round. Powers and F12 explain the alternatives.
+- **Prague at night** After Wilhem’s lesson on Judith Bridge, look for seven townspeople in Old Town, the Four Stags and Golden Lane. Each can give blood once. Witnesses end the hunt in that area. Taking a third point hurts the victim and can cost Humanity.
+- **Equipment** Press T on an item to see how the hit and damage rolls work, what you gain or lose by changing gear and which attack properties count. The breakdown names your target or uses an unhurt mortal. An extra die beyond the limit is marked. Curses and socket powers have their own explanations. Old items keep their original rolls.
+- **Health** The sheet explains the seven normal wound levels, the exceptions and doubled health.
+- **Patrols** Allies who see or hear a fight can respond. Gunfire carries farther than steel. Walls, doors and distance matter. A quiet ambush need not alert the next group.
+- **Ruthless** A large party can draw a lookout’s attention sooner. Outnumbered enemies can defend against the first rush, look for cover, retreat toward allies and go after a caster they saw use a dangerous power. Hold, daze or knock down a caller before their second turn. Only a living ally within reach can answer.
+- **Bosses** A large party on Ruthless can face three new threats. A Vozhd can call a nearby hellhound. Virstania can summon a surviving gargoyle through stone. Stop the ritual with a wound from behind or a called shot that wounds her arm or hand. Ardan and the Tremere elder can wake a ward guardian in rounds one and three. Click the gold ring to walk onto it or move clear of the red circle before the caster acts. The pointer tells you whether you can reach the ward.
+- **Retries** Confronting Mercurio or Ardan after a defeat can start the fight again.
+- **Updating** The launcher explains how Update keeps your campaign and how to transfer your saves to another PC with Open saves. Back up both folders before copying your saves.
+
 ## 1.3.0 · 31 December 2026
 
 ### Cutscenes, original animations, Humanity and frenzy

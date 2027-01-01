@@ -244,16 +244,34 @@ impl nav::Map {
     pub(super) fn sight(&self, h: &Handle, a: Pos, b: Pos) -> bool {
         self.ray(h, waist(a), waist(b))
     }
+    // Walkers can queue a route through some doors before they open.
+    // A witness or a sound must still wait for the leaf to clear.
+    pub(super) fn shut_between(&self, a: Pos, b: Pos) -> bool {
+        self.doors
+            .iter()
+            .any(|d| d.hit(waist(a), waist(b)).is_some())
+    }
+    /// A muffled disturbance on the far side of a single leaf. Do not
+    /// turn toward it through another door, a wall or a different floor.
+    pub(super) fn through_one_door(&self, h: &Handle, a: Pos, b: Pos) -> bool {
+        if (a[2] - b[2]).abs() > METRE {
+            return false;
+        }
+        let (a, b) = (waist(a), waist(b));
+        self.doors
+            .iter()
+            .filter(|d| d.hit(a, b).is_some())
+            .take(2)
+            .count()
+            == 1
+            && AiWorld::line_of_sight(h, a, b)
+    }
     // A waist-high ray runs into the desks in the Chantry even though
     // the caster can see over them. Keep closed doors solid along the
     // entire floor segment. Try both the prone body and the air directly
     // above it from an eye-height origin, never an offset across a wall.
     pub(super) fn sight_of_body(&self, h: &Handle, a: Pos, b: Pos) -> bool {
-        if self
-            .doors
-            .iter()
-            .any(|d| d.hit(waist(a), waist(b)).is_some())
-        {
+        if self.shut_between(a, b) {
             return false;
         }
         let eye = [a[0], a[1], a[2] + 74.];

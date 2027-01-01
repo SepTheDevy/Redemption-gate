@@ -408,9 +408,9 @@ const LINE: Id = Id::Button(Button::Other(7901));
 const KEYS_TAB: Id = Id::Button(Button::Other(7902));
 const SWITCH: Id = Id::Button(Button::Other(7903));
 const AGAIN: Id = Id::Button(Button::Other(7904));
-const HINTS: [&str; 17] = [
+const HINTS: [&str; 19] = [
     "walk", "cones", "sneak", "turns", "party", "attack", "dice", "next", "end", "swap", "heal",
-    "names", "log", "leader", "camera", "journal", "map",
+    "names", "log", "leader", "camera", "journal", "map", "grapple", "feed",
 ];
 
 /// What the help window writes, line by line.
@@ -636,6 +636,26 @@ fn a_hint_goes_when_the_player_has_done_it() {
     t.g.settle_saves();
     t.wait(1600);
     assert_eq!(hint(&t), None);
+}
+
+#[test]
+fn the_end_turn_prompt_leaves_the_feeding_lesson_visible() {
+    use crate::gate::ui::screen::place::Part;
+    for (size, scale) in [((1280, 720), 100), ((1920, 1080), 125)] {
+        let mut t = Table::shaped("world fight", Fill::Plain, (size, scale), |_| {});
+        t.g.ui.wire.probe = None;
+        but(&mut t, &["end"]);
+        t.g.units[0].acted = true;
+        t.g.note.clear();
+        t.wait(2000);
+        assert_eq!(hint(&t), Some("end"));
+        let [x, y, w, h] = t.spot(LINE).rect;
+        let [a, b, c, d] = t.g.arranged(size).at(Part::Log).rect;
+        assert!(
+            x + w <= a || x >= a + c || y + h <= b || y >= b + d,
+            "hint covers the log at {size:?}, {scale}%"
+        );
+    }
 }
 
 #[test]

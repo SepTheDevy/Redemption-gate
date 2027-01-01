@@ -360,12 +360,15 @@ fn ink_and_time() {
     let fresh = Letters::build(&fonts, system::body());
     println!("opened in {:.2} ms", start.elapsed().as_secs_f64() * 1e3);
     let start = Instant::now();
-    let Some(Source::Traced(t)) = fresh.sources.last() else {
+    // The optional light system face can follow the heading source.
+    // Check and warm the face that actually paints the title.
+    let (_, heading) = fresh.face(TITLE.into());
+    let Source::Traced(t) = heading else {
         panic!("headings come from the game")
     };
     t.hurry();
     let all: String = (' '..='~').chain('\u{a0}'..='ÿ').collect();
-    all.chars().for_each(|c| drop(fresh.sources[1].letter(c)));
+    all.chars().for_each(|c| drop(heading.letter(c)));
     println!(
         "all headings traced after {:.0} ms",
         start.elapsed().as_secs_f64() * 1e3

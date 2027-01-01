@@ -4,21 +4,21 @@
 // status: "active" (being worked on) · "testing" (built, needs play) · "paused" · "parked" · "playable" · "shipped"
 // phases: [name, "done" | "part" | "todo", optional note]
 window.ROADMAP = {
-  updated: "31 December 2026",
+  updated: "1 January 2027",
   // The version of the public download. The bug form uses it too.
-  version: "1.3.0",
+  version: "1.4.0",
 
   summary: {
-    release: "Version 1.3.0 is the public Windows download.",
-    now: "Restored cutscenes, Humanity, frenzy and three outfits per hero.",
-    next: "Check the voices and camera in play and try the update on more Windows PCs.",
+    release: "Version 1.4.0 is the public Windows download.",
+    now: "Hunt in Prague, stop a patrol calling for help and see which dice count.",
+    next: "Try the patrols in Vienna both openly and in stealth. Tell us when you felt in danger.",
   },
 
   now: [
-    "Collect reports from people playing 1.3.0 and fix what gets in their way first.",
-    "Play the campaign with new and existing saves, listening for voices lost in the background and watching for blocked camera views.",
-    "Check how often the Beast takes a turn and how much Willpower the party has left after a fight.",
-    "Try the update from 1.2 on more Windows PCs.",
+    "Listen to players trying 1.4.0 with new and older saves.",
+    "Compare a direct approach with sneaking past the first patrol in Stephansdom II.",
+    "Check how easy it is to spot a witness, read a weapon and find Feed in combat.",
+    "Try upgrading from 1.2 and 1.3 on more Windows PCs.",
   ],
   next: [
     "Watch first-time players use the new interface and check its sounds and readability at different sizes.",
@@ -36,7 +36,7 @@ window.ROADMAP = {
       id: "screen",
       title: "Screen and controls",
       status: "testing",
-      label: "Out in 1.3, needs playtesting",
+      label: "Out in 1.4, needs playtesting",
       goal: "Keep the fight in sight while you choose a move, compare gear or read the dice.",
       why: "Version 1.1 brought the new main screen. Version 1.2 extends its marble and silver design to the bag, party, trade, map, journal, dialogue and menus.",
       phases: [
@@ -51,7 +51,8 @@ window.ROADMAP = {
         ["Menus, settings, saves and help", "done", "New in 1.2"],
         ["Formations, group selection and camera", "done", "New in 1.2"],
         ["Effects and saved outfits", "done", "New in 1.3"],
-        ["Final playthrough", "part", "An automated run reached the credits. A player still needs to try the whole route."],
+        ["Inspect companions and explain feeding", "done", "New in 1.4"],
+        ["Final playthrough", "part", "Automated runs reached the credits on all three difficulties. Player feedback is still open."],
       ],
       done: [
         "In 1.1, the party sits on the left, turn order at the top and the hotbar at the bottom. Shift-click to walk and right-click to see your options.",
@@ -61,6 +62,8 @@ window.ROADMAP = {
         "Navigate windows with the arrow keys and Enter, find controls with F12 and see the party and location on each save.",
         "Pick a party formation with Ctrl+G and drag a box around companions with Ctrl to send a group ahead. Ctrl+W lets WASD walk the leader. Shift+Page Up and Page Down tilt the camera.",
         "In 1.3, point at a mark beside a portrait to see what the effect does and when it ends. The character sheet and journal record changes to Humanity.",
+        "In 1.4, F1 to F4 switch companions inside Bag, Character, Powers, Moves and Defenses. Closing the window brings you back to the same turn.",
+        "Right-click a foe to see what Feed requires. Once you hold them, stay within 1 m and try Feed in the next round.",
         "Use I, II and III beside the figure in the bag to save or put on an outfit. Point at a button first to see which pieces are missing.",
       ],
       left: [
@@ -77,7 +80,7 @@ window.ROADMAP = {
       id: "items",
       title: "Items and armoury",
       status: "testing",
-      label: "Out in 1.3, needs playtesting",
+      label: "Out in 1.4, needs playtesting",
       goal: "First make every item do what it says. Then make every drop worth a look.",
       why: "Strong new things carry a real drawback, what you already own stays yours, and no run finds quite the same gear.",
       phases: [
@@ -88,9 +91,13 @@ window.ROADMAP = {
         ["Gem colours become fighting styles", "done", "New in 1.2"],
         ["Something for every companion", "done", "New in 1.2"],
         ["Boss rewards", "done", "New in 1.2"],
-        ["Shops, outfits and final balance", "part", "Shops and outfits are in 1.3. The balance still needs a player."],
+        ["Shops and saved outfits", "done", "New in 1.3"],
+        ["Weapon comparisons and equipment limits", "done", "New in 1.4"],
+        ["Balance over a campaign", "part", "We need reports on what you wore and how fights went."],
       ],
       done: [
+        "Press T over a weapon to see which bonuses help against your target. If removed shows the dice you would lose or gain.",
+        "An item can list more bonuses than you can use in one roll. The breakdown shows the limit, unmet conditions, curses and socket powers. Existing gear keeps its rolls.",
         "63 item bugs fixed.",
         "Eight relics, each changing how one move works: Heart Shield, Ring of Manipulation, Toomler's Femur, Pit Fighter's Wraps, The Long Count, Giant's Blood, the Evil Axe and the Sister Blades.",
         "Old finds have rules of their own, and later chests do not repeat them.",
@@ -105,13 +112,13 @@ window.ROADMAP = {
         "Test the new gear through a full campaign.",
         "A final balance run and player guides.",
       ],
-      known: ["The latest balance check used 3,620 simulated fights. The average player won 96 in 100, but we still need reports from people playing the campaign."],
+      known: ["Without a visible target the weapon preview assumes an unhurt mortal. Outside combat it shows round one of your next fight."],
     },
     {
       id: "enemies",
       title: "Enemy AI",
       status: "testing",
-      label: "Built, needs playtesting",
+      label: "New patrols in 1.4",
       goal: "Enemies that think, work together and lose their nerve.",
       why: "Difficulty changes how cleverly they play, never their health or their dice.",
       phases: [
@@ -122,9 +129,14 @@ window.ROADMAP = {
         ["Nerve", "done"],
         ["Faction personalities", "done"],
         ["Bosses with a rule", "done"],
-        ["Difficulty and final balance", "done", "some long checks were stopped early"],
+        ["Difficulty and balance", "done"],
+        ["Sight, sound and nearby allies", "done", "New in 1.4"],
+        ["Lookouts, calls and boss tactics", "done", "New on Ruthless in 1.4"],
       ],
       done: [
+        "On Standard and Ruthless, a fight can alert nearby allies. Gunfire carries farther than steel. Walls, doors and a way through matter.",
+        "On Ruthless, lookouts can spot a large party earlier. Watch for the warning and stop the caller before their second turn.",
+        "A howl, a ritual or a ward can change a boss fight. Silence the caller, break the ring or move out of danger.",
         "Attacks vary and every target has a reason. The fallen get up.",
         "They flank, hold doorways, look for a clear shot and use cover.",
         "They hold a hero for the next attacker, shield their masters and shout orders.",
@@ -133,13 +145,12 @@ window.ROADMAP = {
         "A setting for Story, Standard or Ruthless.",
       ],
       left: [
-        "Compare more fights on Ruthless with real play. In the latest simulations of the Old Town street fight, new, average and expert players won 48, 69 and 50 times in 100.",
-        "Run the long checks that were stopped.",
-        "Real play: windows, sound and real players have not been checked.",
+        "Compare how the same patrol responds to a quiet approach and an open one in real play.",
+        "Try bosses with a full party and again when blood and Willpower run low. Did the warning come in time?",
       ],
       known: [
         "The damage preview against someone who cannot move still rolls as if they could.",
-        "The slowest enemy decision takes about 10 ms (the Vyšehrad courtyard).",
+        "In 100 simulated fights each on Ruthless, a prepared party still beat Ardan and the Regent every time. We want to hear how they feel in play.",
         "Winning by holding a door or reaching an exit does not exist yet.",
       ],
     },
@@ -204,6 +215,7 @@ window.ROADMAP = {
         ["Wonders", "done"],
         ["Film camera and original gestures", "done", "New in 1.3"],
         ["Humanity, frenzy and fear of fire", "done", "New in 1.3"],
+        ["Hunting in Prague and witnesses", "done", "New in 1.4"],
       ],
       done: [
         "Three floors of mines, turn combat, the convent opening, menu, sound and launcher.",
@@ -213,7 +225,9 @@ window.ROADMAP = {
         "In 1.3, 182 scenes have hand-planned shots. Characters turn to listen, move their lips with the words and use more of their original voices and gestures.",
         "All eight faces of the Wall of Memories wake when touched. The midnight scene outside the New York cathedral plays in full.",
         "Hurting innocents can cost Humanity. Hunger and grave wounds can bring on frenzy, and an enemy’s fire can send a vampire running.",
-        "An automated playthrough reached the credits. The new build also loaded and finished fights from 158 turns saved in 1.2.0.",
+        "After the lesson on Judith Bridge, seven people in Prague can give blood once each. Witnesses warn others nearby. Drinking too much risks Humanity.",
+        "A rematch with Mercurio or Ardan can start normally after a defeat.",
+        "The automated campaign reached the credits and restored the final checkpoint on all three settings. After four failed retries, the test program helped in one fight on Story, two on Standard and six on Ruthless.",
       ],
       left: [
         "Follow the whole route in person and check the story cues, dialogue volume and camera cuts.",
@@ -225,7 +239,7 @@ window.ROADMAP = {
       id: "release",
       title: "Installer, saves and website",
       status: "testing",
-      label: "1.3 is out",
+      label: "1.4 is out",
       goal: "Anyone with their own copy of the game can set it up with one program.",
       why: "The launcher sets up the game and looks for updates on GitHub. It reads your own copy of the game and keeps the campaign separate.",
       phases: [
@@ -237,15 +251,17 @@ window.ROADMAP = {
         ["Check and install Windows updates", "done", "Uses published GitHub releases"],
         ["Version 1.2.0 on GitHub", "done"],
         ["Version 1.3.0 on GitHub", "done"],
+        ["Version 1.4.0 on GitHub", "done"],
       ],
       done: [
-        "1.3.0 ships as one Windows ZIP with a separate SHA-256 checksum.",
+        "1.4.0 ships as one Windows ZIP with a separate SHA-256 checksum.",
+        "Open saves takes you to the campaign saves. Back up the entire folder before updating or moving to a new PC.",
         "The launcher includes the world tour, turn practice, searchable controls, roadmap and changelog. These work offline.",
         "The launcher checks for a newer public Windows release on startup. Press Update to download it. The launcher checks the ZIP against GitHub’s SHA-256 digest before installing it.",
         "Tested setup and repair on a separate game copy, then loaded a save and made a fresh one.",
       ],
       left: [
-        "Test the upgrade from 1.2 on more PCs.",
+        "Test the upgrade from 1.2 and 1.3 on more PCs.",
         "Check the latest changes in the underlying engine.",
       ],
       known: [
@@ -274,6 +290,14 @@ window.ROADMAP = {
   ],
 
   updates: [
+    ["1 January 2027", "Version 1.4.0 is out", [
+      "The Dangerous World. On 1.2 or 1.3, close the game, back up your saves and press Update in the launcher. On 1.1, extract the new ZIP and run Redemption Gate.exe.",
+      "A guard can see a fight or hear a clash down the passage. On Ruthless, try scouting ahead or stopping a caller before their second turn. Certain bosses can call a surviving ally or turn a ward against you.",
+      "After the lesson on Judith Bridge, hunt in Old Town, the Four Stags and Golden Lane. Each person can give blood once. Watch for witnesses. Taking three blood can cost Humanity.",
+      "In a fight, right-click your target and choose Grapple and trip. Land a Clinch, Hold or Tackle and stay within 1 m. Next round, right-click the captive and choose Feed.",
+      "In the bag, press F1 to F4 to inspect another companion. Press T over a weapon to see which bonuses count and what taking it off would change.",
+      "If you lose to Mercurio or Ardan, you can challenge them again.",
+    ]],
     ["31 December 2026", "Version 1.3.0 is out", [
       "On 1.2, open the launcher and press Update. On 1.1, download the new ZIP and run Redemption Gate.exe. Back up your saves before upgrading.",
       "The camera follows conversations with shots planned by hand for 182 scenes. Watch the faces wake on the Wall of Memories and hear more of the party’s original lines.",

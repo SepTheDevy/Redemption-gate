@@ -248,7 +248,33 @@ pub(super) fn lines(
         };
         *slot = Some(Line { stat, rank });
     }
+    if curse.is_some() {
+        place_curse(&mut list);
+    }
     list
+}
+/// A curse enhances the first property. Don't spend it on an already full
+/// soak bonus, or cap all weapon attacks before the situational lines count.
+/// Only reorder the new draw. Stored pieces keep their original first line.
+fn place_curse(lines: &mut [Option<Line>; 5]) {
+    use Edge::*;
+    let Some(Line { stat, rank: 5 }) = lines[0] else {
+        return;
+    };
+    if !matches!(stat, Blade | Bow | Gun | Heavy | Light) {
+        return;
+    }
+    let candidates = lines.iter().flatten().enumerate().skip(1);
+    let best = candidates
+        .filter(|(_, l)| !matches!(l.stat, Heavy | Light | Blade | Bow | Gun) || l.rank < 5)
+        .min_by_key(|(_, l)| match l.stat {
+            Quick | Stride | Block | Dodge | Parry => 0,
+            Heavy | Light => 2,
+            _ => 1,
+        });
+    if let Some((i, _)) = best {
+        lines.swap(0, i);
+    }
 }
 impl Piece {
     pub(super) fn valid_stats(self) -> bool {
@@ -310,6 +336,28 @@ mod tests {
     use super::*;
     use Item::*;
     use vtm_game::rpg::dark_ages::{Attack, Defense};
+    #[test]
+    fn a_new_curse_preserves_the_draw_and_leaves_room_for_conditional_dice() {
+        use Edge::*;
+        let line = |stat, rank| Some(Line { stat, rank });
+        let mut stats = [
+            line(Blade, 5),
+            line(Limb, 2),
+            line(Quarry, 2),
+            line(Hunter, 5),
+            line(Opening, 5),
+        ];
+        let old = stats;
+        place_curse(&mut stats);
+        assert_eq!(stats[0], old[1]);
+        assert!(old.iter().all(|l| stats.contains(l)));
+        let mut armor = [line(Heavy, 5), line(Light, 5), line(Parry, 2), None, None];
+        place_curse(&mut armor);
+        assert_eq!(armor[0], line(Parry, 2));
+        let mut single = [line(Gun, 5), None, None, None, None];
+        place_curse(&mut single);
+        assert_eq!(single[0], line(Gun, 5));
+    }
     fn choose_five(n: u64) -> u64 {
         (n - 4..=n).product::<u64>() / 120
     }

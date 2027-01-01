@@ -88,7 +88,7 @@ fn effect(p: Power, dots: u8) -> Text {
         Power::Art(a) => a.hint().into(),
         Power::Mend => "Heals one bashing or lethal level.".into(),
         Power::Strength => "+1 Strength for this scene, up to 6.".into(),
-        Power::Feed => "Drink up to 3 blood from a held foe or a willing vessel.".into(),
+        Power::Feed => "Land Hold, Clinch or Tackle. Next round, right-click the foe and choose Feed. Drink up to 3 blood.".into(),
         Power::Potence => match dots {
             0 => "Each dot becomes a sure success on Strength rolls.".into(),
             n => format!("{n} Strength dice become sure successes this round.").into(),
@@ -389,7 +389,19 @@ impl Gate {
             path: at.map(|(slot, dot)| (training::lesson_name(slot), dot)),
             known,
             needs,
-            effect: effect(p, have),
+            effect: if p == Power::Feed && self.phase == Phase::Explore {
+                if self.nearest_vessel().is_some() {
+                    format!(
+                        "Walk to the nearest vessel and choose how much to drink. {}",
+                        self.blood_tip(p).join(" ")
+                    )
+                    .into()
+                } else {
+                    "Find a vessel. In combat, land Hold, Clinch or Tackle. Next round, right-click the foe and choose Feed.".into()
+                }
+            } else {
+                effect(p, have)
+            },
             cost: price(p),
             timing: timing(p),
             roll: self.power_roll(c, i, p, level, to),

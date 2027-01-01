@@ -420,6 +420,9 @@ impl Quick {
                 && (!a.condition.invoked||matches!(a.kind,Kind::Resident(Resident::Sorcerer|Resident::Virstania|Resident::Etrius|Resident::Regent|Resident::Ardan))) && (a.condition.earth==0||a.condition.invoked)
             && a.condition.initiative.len() < 512
             && a.condition.drained<=2 && a.condition.bite_foe.is_none_or(foe)
+            && a.condition.calling.is_none_or(|j| foe(i) && foe(j) && i != j
+                && a.engaged && (1..=2).contains(&self.round) && self.phase != Phase::Explore)
+            && a.condition.saw_cast.is_none_or(|(p,r)| foe(i) && c.party.has(p) && r > 0 && r <= self.round)
             && (!a.condition.disarmed || i >= team)
                 && if i <team {
                     let member=c.sheet(i);
@@ -1257,6 +1260,29 @@ pub(super) mod tests {
                 assert!(!q.valid(), "{rules} {key} {value}");
             }
         }
+    }
+
+    #[test]
+    fn a_call_remembers_one_other_foe_and_old_saves_have_none() {
+        let mut g = turn(Campaign::default());
+        let mut guard = Unit::new(13, 34, Kind::Szlachta, [440., 0., 0.], 7);
+        guard.f = guard.kind.opponent(&g.campaign);
+        g.units.push(guard);
+        g.units[1].condition.calling = Some(2);
+        let mut saved = serde_json::to_value(Quick::capture(&g)).unwrap();
+        let mut q: Quick = serde_json::from_value(saved.clone()).unwrap();
+        assert!(q.valid());
+        assert_eq!(q.actors[1].condition.calling, Some(2));
+        for bad in [HERO, 1, 3, usize::MAX] {
+            q.actors[1].condition.calling = Some(bad);
+            assert!(!q.valid(), "guard {bad}");
+        }
+        saved["actors"][1]["condition"]
+            .as_object_mut()
+            .unwrap()
+            .remove("calling");
+        let q: Quick = serde_json::from_value(saved).unwrap();
+        assert!(q.valid() && q.actors[1].condition.calling.is_none());
     }
 
     #[test]

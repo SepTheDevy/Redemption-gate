@@ -177,9 +177,15 @@ const WALKING: &[Source] = &[
     Hint("party"),
     Hint("sneak"),
     Hint("turns"),
+    Hint("hunt"),
 ];
 const BAG_AND_TRADE: &[Source] = &[
     Hint("bag"),
+    Rule(
+        Sign::Person,
+        "{0} {1} {2} {3} switch whose bag or sheet you see.",
+        &Bind::PEOPLE,
+    ),
     Rule(
         Sign::Hand,
         "Double-click an item to equip or use it. One click takes loot.",
@@ -208,6 +214,18 @@ const BAG_AND_TRADE: &[Source] = &[
 ];
 const FIGHTING: &[Source] = &[
     Hint("attack"),
+    Told(
+        "grapple",
+        Sign::Blood,
+        "To feed, first land Hold, Clinch or Tackle.",
+        &[],
+    ),
+    Told(
+        "feed",
+        Sign::Blood,
+        "Next round, right-click within 1 m and choose Feed.",
+        &[],
+    ),
     Rule(
         Sign::MouseLeft,
         "Left-click a foe to use the weapon in hand.",
@@ -223,10 +241,10 @@ const FIGHTING: &[Source] = &[
     Hint("end"),
     Hint("swap"),
     Hint("heal"),
-    Hint("log"),
 ];
 const WINDOWS_AND_SAVING: &[Source] = &[
     Hint("journal"),
+    Hint("log"),
     Hint("map"),
     Rule(
         Sign::Person,
@@ -337,7 +355,7 @@ pub(in crate::gate) fn done(g: &Gate) -> (usize, usize) {
     (done, hints.len())
 }
 
-const ROW: f32 = 30.;
+const ROW: f32 = 28.;
 const HEADING: f32 = 32.;
 const BETWEEN: f32 = 6.;
 /// Below this width of the window all stands in one column.

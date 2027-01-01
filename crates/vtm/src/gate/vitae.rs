@@ -1,7 +1,7 @@
 //! Each character has a blood pool and generation limit. Only purchases
 //! of V20 Celerity actions may exceed that limit. Saves never refresh it.
 use super::*;
-use prague::{Room, Visit};
+use prague::Room;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -379,27 +379,15 @@ impl Gate {
                 return self.bite_reason();
             }
             if self.phase != Phase::Explore || !self.action_free() {
-                return Some("No willing vessel within reach.");
+                return Some("No vessel within reach.");
             }
             if v.pool >= v.limits().0 {
                 return Some("Blood pool full.");
             }
-            if self.campaign.journey.room == Room::Place(15)
-                && !self.campaign.journey.story.fed
-                && self.campaign.party.lead == Person::Christof
-            {
-                return None;
-            }
-            if self.campaign.journey.room != Room::Refuge
-                || v.accepted
-                || !self
-                    .sites
-                    .iter()
-                    .any(|s| s.kind == SiteKind::Prague(Visit::Sire) && !s.used)
-            {
-                return Some("No willing vessel nearby.");
-            }
-            return None;
+            return self
+                .nearest_vessel()
+                .is_none()
+                .then_some("No vessel nearby.");
         }
         if v.pool == 0 {
             return Some("No blood left.");
@@ -446,8 +434,19 @@ impl Gate {
         let line = match p {
             Power::Art(a) => return self.art_tip(a),
             Power::Feed if self.phase == Phase::Player => {
+                let Some(i) = self.prey() else {
+                    let c = &self.hero().condition;
+                    let tip = if c.bite_foe.is_some() && c.bite > self.round {
+                        feeding::NEXT_ROUND
+                    } else if self.communes(HERO) || c.bite_foe.is_some() {
+                        "Stay within 1 m to feed."
+                    } else {
+                        "Hold, Clinch or Tackle. Next round, right-click for Feed."
+                    };
+                    return vec![tip.into()];
+                };
                 let mut lines = vec!["Drink up to 3 or bite to wound.".into()];
-                if self.prey().is_some_and(|i| !self.bite_won(i)) {
+                if !self.bite_won(i) {
                     lines.push("Communion bites without a hold.".into());
                 }
                 return lines;
@@ -461,7 +460,18 @@ impl Gate {
             Power::Feed if self.campaign.journey.room == Room::Place(15) => {
                 "Take up to 2 blood. Spare the passerby."
             }
-            Power::Feed => "Drink from a willing vessel.",
+            Power::Feed if matches!(self.campaign.journey.room, Room::Place(12 | 14 | 24)) => {
+                if !self.campaign.journey.story.lesson {
+                    "First hear Wilhem on Judith Bridge."
+                } else {
+                    return vec![
+                        "You can feed on each person once.".into(),
+                        "Witnesses warn everyone here.".into(),
+                        self.overfeeding_risk().into(),
+                    ];
+                }
+            }
+            Power::Feed => "Find a vessel or restrain a foe.",
             Power::Mend => "1 blood   /   Heal one bashing or lethal level",
             Power::Feral => "1 blood   /   Claws deal Strength + 1 aggravated",
             Power::Strength => "1 blood   /   +1 Strength this scene",
@@ -578,9 +588,7 @@ impl Gate {
                 self.panel = Panel::Feeding(feeding::Source::Opponent(i));
                 return;
             }
-            if let Some(i) = self.sites.iter().position(|s| {
-                matches!(s.kind, SiteKind::Prague(Visit::Sire | Visit::Vessel)) && !s.used
-            }) {
+            if let Some(i) = self.nearest_vessel() {
                 self.use_site(h, i);
             }
             return;

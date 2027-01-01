@@ -156,6 +156,17 @@ impl JourneyAudit {
         let now = g.snapshot();
         let mut expected = saved.clone();
         Self::discovered(g, &mut expected, &now);
+        // The shop also displays the bag. Hover can clear the new-item dot
+        // under the pointer between the purchase and this frame. Only allow
+        // that one transition in the live comparison, never in the file.
+        if g.story.shop.is_some()
+            && let Some(s) = g.ui.hot.and_then(|(id, _)| g.ui.spot(id))
+            && matches!(s.id, ui::spot::Id::Cell(..) | ui::spot::Id::Worn(..))
+            && let Some(key) = s.key
+            && !now.tags.unseen(key)
+        {
+            expected.tags.see(key);
+        }
         let catch_up = |then: &mut crate::gate::vitae::Vitae, live: &crate::gate::vitae::Vitae| {
             then.elapsed(if live.spent == 0 {
                 3000 - then.clock

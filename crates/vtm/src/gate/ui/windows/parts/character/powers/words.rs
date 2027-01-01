@@ -9,7 +9,7 @@ pub(super) fn brief(p: Power) -> &'static str {
     match p {
         Mend => "Heals one level of wounds",
         Strength => "+1 Strength for this scene",
-        Feed => "Drinks from someone you hold",
+        Feed => "Hold, Clinch or Tackle first",
         Potence => "Sure successes with Strength",
         Celerity => "One more blow after the turns",
         Fortitude => "Sure successes on one soak",

@@ -666,7 +666,7 @@ mod tests {
         // The plain one is in the hand already, so there is nothing to offer.
         assert!(!b.ordinary_beside(Sword));
         assert!(b.wear_piece(41) && b.ordinary_beside(Sword));
-        assert!(g.compare_copy(Sword, None).starts_with("On "));
+        assert!(g.compare_copy(Sword, None).starts_with("If equipped"));
 
         g.hud.details = Some(Sword);
         g.act(&h, Action::Ordinary(Sword));
@@ -675,7 +675,7 @@ mod tests {
         assert!(!b.ordinary_beside(Sword) && b.valid());
         assert_eq!(g.note, format!("Equipped {}", Sword.name()));
         assert!(g.hero().acted && g.hud.details.is_none());
-        assert!(g.compare_copy(Sword, None).starts_with("Off "));
+        assert!(g.compare_copy(Sword, None).starts_with("If removed"));
 
         // It costs the action of the turn, so it cannot be done a second time.
         assert!(g.campaign.bag.wear_piece(41));

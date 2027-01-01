@@ -4,9 +4,16 @@ use super::*;
 use canvas::*;
 use prague::{Room, Visit};
 
+mod hunt;
+pub(super) use hunt::{Citizen, Hunt};
+
+// Celerity can give another turn before the first legal feeding round.
+pub(super) const NEXT_ROUND: &str = "Next round, stay within 1 m and choose Feed.";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Source {
     Offer(usize),
+    Hunt { site: usize, seen: bool },
     Opponent(usize),
 }
 
@@ -116,6 +123,9 @@ impl Gate {
                 "First hold, clinch or tackle your target."
             });
         };
+        if self.hero().condition.bite > self.round {
+            return Some(NEXT_ROUND);
+        }
         if !self.bite_ready(to) {
             return Some("No hold or target within reach.");
         }
@@ -147,6 +157,13 @@ impl Gate {
                     _ => 0,
                 }
             }
+            Source::Hunt { site, .. }
+                if self.phase == Phase::Explore
+                    && self.action_free()
+                    && self.hunt_available(site) =>
+            {
+                3
+            }
             Source::Opponent(i) if self.bite_ready(i) => self.units[i].available_blood(),
             _ => 0,
         };
@@ -158,7 +175,11 @@ impl Gate {
             self.note = reason.into();
             return;
         }
-        let src = Source::Offer(i);
+        let src = if self.hunt_available(i) {
+            self.hunt_source(h, i)
+        } else {
+            Source::Offer(i)
+        };
         if self.drink_limit(src) > 0 && self.offer_near(h, i) {
             self.panel = Panel::Feeding(src);
         } else {
@@ -186,6 +207,11 @@ impl Gate {
             return;
         }
         match src {
+            Source::Hunt { site, seen } => {
+                if let Some(n) = take {
+                    self.hunt(h, site, seen, n);
+                }
+            }
             Source::Offer(i) => {
                 let Some(n) = take else {
                     return;
@@ -334,6 +360,7 @@ impl Gate {
                 ("Ecaterina", "One offered draught")
             }
             Source::Offer(_) => ("Passerby", "Stop at two to spare the vessel"),
+            Source::Hunt { site, seen } => (self.sites[site].name, Hunt::warning(seen)),
             Source::Opponent(i) => {
                 let u = &self.units[i];
                 (
@@ -359,7 +386,17 @@ impl Gate {
         c.zone(dock, Action::Block);
         c.panel(dock);
         c.txt(320, 609, &format!("Feed   /   {name}"), AMBER, TITLE);
-        c.txt(320, 633, reason, SILVER, BODY);
+        if matches!(src, Source::Hunt { .. }) && limit >= 3 {
+            c.txt(
+                320,
+                633,
+                &format!("{reason} {}", self.overfeeding_risk()),
+                AMBER,
+                BODY,
+            );
+        } else {
+            c.txt(320, 633, reason, SILVER, BODY);
+        }
         c.txt(
             707,
             609,
@@ -373,7 +410,11 @@ impl Gate {
             c.button(r, &format!("Drink +{n}"), Action::Drink(n), false);
             let mut lines = vec![
                 format!("Blood   {} → {} / {}", v.pool, v.pool + n, v.limits().0),
-                "No bite damage".into(),
+                if matches!(src, Source::Hunt { .. }) && n > 2 {
+                    self.overfeeding_risk().into()
+                } else {
+                    "No bite damage".into()
+                },
             ];
             if let Source::Opponent(i) = src {
                 let u = &self.units[i];
@@ -588,6 +629,107 @@ mod tests {
             assert_eq!(g.drink_limit(Source::Opponent(1)), 0);
         }
     }
+    #[test]
+    fn a_hungry_vampire_learns_both_steps_and_a_mortal_never_sees_them() {
+        let (mut g, _) = held(31, Resident::Adept);
+        g.campaign.journey.vitae.as_mut().unwrap().pool = 2;
+        g.units[1].blood = 4;
+        g.units[0].condition.bite_foe = None;
+        g.rules.grip = None;
+        g.panel = Panel::World;
+        g.settings.taste.hints = true;
+        let pass = |g: &mut Gate| {
+            for _ in 0..20 {
+                g.hint_line(100, false);
+            }
+            g.hint_now()
+        };
+        assert_eq!(pass(&mut g), Some("grapple"));
+        g.units[0].condition.bite_foe = Some(1);
+        for _ in 0..205 {
+            g.hint_line(100, false);
+        }
+        assert_eq!(pass(&mut g), Some("feed"));
+        g.panel = Panel::Feeding(Source::Opponent(1));
+        g.hint_line(100, false);
+        assert!(g.hint_learned("grapple") && g.hint_learned("feed"));
+        g.show_hints_again();
+        g.units[0].f.vampire = false;
+        g.campaign.journey.vitae = None;
+        g.panel = Panel::World;
+        assert!(!matches!(pass(&mut g), Some("grapple" | "feed")));
+    }
+
+    #[test]
+    fn the_menu_warns_before_spending_a_turn_on_a_bite_that_cannot_give_blood() {
+        use crate::gate::ui::world::Target;
+        for (role, info) in [
+            (Resident::BoneBow, "No blood to take"),
+            (Resident::WatchBlade, "Blood pool full"),
+        ] {
+            let (mut g, h) = held(33, role);
+            if role == Resident::WatchBlade {
+                let v = g.campaign.journey.vitae.as_mut().unwrap();
+                v.pool = v.limits().0;
+            }
+            let feed = |g: &mut Gate| {
+                g.menu_for(&h, Target::Foe(1))
+                    .lines
+                    .into_iter()
+                    .find(|l| l.text == "Feed")
+                    .unwrap()
+            };
+            let ready = feed(&mut g);
+            assert!(ready.does.is_some() && ready.off.is_none());
+            assert_eq!(ready.note, format!("Bite only · {info}"));
+            assert_eq!(g.drink_limit(Source::Opponent(1)), 0);
+            g.units[HERO].condition.bite_foe = None;
+            g.rules.grip = None;
+            let before = feed(&mut g);
+            assert!(before.does.is_none());
+            assert_eq!(before.off.unwrap(), format!("{info}. Hold first to bite."));
+        }
+    }
+
+    #[test]
+    fn foe_menu_teaches_the_grapple_and_only_offers_the_earned_bite() {
+        use crate::gate::ui::world::Target;
+        let (mut g, h) = held(33, Resident::Adept);
+        g.units[1].blood = 4;
+        let mut other = Unit::new(3, 3, Kind::Resident(Resident::Adept), [40., 10., 0.], 0);
+        other.assign(Role::Resident(Resident::Adept), &g.campaign);
+        other.engaged = true;
+        g.units.push(other);
+        let feed = |g: &mut Gate, i| {
+            g.menu_for(&h, Target::Foe(i))
+                .lines
+                .into_iter()
+                .find(|l| l.text == "Feed")
+                .expect("visible even when disabled")
+        };
+        let ready = feed(&mut g, 1);
+        assert!(ready.off.is_none() && ready.does.is_some());
+        assert_eq!(ready.note, "Up to 3 blood");
+        let other = feed(&mut g, 2);
+        assert!(other.does.is_none());
+        assert!(other.off.unwrap().contains("Hold"));
+        g.units[0].condition.bite = g.round + 1;
+        let after = feed(&mut g, 1);
+        assert!(after.does.is_none() && after.off.as_deref() == Some(NEXT_ROUND));
+        assert_eq!(g.bite_reason(), Some(NEXT_ROUND));
+        assert_eq!(g.blood_tip(vitae::Power::Feed), [NEXT_ROUND]);
+        g.rules.grip = None;
+        g.round += 2;
+        assert!(feed(&mut g, 1).does.is_none());
+        g.campaign.journey.vitae = None;
+        assert!(
+            !g.menu_for(&h, Target::Foe(1))
+                .lines
+                .iter()
+                .any(|l| l.text == "Feed")
+        );
+    }
+
     #[test]
     fn feeding_requires_success_on_a_prior_turn_and_a_damaging_bite_is_separate() {
         let (mut g, h) = held(33, Resident::Adept);

@@ -23,6 +23,7 @@ pub(super) enum Cause {
     Allatius,
     Watch,
     Knight,
+    Overfeeding,
     Heart,
     Reliquary,
     Luther,
@@ -49,6 +50,8 @@ impl Cause {
             Self::Companion => Weight::Sin(3),
             // Taking a life in the heat of a fight that the party began.
             Self::Allatius | Self::Watch | Self::Knight => Weight::Sin(4),
+            // Deliberately injuring a helpless vessel, without taking a life.
+            Self::Overfeeding => Weight::Sin(5),
             // To leave or to threaten the helpless weighs like a theft.
             Self::Anezka | Self::Convent | Self::Lily | Self::Sisters => Weight::Sin(7),
             Self::Heart => Weight::Certain(3),
@@ -58,7 +61,10 @@ impl Cause {
     }
     /// The story asks once. A fight can kill more than one bystander.
     fn once(self) -> bool {
-        !matches!(self, Self::Watch | Self::Knight | Self::Learned)
+        !matches!(
+            self,
+            Self::Watch | Self::Knight | Self::Overfeeding | Self::Learned
+        )
     }
     pub fn told(self) -> &'static str {
         match self {
@@ -70,6 +76,7 @@ impl Cause {
             Self::Allatius => "Killed Father Allatius",
             Self::Watch => "Killed a man of the Vienna watch",
             Self::Knight => "Killed a Knight of St. John",
+            Self::Overfeeding => "Drank too deeply and hurt an innocent in Prague",
             Self::Heart => "Drained Lucretia’s heart",
             Self::Reliquary => "Returned the reliquary",
             Self::Luther => "Spared Luther",

@@ -76,7 +76,11 @@ fn health_tip(v: &View) -> Option<Tip> {
     let f = v.health_figure.as_ref()?;
     let mut rows = Vec::new();
     explain(f, &mut rows);
-    rows.push(text("A cross is a whole level lost, a stroke half of one."));
+    rows.push(text(if v.halves {
+        "A cross is a whole level lost, a stroke half of one."
+    } else {
+        "A cross is one wound level lost."
+    }));
     Some(tip(format!("Health {}", f.value()), "", rows))
 }
 

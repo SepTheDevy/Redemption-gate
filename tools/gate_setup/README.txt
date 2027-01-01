@@ -31,6 +31,13 @@ PLAYING
 Explore the world, try a turn or search Game setup > Controls before you
 play. In game, F12 opens help. Press Tab for all bags. In a bag, Ctrl-click
 to select several items, Shift-click to select a range and T to examine.
+Use F1 to F4 in the bag or character tabs to inspect a companion without
+changing your leader or spending a turn.
+
+For blood in combat, right-click your target and choose Grapple and trip.
+Land a Clinch, Hold or Tackle and stay within 1 m. In the next round,
+right-click the same target and choose Feed. In Prague, look for people
+after the lesson on Judith Bridge. Watch for witnesses before you drink.
 
 At the Monastery III stairs, press the plate by the pillar. Choose Raise
 upper grate at the landing. Crossing into the room opens the side gate.
@@ -66,6 +73,12 @@ The launcher leaves the original game and its saves alone.
 
 Open saves leads to the folder below. Back it up before uninstalling.
 %LOCALAPPDATA%\Redemption Gate\Campaign\PragueSaves
+
+On the same Windows profile, use Update. Your saves stay in place.
+To move to a new PC, complete setup there first. Close the game on both
+PCs and press Open saves in each launcher. Back up both folders before
+copying the old folder's contents, including subfolders, into the new one.
+Keep both backups in case of matching names. Check your slots in Load game.
 
 Game setup > Repair & play rebuilds the campaign files and starts the game.
 

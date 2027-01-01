@@ -152,7 +152,7 @@ function release(data) {
     button.dataset.command = available ? "install" : "check";
     button.querySelector("span").textContent = button.closest(".edition") ? small : full;
     button.querySelector("use").setAttribute("href", available ? "#i-down" : "#i-refresh");
-    button.dataset.tip = available ? "Download, verify and restart" : data.info;
+    button.dataset.tip = available ? "Update and restart. Your saves stay in place." : data.info;
     button.dataset.tipMore = available ? Math.ceil(data.bytes / 1048576) + " MB from GitHub" : "Check for updates";
     button.setAttribute("aria-label", full);
   }
@@ -162,7 +162,7 @@ function release(data) {
     $("#incoming h3").textContent = "What's new in " + data.version;
     // GitHub release text is untrusted. Do not interpret links, Markdown or HTML here.
     $("#incoming div").textContent = data.notes || "A new Windows build is available on GitHub.";
-    $(".dispatch small").textContent = "Update available";
+    $(".dispatch small").textContent = "Update available · Saves kept";
     $(".dispatch b").textContent = "Read the " + data.version + " changelog";
   } else {
     $(".dispatch small").textContent = "What's new in v" + latest.dataset.releaseNumber;

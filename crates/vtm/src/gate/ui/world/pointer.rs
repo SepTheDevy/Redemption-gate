@@ -107,6 +107,13 @@ impl Gate {
             // An open walk without a fight is said by the pointer alone.
             Deed::Walk if fight || self.hud.cones || aim.toward.is_some() => {
                 add(self.deed_name(aim), Ink::Plain);
+                if fight
+                    && let Target::Ground(to) = aim.on
+                    && let Some(walk) = &aim.walk
+                    && let Some(effect) = self.ward_step(to, walk.stand)
+                {
+                    add(effect.into(), Ink::Plain);
+                }
             }
             _ => {}
         }

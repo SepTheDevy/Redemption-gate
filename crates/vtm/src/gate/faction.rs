@@ -64,7 +64,7 @@ impl Faction {
         match self {
             Beasts if !torch => "They pick off strays. Stay close together.",
             Nosferatu if !torch => "They strike, then slip behind you. Hold one and it can't.",
-            Lasombra if !torch => "Shadows spoil your aim from afar. Fight them hand to hand.",
+            Lasombra if !torch => "Sneak past lookouts. Fight in close to foil their shadows.",
             Setites if !torch => "Their gaze freezes one hero. Keep the others ready.",
             Beasts => "They pick off strays and keep away from a lit torch.",
             Tzimisce => "Kill the master and its creatures strike at whatever is closest.",
@@ -72,7 +72,7 @@ impl Faction {
             Cappadocians => "Bring down their last master and the risen dead crumble.",
             Tremere => "They throw fire again and again. It needs room, so corner or hold them.",
             Watch => "They hold together. A show of power shakes them.",
-            Lasombra => "Shadows hide them. A lit torch tears the shadows apart.",
+            Lasombra => "A lit torch breaks shadows and stops a crossbow ambush.",
             Teutons => "Side by side they have no open back. Pull them apart.",
             Leopold => "One pins, one drives the stake. Stop either one.",
             Setites => "Their gaze freezes one hero. Torchlight dazzles them.",

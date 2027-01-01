@@ -1458,17 +1458,22 @@ impl Gate {
                     let extra = if planner { 284 } else { 116 };
                     let mid = center(width + extra) - extra / 2;
                     let x = mid + width / 2 + 5;
-                    let moves = format!("More   {}", self.keys.hint(Bind::Skills));
+                    let key = self.keys.hint(Bind::Skills);
+                    let moves = format!("More {key}");
                     let r = [x, sy, 110, 25];
                     c.button(
                         r,
-                        &c.fit(&moves, BODY, 100),
+                        if c.width(BODY, &moves) <= 100 {
+                            moves.as_str()
+                        } else {
+                            "More"
+                        },
                         Action::Open(Panel::Maneuvers(0)),
                         false,
                     );
                     c.tooltip(
                         r,
-                        "All moves",
+                        format!("All moves    {key}"),
                         vec!["Melee, defense, ranged attacks, tactics and resources.".into()],
                     );
                     if planner {
@@ -1753,6 +1758,7 @@ impl Gate {
             SiteKind::Prague(prague::Visit::Passage(_) | prague::Visit::Coffin) => {
                 self.sites[i].name.into()
             }
+            SiteKind::Prague(prague::Visit::Hunt(_)) => format!("Feed on {}", self.sites[i].name),
             SiteKind::Prague(_) => format!("Talk to {}", self.sites[i].name),
             _ => format!("{}    {}", self.keys.hint(Bind::Slot12), self.sites[i].name),
         }

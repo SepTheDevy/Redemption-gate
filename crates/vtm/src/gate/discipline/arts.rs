@@ -675,6 +675,12 @@ impl Gate {
         if a.pace() == Pace::Action {
             self.spend_art_action();
         }
+        if matches!(
+            a,
+            Flame | Decay | Gnarl | Atrophy | Dust | Call | Gaze | Exorcise
+        ) {
+            self.notice_caster(&visible);
+        }
         match a.discipline().0 {
             training::ANIMALISM => return self.cast_wild(a, to, &visible),
             training::PROTEAN => return self.cast_shape(a),

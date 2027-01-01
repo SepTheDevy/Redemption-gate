@@ -210,6 +210,37 @@ fn clay_and_a_mortal_have_a_number_of_falls() {
 }
 
 #[test]
+fn a_wound_from_behind_or_to_the_casting_arm_interrupts_the_ritual() {
+    let (mut g, _) = field(
+        NEAR,
+        &[(Virstania, [60., 0., 0.]), (Gargoyle, [650., 0., 0.])],
+    );
+    g.round = 1;
+    g.units[3].engaged = false;
+    g.units[2].condition.calling = Some(3);
+    g.units[2].condition.facing = [-1., 0.];
+    land(&mut g, 0, Attack::Strike, 2);
+    assert_eq!(g.units[2].condition.calling, Some(3));
+    for location in [Location::Arm, Location::Hand] {
+        let k = Attack::Called(Delivery::Melee, location, false);
+        land(&mut g, 0, k, 0);
+        assert_eq!(g.units[2].condition.calling, Some(3));
+        land(&mut g, 0, k, 2);
+        assert_eq!(g.units[2].condition.calling, None);
+        g.units[2].condition.calling = Some(3);
+    }
+    g.units[2].condition.facing = [0., 1.];
+    land(&mut g, 0, Attack::Strike, 2);
+    assert_eq!(g.units[2].condition.calling, Some(3));
+    g.units[2].condition.facing = [1., 0.];
+    land(&mut g, 0, Attack::Strike, 0);
+    assert_eq!(g.units[2].condition.calling, Some(3));
+    land(&mut g, 0, Attack::Strike, 1);
+    assert_eq!(g.units[2].condition.calling, None);
+    assert!(logged(&g, "loses the ritual"));
+}
+
+#[test]
 fn a_guard_yields_to_its_answer() {
     // Stone in front, nothing behind.
     let (mut g, _) = met(Virstania, NEAR, [60., 0., 0.], 1);
@@ -308,6 +339,147 @@ fn a_stake_brings_an_elder_down_once_and_finds_no_hidden_heart() {
             g.guard_note(0, 2, Attack::Stake),
             Some("The heart is elsewhere.")
         );
+    }
+}
+
+#[test]
+fn a_visible_ward_is_a_walk_destination_even_without_a_pickable_floor() {
+    let (mut g, h) = met(Ardan, APART, [320., 120., 0.], 1);
+    g.phase = Phase::Player;
+    g.turn = 0;
+    g.remaining = 12. * METRE;
+    let ward = [160., 0., 0.];
+    g.units[2].condition.boss.wards = vec![ward];
+    assert_eq!(g.ward_at((300, 240)), None);
+    for (size, eye) in [
+        ((640, 480), [110., -400., 280.]),
+        ((1280, 720), [-170., 230., 450.]),
+    ] {
+        g.hud.views.look_from(eye, ward.map(f64::from), size);
+        let pixel = |x: f32| {
+            g.hud
+                .views
+                .screen([ward[0] + x * METRE, ward[1], MARK_HEIGHT])
+                .unwrap()
+        };
+        let (centre, rim, outside) = (pixel(0.), pixel(0.75), pixel(1.2));
+        assert_eq!(g.floor_at(&h, centre), Some((ward, true)));
+        assert_eq!(g.ward_at(rim), None);
+        assert_eq!(g.ward_step(ward, ward), Some("Breaks the ward"));
+        g.units[2].condition.boss.portent = Some(Portent {
+            omen: Omen::Sentinel,
+            round: 1,
+            at: [0.; 3],
+            to: ward,
+            wounds: 0,
+        });
+        assert_eq!(g.floor_at(&h, rim), Some((ward, true)));
+        assert!(g.ward_step(ward, ward).unwrap().contains("guardian"));
+        assert_eq!(g.ward_step(ward, [0.; 3]), Some("Stops short of the ward"));
+        assert_eq!(g.ward_at(outside), None);
+        g.units[2].condition.boss.portent = None;
+        g.units[2].engaged = false;
+        assert_eq!(g.ward_at(centre), None);
+        g.units[2].engaged = true;
+    }
+    let centre = g.hud.views.screen(ward).unwrap();
+    assert_eq!(g.ward_at(centre), Some(ward));
+    g.units[HERO].at = ward;
+    g.tread_wards();
+    assert_eq!(g.ward_at(centre), None);
+    assert_eq!(g.ward_step(ward, ward), None);
+}
+
+#[test]
+fn ward_guardians_are_an_opening_threat_with_a_breakable_source() {
+    for role in [Ardan, Regent] {
+        let fight = || {
+            let (mut g, h) = met(role, [[0.; 3], [0., 80., 0.]], [210., 0., 0.], 1);
+            g.campaign.party.others.push(party::Partner::serena());
+            g.turns.push(Default::default());
+            let mut u = Unit::new(73, 73, Kind::Christof, [0., -80., 0.], 0);
+            u.person = Some(Person::Serena);
+            u.engaged = true;
+            u.f = Gate::equipped_fighter(&g.campaign.sheet(2), 0);
+            g.units.insert(2, u);
+            g.hud.views.visible = vec![true; g.units.len()];
+            g.order = vec![0, 1, 2, 3];
+            g.turn = 3;
+            g.phase = Phase::Enemy;
+            g.campaign.level = Level::Ruthless;
+            (g, h)
+        };
+        let (mut g, h) = fight();
+        g.portend();
+        let p = g.units[3].condition.boss.portent.expect("warning");
+        assert_eq!(p.omen, Omen::Sentinel);
+        g.plan_pack();
+        assert_eq!(g.units[3].condition.intent, Intent::Press);
+        assert!(p.covers(p.at));
+        assert!(g.units[3].condition.boss.wards.contains(&p.to));
+        let blood = g.units[3].blood;
+        g.units[HERO].at = p.to;
+        g.tread_wards();
+        assert!(g.units[3].condition.boss.portent.is_none());
+        assert!(!g.boss_turn(&h, 3));
+        assert_eq!(blood, g.units[3].blood);
+        assert!(logged(&g, "gold ring breaks"));
+
+        assert!(
+            (1..=32).any(|seed| {
+                let (mut g, h) = fight();
+                g.rng = seed;
+                g.portend();
+                g.boss_turn(&h, 3);
+                g.units[..3].iter().any(|u| u.f.wounds > 0)
+            }),
+            "A party that stands still must risk injury"
+        );
+
+        let (mut g, h) = fight();
+        let before = g.units[3].blood;
+        let mut spent = 0;
+        for r in 1..=7 {
+            g.round = r;
+            g.portend();
+            if !matches!(r, 1 | 3) {
+                assert!(g.units[3].condition.boss.portent.is_none());
+                continue;
+            }
+            let original = g.units[3].condition.boss.clone();
+            let saved = serde_json::to_vec(&original).unwrap();
+            g.units[3].condition.boss = serde_json::from_slice(&saved).unwrap();
+            assert_eq!(g.units[3].condition.boss, original);
+            assert!(g.omen_text(3).is_some());
+            let places: Vec<_> = g.units[..3].iter().map(|u| u.at).collect();
+            for u in &mut g.units[..3] {
+                u.at[0] -= 400.;
+            }
+            assert!(!g.boss_turn(&h, 3));
+            assert!(!g.boss_turn(&h, 3));
+            spent += 1;
+            assert_eq!(g.units[3].blood, before - spent);
+            assert!(g.units[..3].iter().all(|u| u.f.wounds == 0));
+            for (u, p) in g.units[..3].iter_mut().zip(places) {
+                u.at = p;
+            }
+        }
+
+        assert_eq!(spent, 2);
+        for n in 0..6 {
+            let (mut g, h) = fight();
+            match n {
+                0 => g.campaign.level = Level::Standard,
+                1 => g.campaign.level = Level::Story,
+                2 => g.rules.surprise = Some((3, true)),
+                3 => g.units[3].blood = 1,
+                4 => g.rules.sneaking = true,
+                _ => g.turns[0].rules.grip = hold(3, false, 1),
+            }
+            g.portend();
+            assert_eq!(g.omens().count(), 0, "case {n}");
+            assert!(!g.boss_turn(&h, 3));
+        }
     }
 }
 

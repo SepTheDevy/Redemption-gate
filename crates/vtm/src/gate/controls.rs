@@ -1358,6 +1358,20 @@ impl Gate {
         }
         seen
     }
+    pub(super) fn floor_at(&self, h: &Handle, cursor: (i32, i32)) -> Option<(Pos, bool)> {
+        if let Some(ward) = self.ward_at(cursor) {
+            return Some((ward, true));
+        }
+        let layout = self.layout();
+        crate::menus::rollover::ground_under_cursor(
+            h,
+            layout.virtual_point(cursor),
+            layout.size,
+            View::Full,
+        )
+        .map(|g| (g.point.map(|v| v as f32), g.walkable))
+    }
+
     fn click(&self, h: &Handle, (x, y): (i32, i32)) -> Option<Action> {
         if let Some(a) = self.hud.hit((x, y)) {
             if self.panel == Panel::Map && a == Action::Block {
@@ -1370,11 +1384,9 @@ impl Gate {
         if self.panel != Panel::World {
             return None;
         }
-        let layout = self.layout();
-        let cursor = layout.virtual_point((x, y));
-        crate::menus::rollover::ground_under_cursor(h, cursor, layout.size, View::Full)
-            .filter(|g| g.walkable)
-            .map(|g| Action::Move(g.point.map(|v| v as f32)))
+        self.floor_at(h, (x, y))
+            .filter(|&(_, walkable)| walkable)
+            .map(|(at, _)| Action::Move(at))
     }
     /// A click after a window opened or closed waits until the player can see what it hits.
     fn pointer_event(&mut self, h: &Handle, event: vtm_platform::input::MouseEvent, shown: Panel) {

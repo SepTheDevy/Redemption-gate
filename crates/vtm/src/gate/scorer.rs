@@ -403,6 +403,20 @@ impl Gate {
         }
     }
 
+    /// Only a witness can react to a spell. A companion who takes over
+    /// the lead afterwards does not inherit the attention.
+    pub(super) fn notice_caster(&mut self, witnesses: &[usize]) {
+        if self.phase == Phase::Explore || self.round == 0 || !self.lavish() {
+            return;
+        }
+        let p = self.called(HERO);
+        for &i in witnesses {
+            if self.under_pressure(i) && !self.commanded(i) {
+                self.units[i].condition.saw_cast = Some((p, self.round));
+            }
+        }
+    }
+
     /// What it is worth to go for each hero.
     pub(super) fn rate_heroes(&self, n: usize) -> Vec<Quarry> {
         let u = &self.units[n];
@@ -421,6 +435,11 @@ impl Gate {
         );
         let duty = self.duty(n);
         let hounds = self.level().hounds();
+        let watched = u.condition.saw_cast.filter(|&(_, r)| {
+            r.saturating_add(1) >= self.round
+                && self.under_pressure(n)
+                && !duty.is_some_and(|d| d.planned)
+        });
         let mut rated: Vec<Quarry> = (0..self.team())
             .filter(|&i| self.units[i].alive())
             .map(|i| {
@@ -553,6 +572,15 @@ impl Gate {
                     } else {
                         far - reach <= stride
                     };
+                if comes
+                    && open
+                    && watched.is_some_and(|(p, _)| p == name)
+                    && !self.reeling(i)
+                    && self.tangled(i, n, kind).is_none()
+                {
+                    worth *= 1.8;
+                    won = Why::Sorcery;
+                }
                 (i, worth, won, lost, comes)
             })
             .collect();

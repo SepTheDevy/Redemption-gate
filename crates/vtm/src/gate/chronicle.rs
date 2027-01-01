@@ -804,6 +804,8 @@ pub(super) struct Story {
     pub coffin: bool,
     pub lesson: bool,
     pub fed: bool,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub hunts: BTreeMap<feeding::Citizen, feeding::Hunt>,
     pub crossed: bool,
     pub floors: BTreeMap<u8, campaign::Floor>,
 }
@@ -846,6 +848,7 @@ impl Story {
             && (self.joined || i == 6)
             && (!self.joined || self.fealty != 0)
             && (!self.fed || self.lesson)
+            && (self.hunts.is_empty() || self.lesson)
             // Whoever first comes to the haven with Serena sees her scene there
             // instead of Wilhem's.
             && (!self.coffin || self.haven || self.court.progress != Commission::Haven)
@@ -1182,6 +1185,24 @@ impl Gate {
         let P(n) = self.campaign.journey.room else {
             return false;
         };
+        // A retry can restore the moment just after the challenge. The
+        // speaker may now be facing away from the restored party leader.
+        // A deliberate second visit still starts combat without replaying
+        // the conversation or changing who has the fragment.
+        let s = &self.campaign.journey.story;
+        if self.phase == Phase::Explore
+            && let Event(k) = v
+            && match (n, k) {
+                (31, 230) => s.abbey.challenged && s.abbey.fragment == Fragment::Mercurio,
+                (35, 30) => s.chantry.challenged && !s.chantry.done,
+                _ => false,
+            }
+            && let Some(to) = (self.team()..self.units.len())
+                .find(|&j| self.units[j].key == k && self.units[j].alive())
+            && self.alert(h, Some(to))
+        {
+            return true;
+        }
         if let Event(k) = v
             && self.sites[i].name == "Vitae"
         {
@@ -1335,6 +1356,7 @@ impl Gate {
             Smith | Unorna => self.at_counter(h, v),
             Event(107) if n == 12 => self.meet_libussa(h, i),
             Keeper => self.message("The Four Stags Inn. The door leads back to Old Town."),
+            Hunt(_) => self.offer_drink(h, i),
             Vessel if n == 15 => {
                 if self.campaign.journey.story.fed {
                     return true;

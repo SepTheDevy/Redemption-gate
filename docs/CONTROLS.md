@@ -21,6 +21,8 @@ Four habits help everywhere:
 
 ## Start, save and load
 
+The Windows launcher checks for updates. Press **Update** to keep your saves on the same Windows profile without reinstalling. To move to a new PC, set up the game there first, close the game on both PCs and press **Open saves** in each launcher. Back up both **PragueSaves** folders. Copy the old folder’s contents, including subfolders, into the new one and check **Load game** before discarding either backup.
+
 Open **Redemption Gate.exe** and press **Play**. On a new installation, open **Game setup** and press **Set up & play** first. From the game menu choose **New game**, **Continue** or **Load game**. A new game moves the current autosave to **Previous**. Your own saves and the quicksave stay.
 
 - **F5** writes the quicksave, also during your turn in a fight, but not in a talk. **F8** loads it.
@@ -57,6 +59,8 @@ Turn with **Q** and **E**. Hold **Shift+Page Up** or **Shift+Page Down** to tilt
 
 Outside a fight, click a portrait or press **F1** to **F4** to lead another person. The others follow. In a fight, everyone leads their own turn, and a click on a portrait only shows that person. The chain beside a portrait makes that person wait. The button **Group** beside the portraits makes everyone follow again. When everyone follows already, it lets the leader scout alone.
 
+With **Bag**, **Character**, **Powers**, **Moves** or **Defenses** open, press **F1** to **F4** to inspect another member on the same tab. The leader and turn stay the same. These shortcuts follow your Party bindings.
+
 While exploring in real time, hold **Ctrl** and drag from open ground around the heroes who should travel together. The names inside the box show who will move. Select one hero to scout alone. **Esc** or right-click cancels the box. **Group** brings everyone back.
 
 Right-click a portrait and choose **Formation**, or press **Ctrl+G** to cycle through Trail, Wedge, Pairs and Line. Trail is the usual single file. The other shapes face the way the leader is walking. Where the party cannot fit, everyone falls into single file until the passage opens up.
@@ -78,9 +82,21 @@ In a chest, click what you want, or press **Space** for everything. Too much wei
 
 In a fight, equipping or using an item takes your action. You cannot give items to others or put them in the Storage until the fight is over. Vampires cannot use healing items, they heal with blood.
 
+### Reading a weapon
+
+Press **T** over an item to examine it. **If equipped** shows the result of putting it on. **If removed** shows the result of taking it off. Neither preview spends an action. In the Bag, **F1** through **F4** change whose gear you are looking at.
+
+On a halberd, **Strength +4 lethal** gives the base damage pool. **+1 difficulty** makes the hit harder. The attack and the damage are separate rolls. **Epic** describes the workmanship, **Prague** the origin and **3 sockets** the room for gems.
+
+The large numbers compare the same basic attack on both weapons. Under **Properties**, look for the enemy's name. In combat the breakdown uses the visible foe you selected, their wounds and distance, and the round you are on. With no visible target it uses an unhurt mortal. Outside combat it shows round one of the next fight.
+
+A property marked **2 of 5 rounds** adds one die on two rounds of a repeating cycle if you meet its condition, such as aiming for an arm. Matching dots from active gear add together.
+
+For example, **Armed melee** at five dots gives one die on every armed melee attack. If **Death Knell** adds another die to that property, you have reached the +2 equipment limit. Even **First round** cannot add a third die. The curse still costs two points of Initiative. A named gem power can still fire when you meet its trigger.
+
 ### Gems and scrolls
 
-Press **T** on a weapon or a piece of armour to see its properties and sockets. Between fights you can:
+Examine a weapon or a piece of armour between fights to work on its sockets.
 
 - Click an empty socket to choose a gem, or drag one onto it. **What changes** shows the result before you let go.
 - Click a filled socket to take the gem out.
@@ -141,6 +157,18 @@ A blow that takes more health than the victim has Stamina dazes. A vampire can t
 
 Your people never lose two turns in a row to such blows. After a lost turn, or one spent on answering a blow, the next defense is free until their own turn begins.
 
+### Wounds and reinforcements
+
+Most characters have seven wound levels. Soak can stop damage before you mark a wound. Wounds can cost dice, so a wounded enemy may be easier to hold or finish. Some creatures have different tracks. With double health, each level has two boxes.
+
+Watch the sight cones. Fighting can draw nearby allies, and gunfire carries farther than a clash of steel. Doors and distance matter. On **Ruthless**, a large party can draw a warning before a guard calls for help in round two. Hold, daze or knock down the caller to stop it. A scout or a quiet approach can avoid the warning. A lit torch can prevent a Lasombra crossbow ambush.
+
+On Ruthless, three or more party members travelling together can catch a gunner's eye from farther away. A lookout can signal nearby gunmen and roll against your Alertness to act first. You can still defend. Approach quietly, send a scout or use Auspex to deny the opening.
+
+On Ruthless, Ardan and the Tremere elder can wake a ward guardian in rounds one and three. Break the **gold ring** or move out of the **red circle** before the caster acts. A Vozhd can call a nearby hellhound. A hound you have already killed cannot answer.
+
+Virstania can call one living gargoyle through the stone of her hall. Before she acts, wound her from behind or make a called shot that wounds her arm or hand. Either breaks the ritual. If she acts before anyone in your party, you have until her turn in round two. If the ritual succeeds she spends 2 blood and the same gargoyle joins the fight with its current wounds. Clearing the hall first deprives her of help.
+
 ## Powers
 
 **K** opens Powers after the Embrace. A red drop is blood, a blue diamond Willpower and a red diamond your action. Click a power to use it. If it needs a foe, click the foe next. Only the leader can use powers.
@@ -155,7 +183,13 @@ Your people never lose two turns in a row to such blows. After a lost turn, or o
 
 **Shift+W** spends one Willpower for a sure success on your roll. Press it before you attack or defend.
 
-A vampire can drink in a fight. Get hold of a foe first with **Clinch**, **Hold** or **Tackle**. On your next turn, right-click that foe and choose **Feed**. The box asks how much to drink.
+Right-click a foe and check **Feed** before you commit. A skeleton has no blood. A full blood pool leaves no room to drink. In either case you can still earn a damaging bite.
+
+Open **Grapple and trip** and land **Clinch**, **Hold** or **Tackle**. Stay within 1 m. In the **next round**, right-click the same foe and choose **Feed**. An extra Celerity action in the current round is too soon. Choose how much to drink, up to 3 blood. **Bite to wound** deals aggravated damage and gives no blood.
+
+After Wilhem's lesson on Judith Bridge, look for people you can feed on in Old Town, the inn and Golden Lane at night. Click a person marked for feeding or use **Feed** to approach the nearest one. Each person can give blood once. You can leave without drinking. The choice shows whether anyone can see you. Witnesses warn the others in that location.
+
+Taking one or two points spares the person. Taking three hurts them and can cost one Humanity. Check the warning before you choose. Your current leader takes the blood and faces the consequences.
 
 Running effects stand beside the portraits.
 

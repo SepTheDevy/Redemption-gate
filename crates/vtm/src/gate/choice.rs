@@ -115,6 +115,7 @@ reasons! {
     Weakest = "easiest to hurt",
     Busy = "others are already on it",
     Together = "the others are on it too",
+    Sorcery = "saw this one cast a hostile power",
 
     // Stance
     Leads = "leads the attack",
@@ -129,6 +130,7 @@ reasons! {
     Lame = "a wounded leg",
     Feeding = "busy feeding",
     Veteran = "trained to cover up",
+    Outnumbered = "outnumbered at the start",
     Helpless = "cannot attack",
     Silenced = "its powers are silenced",
     Unseen = "strikes from hiding",

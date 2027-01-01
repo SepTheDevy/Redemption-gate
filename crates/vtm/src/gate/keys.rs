@@ -238,6 +238,10 @@ impl Reaction {
     }
 }
 impl Bind {
+    /// Stable portrait order in the world and on every character page.
+    pub(in crate::gate) const PEOPLE: [Self; 4] =
+        [Self::Person1, Self::Person2, Self::Person3, Self::Person4];
+
     pub fn slot(self) -> Option<usize> {
         (self as usize)
             .checked_sub(Self::Slot1 as usize)

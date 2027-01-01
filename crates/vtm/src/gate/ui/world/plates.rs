@@ -36,7 +36,28 @@ impl Gate {
     pub(in crate::gate) fn plights(&self, i: usize) -> Vec<Plight> {
         let c = &self.units[i].condition;
         let held = self.bound(i) || i < self.team() && self.rules_of(i).grip.is_some();
+        let howl = self.units[i].kind == Kind::Resident(Resident::Vozhd);
+        let ritual = self.units[i].kind == Kind::Resident(Resident::Virstania);
         [
+            (
+                c.calling.is_some(),
+                Sign::Clock,
+                if ritual {
+                    "Calling a gargoyle"
+                } else if howl {
+                    "Calling a hellhound"
+                } else {
+                    "Calling for help"
+                },
+                if ritual {
+                    "Before she acts, wound her from behind or land a wound on her arm or hand."
+                } else if howl {
+                    "Round two. Hold the Vozhd or lure it over 13 m from the hound."
+                } else {
+                    "A guard may join on round two. Hold, daze or knock down the caller."
+                },
+                "",
+            ),
             (
                 held,
                 Sign::Link,

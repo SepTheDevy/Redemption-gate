@@ -30,7 +30,7 @@ impl Level {
             }
             Self::Standard => "Foes pick good moves, work together and know when to run.",
             Self::Ruthless => {
-                "Foes find the best move, all go for one hero and may return after running."
+                "Foes focus on one hero, call for help against a large party and may return."
             }
         }
     }
@@ -128,6 +128,31 @@ impl Level {
     }
 }
 impl Gate {
+    /// Tactical responses to a large party in this fight. Count only those
+    /// the guard can actually contend with. A scout and three companions
+    /// waiting down the corridor do not make a charge.
+    pub(super) fn under_pressure(&self, who: usize) -> bool {
+        if self.team() < 3 || !self.lavish() {
+            return false;
+        }
+        let u = &self.units[who];
+        if !u.speaks() || u.condition.nerve.adrift || u.condition.blinded > 0 {
+            return false;
+        }
+        let nearby = (0..self.team())
+            .filter(|&i| {
+                let v = &self.units[i];
+                v.alive()
+                    && v.wild().shelter.is_none()
+                    && !v.thought().shelter()
+                    && super::distance(u.at, v.at) <= 12. * super::METRE
+                    && self.lane(who, i).is_none_or(|l| l.foe < 4)
+            })
+            .count();
+        let group = self.duty(who).map_or(0, |d| usize::from(d.strong));
+        nearby >= 3 && nearby > group && self.standing().take(nearby).count() < nearby
+    }
+
     /// Does a hero fight here without friends?
     pub(super) fn alone(&self) -> bool {
         self.team() == 1

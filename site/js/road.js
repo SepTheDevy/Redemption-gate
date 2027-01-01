@@ -8,6 +8,7 @@ const STATES = { done: "Done", part: "Partly done", todo: "Not started" };
 function gallery(panel) {
   const plates = $(".preview-plates", panel), figures = $$("figure", plates);
   const caption = $(".preview-caption", panel), picks = $(".preview-picks", panel);
+  const edition = $(".preview-edition", panel);
   let current = 0;
   const buttons = figures.map(({ dataset: { name, icon: sign } }, n) =>
     el("button", { onclick: () => choose(n) }, icon(sign), name));
@@ -44,6 +45,7 @@ function gallery(panel) {
   function choose(n) {
     current = n;
     const figure = figures[n], image = $("img", figure);
+    edition.textContent = "Screenshot from " + figure.dataset.shotVersion;
     buttons.forEach((one, k) => one.setAttribute("aria-pressed", String(n === k)));
     frame.style.setProperty("--shape", image.getAttribute("width") / image.getAttribute("height"));
     expand.replaceChildren(image.cloneNode(), el("span", null, icon("eye"), "Enlarge"));
@@ -141,7 +143,9 @@ export default function road(app) {
     $$("button", line).forEach((one, k) => (k === n ? one.setAttribute("aria-current", "true") : one.removeAttribute("aria-current")));
     story.replaceChildren(el("p.note", null, date), el("h3.plainword", null, title), el("ul.gems", null, lines.map((text) => el("li", null, text))));
     if (title === `Version ${data.version} is out`) story.append(el("p", null, el("a.link", { href: "#download" }, $("meta[name=gate-version]") ? "Read the full changelog" : "Get the Windows release")));
-    if (title.startsWith("Version 1.2.0 ")) story.append(el("p", null, el("a.link", { href: "#roadmap/preview" }, "See the 1.2 screenshots")));
+    if (title.startsWith("Version 1.2.0 ") || title.startsWith("Version 1.4.0 ")) {
+      story.append(el("p", null, el("a.link", { href: "#roadmap/preview" }, "See the 1.4 and 1.2 screenshots")));
+    }
     story.scrollTop = 0;
     if (phone()) line.scrollTo({ left: line.children[n].offsetLeft, behavior: app.quiet ? "auto" : "smooth" });
   }

@@ -96,7 +96,11 @@ impl Gate {
         } else {
             ("Strike", Attack::Strike)
         };
-        let mode = if removing { "Off" } else { "On" };
+        let mode = if removing {
+            "If removed"
+        } else {
+            "If equipped"
+        };
         let dice = Self::untargeted(after, attack).attack_pool(attack);
         let damage = attack.base_damage(after);
         let soak = after.soak(vtm_game::rpg::dark_ages::Damage::Lethal, 0, false);
@@ -856,18 +860,23 @@ impl Gate {
                         RIM
                     },
                 );
-                c.emblem(assigned.icon(), [x + 12, 440 + down, 34, 34], 1.2, SILVER);
-                c.center(
-                    x + 68,
-                    462 + down,
-                    &self.keys.name([Bind::Belt1, Bind::Belt2, Bind::Belt3][k]),
-                    IVORY,
-                    BODY,
-                );
+                let key = self.keys.name([Bind::Belt1, Bind::Belt2, Bind::Belt3][k]);
+                let font = if c.width(BODY, &key) <= 56 {
+                    BODY
+                } else {
+                    SMALL
+                };
+                if c.width(font, &key) <= 56 {
+                    c.emblem(assigned.icon(), [x + 4, 442 + down, 30, 30], 1.2, SILVER);
+                    c.center(x + 64, 462 + down, &key, IVORY, font);
+                } else {
+                    c.emblem(assigned.icon(), [x + 37, 437 + down, 22, 22], 1.2, SILVER);
+                    c.center(x + 48, 474 + down, &c.fit(&key, SMALL, 86), IVORY, SMALL);
+                }
                 c.tooltip(
                     r,
                     assigned.name(),
-                    vec![format!("Assign {} here", i.name())],
+                    vec![format!("Assign {} here", i.name()), key],
                 );
             }
             let act = if i.is_stone() || i.is_scroll() {

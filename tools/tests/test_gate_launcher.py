@@ -53,6 +53,16 @@ class GateDesktopTests(unittest.TestCase):
             data = files[path].replace(b"\r\n", b"\n")
             self.assertEqual(hashlib.sha256(data).hexdigest()[:8], version, path)
 
+    def test_launcher_version_labels_leave_the_screenshot_gallery_intact(self):
+        # The launcher replaces the text of every [data-edition] on startup.
+        # A figure with that attribute would lose its image and caption.
+        page = desktop.front_page((desktop.SITE / "index.html").read_bytes(), "1.4.0")
+        gallery = page.decode().split('class="preview-plates"', 1)[1].split('</div>', 1)[0]
+        self.assertNotIn("data-edition", gallery)
+        versions = re.findall(r'<figure [^>]*data-shot-version="([0-9.]+)"', gallery)
+        expected = [Path(name).stem.rsplit("-", 1)[-1] for name in desktop.PREVIEWS]
+        self.assertCountEqual(versions, expected)
+
     def test_offline_bindings(self):
         guide = (desktop.DOCS / "CONTROLS.md").read_text(encoding="utf-8")
         rows = desktop.controls(guide)

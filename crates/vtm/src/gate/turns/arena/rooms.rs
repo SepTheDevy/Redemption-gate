@@ -74,6 +74,7 @@ impl Stage {
         let mut whim = Whim(seed ^ 0x524f_4f4d);
         let first = whim.below(self.starts.len());
         let side = whim.below(9) as f32 * 20. - 80.;
+        let mut met = Vec::new();
         for i in 0..self.starts.len() {
             let mut c = self.starts[(first + i) % self.starts.len()].clone();
             c.level = self.level;
@@ -88,23 +89,29 @@ impl Stage {
                 company::gear(&mut c, sets);
                 assert!(c.valid(), "{} with {sets:?}", self.encounter.id);
             }
+            if self.torch {
+                if c.bag.count(Item::Torch) == 0 {
+                    c.bag.add(Item::Torch, 1);
+                }
+                c.bag.lit = true;
+            }
             for side in [side, 0.] {
                 let (mut g, h) = self.walk_in(c.clone(), seed, side, &mut |_| ());
                 if self.met(&g) {
-                    if self.torch {
-                        let bag = &mut g.campaign.bag;
-                        if bag.count(Item::Torch) == 0 {
-                            bag.add(Item::Torch, 1);
-                        }
-                        bag.lit = true;
-                    }
                     g.hud.views.visible = vec![true; g.units.len()];
                     g.blood_bar();
                     return (g, h);
                 }
+                let group = joined(&g);
+                if !met.contains(&group) {
+                    met.push(group);
+                }
             }
         }
-        panic!("{} never meets its group alone", self.encounter.id);
+        panic!(
+            "{} expected {:?} on {:?}, met {met:?}",
+            self.encounter.id, self.encounter.foes, self.level
+        );
     }
 
     /// Walk from the entrance to the group and save on the way. Whoever
@@ -289,31 +296,48 @@ impl Stage {
             self.files = s.install.take().zip(s.clips.take());
             s.running = None;
         }
-        let (install, mut clips) = self.files.take().unwrap();
-        let mut g = Gate::enter_campaign(seed, c, None);
-        g.resume = turn;
-        let mut r = game::rehearsal_unseen(&install, self.scene.clone());
-        // Weapons in hand have ids of their own, so the count of things is no free id.
-        let next_guid = r.world.start_ids(1).next;
-        g.prepare_unseen(&mut r, &install);
-        let mut rand = SharedRand::new(66);
-        game::level_start_motions(&install, &mut r, &mut clips, &mut rand, false);
-        let h = Handle(crate::live::Live::new(Default::default()));
-        {
-            let mut s = h.st();
-            s.next_guid = next_guid;
-            s.install = Some(install);
-            s.running = Some(r);
-            s.clips = Some(clips);
-            s.rand = Some(rand);
-        }
-        // Without this every wall is glass: enemies see, meet and aim through it.
-        h.open_rpg();
-        h.refresh_sight();
-        g.settle_bodies(&h);
+        let (g, h) = load_scene(
+            self.files.take().unwrap(),
+            self.scene.clone(),
+            c,
+            turn,
+            seed,
+        );
         self.live = Some(h.clone());
         (g, h)
     }
+}
+
+fn load_scene(
+    files: Files,
+    scene: World,
+    c: Campaign,
+    turn: Option<resume::Quick>,
+    seed: u64,
+) -> (Gate, Handle) {
+    let (install, mut clips) = files;
+    let mut g = Gate::enter_campaign(seed, c, None);
+    g.resume = turn;
+    let mut r = game::rehearsal_unseen(&install, scene);
+    // Weapons in hand have ids of their own, so the count of things is no free id.
+    let next_guid = r.world.start_ids(1).next;
+    g.prepare_unseen(&mut r, &install);
+    let mut rand = SharedRand::new(66);
+    game::level_start_motions(&install, &mut r, &mut clips, &mut rand, false);
+    let h = Handle(crate::live::Live::new(Default::default()));
+    {
+        let mut s = h.st();
+        s.next_guid = next_guid;
+        s.install = Some(install);
+        s.running = Some(r);
+        s.clips = Some(clips);
+        s.rand = Some(rand);
+    }
+    // Without this every wall is glass: enemies see, meet and aim through it.
+    h.open_rpg();
+    h.refresh_sight();
+    g.settle_bodies(&h);
+    (g, h)
 }
 
 /// The party on the doorstep, before anybody has seen it.

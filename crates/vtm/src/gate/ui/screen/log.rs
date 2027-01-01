@@ -167,21 +167,32 @@ fn fold<'a>(p: &Paint<'_, '_>, e: &'a Entry, room: f32) -> (Vec<Piece<'a>>, bool
     let mut out: Vec<Piece<'a>> = Vec::with_capacity(12);
     let (mut x, mut row) = (0., 0);
     for (n, w) in e.words.iter().enumerate() {
-        let ink = ink(e, n);
+        let style = ink(e, n);
         let whole = w.who.is_some();
         let parts = w.text.split_inclusive(if whole { '\u{0}' } else { ' ' });
         for text in parts {
             let bare = text.trim_end();
             // Where the piece is glued to the one before, both move together.
-            let wide = p.wide(text, ink);
-            if x + p.wide(bare, ink) > room && x > 0. && !glued(bare) {
+            let wide = p.wide(text, style);
+            if x + p.wide(bare, style) > room && x > 0. && !glued(bare) {
                 if row + 1 == ROWS {
                     let last = p.wide(" ...", plain(SIZE, DIM));
-                    while out
-                        .last()
-                        .is_some_and(|k| k.row == row && k.x + k.wide + last > room)
+                    while let Some(k) = out.last_mut()
+                        && k.row == row
+                        && k.x + k.wide + last > room
                     {
-                        out.pop();
+                        // Plain text on this row was merged for kerning.
+                        // Make room for the ellipsis one word at a time,
+                        // keeping clickable names intact.
+                        if e.words[k.word].who.is_none()
+                            && let Some((head, _)) = k.text.trim_end().rsplit_once(' ')
+                            && !head.trim_end().is_empty()
+                        {
+                            k.text = head.trim_end();
+                            k.wide = p.wide(k.text, ink(e, k.word));
+                        } else {
+                            out.pop();
+                        }
                     }
                     return (out, true);
                 }
@@ -196,7 +207,7 @@ fn fold<'a>(p: &Paint<'_, '_>, e: &'a Entry, room: f32) -> (Vec<Piece<'a>>, bool
                 let from = k.text.as_ptr() as usize - w.text.as_ptr() as usize;
                 let to = text.as_ptr() as usize - w.text.as_ptr() as usize + text.len();
                 k.text = &w.text[from..to];
-                k.wide = p.wide(k.text, ink);
+                k.wide = p.wide(k.text, style);
                 x = k.x + k.wide;
             } else {
                 out.push(Piece {

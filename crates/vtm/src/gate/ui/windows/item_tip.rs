@@ -26,6 +26,7 @@ struct Asked {
     long: bool,
     /// Fight, turns and a walk change what is possible.
     state: [bool; 3],
+    clock: (u32, u32),
 }
 
 /// "Christof's bag"
@@ -84,6 +85,7 @@ impl Gate {
             key,
             long,
             state: [self.fighting(), self.rules.stepping, self.walk.is_some()],
+            clock: (self.campaign.rounds, self.round),
         };
         if let Some(t) = &*self.items.told.borrow()
             && t.ask == ask
@@ -128,9 +130,29 @@ impl Gate {
         tip.place = self.place_of(grid, &cell);
         match cell.piece {
             Some(p) => {
+                if p.stats[0].is_some()
+                    && let Some((f, a, target)) =
+                        fit.and_then(|fit| fit.with_item(self, &cell, mine))
+                    && !(f.weapon == Weapon::Feral
+                        && matches!(slot, Some(Slot::Main | Slot::Off | Slot::Ranged)))
+                {
+                    tip.rows
+                        .push(Row::Text(kinds::attack_note(f, a, self.round, target)));
+                }
                 tip.rows.extend(self.doubles(who, &p));
-                let set: Vec<Item> = p.stones.into_iter().flatten().collect();
-                tip.rows.extend(self.style_rows(who, &set, long));
+                if !long && crowded(&p) {
+                    let key = self.keys.name(Bind::Examine);
+                    let how = if key.is_empty() {
+                        "Right-click".into()
+                    } else {
+                        key
+                    };
+                    tip.rows
+                        .push(Row::Key(how, "Examine powers and gem sets".into()));
+                } else {
+                    let set: Vec<Item> = p.stones.into_iter().flatten().collect();
+                    tip.rows.extend(self.style_rows(who, &set, long));
+                }
             }
             None => tip.rows.extend(self.style_rows(who, &[cell.item], long)),
         }
@@ -235,7 +257,7 @@ impl Gate {
     }
     /// The ways of fighting that the colours of these stones wake: what each
     /// does, how many are worn and how many it takes.
-    fn style_rows(&self, who: Person, of: &[Item], long: bool) -> Vec<Row> {
+    pub(super) fn style_rows(&self, who: Person, of: &[Item], long: bool) -> Vec<Row> {
         let Some(bag) = self.campaign.bag_of(who) else {
             return vec![];
         };
@@ -427,8 +449,12 @@ pub(super) fn big(s: Slot, f: &Figures) -> Vec<Row> {
     let row =
         |n: usize, label: &str| Row::Big(kinds::figure(f[n]), String::new(), label.to_owned());
     match s {
-        Slot::Main if f[2] > 0. => vec![row(0, "dice to hit"), row(1, "damage"), row(2, "parry")],
-        Slot::Main | Slot::Ranged => vec![row(0, "dice to hit"), row(1, "damage")],
+        Slot::Main if f[2] > 0. => vec![
+            row(0, "dice to hit"),
+            row(1, "damage pool"),
+            row(2, "parry"),
+        ],
+        Slot::Main | Slot::Ranged => vec![row(0, "dice to hit"), row(1, "damage pool")],
         Slot::Off => vec![row(3, "dice to block")],
         Slot::Body => vec![row(5, "soak, lethal"), row(6, "soak, bashing")],
         _ => vec![],
@@ -486,16 +512,32 @@ fn stones(f: Family, have: u8, of: u8) -> String {
         None => format!("{have} of {of} {name}s"),
     }
 }
-/// Properties, curse, sockets. Every name comes with what it does.
+// On a full piece, the set rules and triggered powers alone can take a
+// screen. Leave the long explanations to the scrollable Examine card.
+fn crowded(p: &Piece) -> bool {
+    let gems = p.stones.iter().flatten().count();
+    gems >= 3 || (gems == 2 && p.stats.iter().flatten().count() >= 4)
+}
+
+/// Properties, curse, sockets. Every name comes with what it does in full.
 fn workmanship(p: &Piece, long: bool) -> Vec<String> {
     let mut lines = Vec::new();
     for l in p.stats.iter().flatten() {
         let (name, gain) = (kinds::name(l.stat), kinds::gain(l.stat, 1));
-        let often = kinds::often(l.rank).to_ascii_lowercase();
-        lines.push(format!("{name} {gain}, {often}"));
+        if l.rank >= 5 && !long {
+            lines.push(format!("{name} {gain}"));
+        } else {
+            let often = kinds::often(l.rank).to_ascii_lowercase();
+            lines.push(format!("{name} {gain}, {often}"));
+        }
     }
     if long && p.stats.iter().flatten().any(|l| l.rank < 5) {
-        lines.push("Ranks of the same property on equipped items add up.".into());
+        lines.push(
+            "Matching dots add up. Five give a bonus every round the condition holds.".into(),
+        );
+    }
+    if long && p.stats[0].is_some() {
+        lines.push(kinds::LIMITS.into());
     }
     if let Some(c) = p.curse {
         let (why, stat, cost) = c.price();
@@ -504,18 +546,27 @@ fn workmanship(p: &Piece, long: bool) -> Vec<String> {
             "Curse of {why}: {name} {}",
             kinds::gain(stat, cost)
         ));
-        if long && let Some(first) = p.stats[0] {
+        if let Some(first) = p.stats[0] {
             let (name, gain) = (kinds::name(first.stat), kinds::gain(first.stat, 1));
-            lines.push(format!("The curse gives {name} {gain} more, always."));
+            lines.push(format!("Extra {name} {gain} whenever it applies."));
         }
     }
-    for r in p.inscription().into_iter().chain(p.bond()) {
-        lines.push(power(r));
-    }
     let set: Vec<Item> = p.stones.into_iter().flatten().collect();
-    for &gem in &set {
-        lines.push(format!("{}: {}.", gem.name(), kinds::plain(gem.note())));
-        lines.extend(p.setting(gem).map(power));
+    let own = p.inscription().into_iter().chain(p.bond());
+    if !long && crowded(p) {
+        let gems: Vec<_> = set.iter().map(|g| g.name()).collect();
+        lines.push(format!("Gems: {}", gems.join(", ")));
+        let rules = own.chain(set.iter().filter_map(|&gem| p.setting(gem)));
+        let names: Vec<_> = rules.map(|r| r.gift.name()).collect();
+        if !names.is_empty() {
+            lines.push(format!("Powers: {}", names.join(", ")));
+        }
+    } else {
+        lines.extend(own.map(power));
+        for &gem in &set {
+            lines.push(format!("{}: {}.", gem.name(), kinds::plain(gem.note())));
+            lines.extend(p.setting(gem).map(power));
+        }
     }
     for f in Family::ALL.into_iter().filter(|&f| p.linked(f)) {
         let (name, gain) = (kinds::name(f.link()), kinds::gain(f.link(), 1));

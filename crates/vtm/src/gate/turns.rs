@@ -1,8 +1,17 @@
 //! Initiative, activation, reactions, and the impact point of attack animations.
 use super::*;
 use choice::{Act, Ask, Pick, Why};
+mod alarm;
 mod motions;
 mod stones;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Opening {
+    Ambush,
+    /// A visible sentry can win the first place in initiative, never a free shot.
+    Watch,
+}
+
 /// Ends the note of a blow that waits for an answer.
 pub(super) const ASKS: &str = "Defend or keep your action.";
 #[cfg(test)]
@@ -109,7 +118,9 @@ impl Gate {
         self.raise_alarm(h, opener, None)
     }
 
-    fn roll_ambush(&mut self, who: usize, to: usize) {
+    fn roll_opening(&mut self, who: usize, to: usize, opening: Opening) {
+        let surprise = opening == Opening::Ambush;
+        let title = if surprise { "Ambush" } else { "On watch" };
         let f = self.units[who].f;
         let difficulty = f.trial(6);
         let a = self.action_roll(who, f.active(tactics::STEALTH), difficulty);
@@ -125,7 +136,7 @@ impl Gate {
         let watch = self.profile(to).pool_for(per + alert, false);
         let d = self.action_roll(to, watch, 6);
         let result = if a.successes >= d.successes {
-            let free = a.successes > d.successes;
+            let free = surprise && a.successes > d.successes;
             if who == HERO {
                 self.rules.surprise = Some((to, free));
             } else {
@@ -144,11 +155,13 @@ impl Gate {
                     "The foe acts first. You may defend."
                 }
             }
-        } else {
+        } else if surprise {
             "Ambush failed. Normal initiative."
+        } else {
+            "You spotted the gunner. Normal initiative."
         };
         self.opposed(
-            "Ambush",
+            title,
             (
                 who,
                 &a,
@@ -166,9 +179,10 @@ impl Gate {
                 ),
             ),
             match a.successes.cmp(&d.successes) {
-                std::cmp::Ordering::Greater => "Surprised",
-                std::cmp::Ordering::Equal => "Acts first",
-                std::cmp::Ordering::Less => "Ambush failed",
+                std::cmp::Ordering::Greater if surprise => "Surprised",
+                std::cmp::Ordering::Greater | std::cmp::Ordering::Equal => "Acts first",
+                std::cmp::Ordering::Less if surprise => "Ambush failed",
+                std::cmp::Ordering::Less => "Spotted",
             },
             result,
         );
@@ -177,7 +191,7 @@ impl Gate {
             dice::action(&d, 6)
         ));
         self.trace(format!(
-            "Ambush   {}   /   {result}",
+            "{title}   {}   /   {result}",
             dice::action(&a, difficulty)
         ));
     }
@@ -210,7 +224,7 @@ impl Gate {
             }
             let d = distance(at, u.at);
             let delta = [at[0] - u.at[0], at[1] - u.at[1]];
-            if !u.detects_at(delta, d, self.rules.sneaking, self.silence()) {
+            if d > self.watch_range(u, delta) {
                 continue;
             }
             if !self.map.sight(h, at, u.at) {
@@ -261,30 +275,26 @@ impl Gate {
             self.challenge(h);
             return true;
         }
-        let first = group.clone();
-        let tree = tree.unwrap();
-        for (i, u) in self.units.iter().enumerate().skip(self.team()) {
-            if u.kind == Kind::Resident(Resident::Allatius)
-                || u.kind.neutral()
-                || u.engaged
-                || !u.alive()
-                || first.contains(&i)
-                || tree.cost[u.cell] == u32::MAX
-            {
-                continue;
-            }
-            if first.iter().any(|&a| {
-                distance(self.units[a].at, u.at) < 325. && self.map.sight(h, self.units[a].at, u.at)
-            }) {
-                group.push(i);
-            }
-        }
-        let journey = &self.campaign.journey;
-        group.retain(|&i| !journey.scene_waiting(self.units[i].key));
-
+        // A speaker reserved for a story scene cannot give the alarm
+        // by proxy. The scripts above still see the original approach.
+        group.retain(|&i| !self.campaign.journey.scene_waiting(self.units[i].key));
         if group.is_empty() || opener.is_some_and(|i| !group.contains(&i)) {
             return false;
         }
+        let first = group.clone();
+        let lookout = if start && opener.is_none() && !scout {
+            self.ready_gunner(&first)
+        } else {
+            None
+        };
+        let tree = tree.unwrap();
+        self.alert_neighbours(
+            h,
+            &tree,
+            &mut group,
+            start && (scout || self.rules.sneaking),
+            lookout,
+        );
         if start {
             self.stop(h);
             self.save(false);
@@ -324,18 +334,33 @@ impl Gate {
         self.break_wall(h, &group);
         self.engage_group(h, at, &group, start);
         if start {
+            let opening = if let Some(i) = ambusher {
+                Some((i, Opening::Ambush))
+            } else if opener.is_none() && !scout {
+                self.set_watch(&first)
+                    .map(|i| (i, Opening::Ambush))
+                    .or_else(|| lookout.map(|i| (i, Opening::Watch)))
+            } else {
+                None
+            };
             if let Some(i) = opener {
                 self.target = Some(i);
             } else {
                 self.choose(h);
             }
-            let hidden = std::mem::take(&mut self.rules.sneaking);
+            let hidden = self.rules.sneaking;
             self.units[HERO].condition.powers.hidden = false;
-            if let Some(i) = ambusher {
+            if let Some((i, opening)) = opening {
                 if !self.units[i].unseen() {
                     self.target = Some(i);
                 }
-                self.roll_ambush(i, HERO);
+                if opening == Opening::Watch {
+                    self.log(format!(
+                        "{} covers the approach. Sneak, scout or use Auspex to avoid the lookout.",
+                        self.units[i].name()
+                    ));
+                }
+                self.roll_opening(i, HERO, opening);
                 for &foe in &group {
                     let u = &mut self.units[foe];
                     u.condition.face(u.at, at);
@@ -346,7 +371,7 @@ impl Gate {
                 && !spotted
                 && (scout || !self.units[to].spots(at))
             {
-                self.roll_ambush(HERO, to);
+                self.roll_opening(HERO, to, Opening::Ambush);
                 for (i, u) in self
                     .units
                     .iter_mut()
@@ -361,6 +386,10 @@ impl Gate {
             }
             self.sample_cover(h);
             self.round_start();
+            self.rules.sneaking = false;
+            if !hidden && !scout && self.rules.ambusher().is_none() {
+                self.warn_of_help(h);
+            }
             if let Some((to, k)) = opener.zip(action) {
                 self.rules.opening = Some((to, k));
                 self.log(format!(
@@ -446,46 +475,6 @@ impl Gate {
             }
         }
     }
-    // A report can travel around a crate, but not through a locked door
-    // or to another floor. Test from the muzzle, not the party leader.
-    fn report_gunfire(&mut self, h: &Handle, who: usize) {
-        if self.order.is_empty() || self.phase == Phase::Explore {
-            return;
-        }
-        let at = self.units[who].at;
-        if self.silence() && distance(at, self.hero().at) <= 7. * METRE {
-            return;
-        }
-        let mut group = Vec::new();
-        let mut paths = None;
-        for (i, u) in self.units.iter().enumerate().skip(self.team()) {
-            if u.engaged
-                || !u.alive()
-                || u.kind.neutral()
-                || self.campaign.journey.scene_waiting(u.key)
-                || u.kind == Kind::Resident(Resident::Allatius)
-            {
-                continue;
-            }
-            let d = distance(at, u.at);
-            if d > 8. * METRE || (at[2] - u.at[2]).abs() > 2. * METRE {
-                continue;
-            }
-            let tree = paths.get_or_insert_with(|| self.map.tree(at));
-            let Some(path) = self.map.route(tree, at, u.at) else {
-                continue;
-            };
-            let clear = self.map.sight(h, at, u.at);
-            let budget = if clear { 8. } else { 4. } * METRE;
-            if nav::length(at, &path) <= budget {
-                group.push(i);
-            }
-        }
-        if !group.is_empty() {
-            self.log(format!("Gunfire heard by {} nearby.", group.len()));
-            self.engage_group(h, at, &group, false);
-        }
-    }
     /// A drawn spear anywhere in the company slows every foe without one.
     pub(super) fn outreached(&self, i: usize) -> bool {
         let spear = |u: &Unit| u.attack_weapon() == Weapon::Spear;
@@ -519,6 +508,9 @@ impl Gate {
         self.armed = None;
         self.sprint = false;
         self.round += 1;
+        if self.round > 2 {
+            self.interrupt_calls();
+        }
         for t in &mut self.turns {
             t.reset()
         }
@@ -1394,6 +1386,7 @@ impl Gate {
             return;
         }
         let who = self.current();
+        self.answer_call(h, who);
         if self.rules.suppression == Some(who) {
             self.rules.suppression = None;
             if !self.can_hit(h, HERO, who, Attack::Suppress)
@@ -1615,6 +1608,24 @@ impl Gate {
             Some(Why::Hurt)
         } else if trained && threatened {
             Some(Why::Danger)
+        } else if self.round == 1
+            && foe.boss().is_none()
+            && self.under_pressure(to)
+            && foe.condition.intent != Intent::Flee
+            && (threatened
+                || odds::blow(
+                    attacker,
+                    self.defending(HERO, to, Defense::None),
+                    kind,
+                    None,
+                )
+                .harm
+                    >= f32::from(foe.f.boxes(2)))
+        {
+            // An outnumbered guard can spend the opening action on full
+            // defense. Further blocks use the normal dwindling pool. On
+            // later rounds keep an action to fight back.
+            Some(Why::Outnumbered)
         } else {
             None
         };
@@ -1717,6 +1728,11 @@ impl Gate {
     }
 
     pub(super) fn swing(&mut self, h: &Handle, who: usize, to: usize, kind: Attack) {
+        let quiet_opener = self
+            .rules
+            .ambusher()
+            .is_some_and(|(i, free)| i == who && free)
+            || (who < self.team() && self.hooded(who));
         self.strike_from_shadows(who);
         self.break_mask(who);
         self.break_truce(who, to);
@@ -1743,6 +1759,8 @@ impl Gate {
         }
         if kind.fire().is_some() || kind.launcher() {
             self.report_gunfire(h, who);
+        } else if !quiet_opener {
+            self.report_clash(h, who, to, kind);
         }
         let id = self.units[who].id;
         let (from, at) = (self.units[who].at, self.units[to].at);
@@ -2463,6 +2481,16 @@ impl Gate {
                     && matches!(kind, Attack::Tackle | Attack::Clinch | Attack::Hold)
                 {
                     self.units[who].condition.bite_foe = Some(to);
+                    if who == HERO
+                        && self.hero().f.vampire
+                        && self.units[to].available_blood() > 0
+                        && self.settings.taste.hints
+                        && !self.hint_learned("feed")
+                    {
+                        self.log(format!(
+                            "Next round, stay within 1 m. Right-click {name} and choose Feed."
+                        ));
+                    }
                 }
                 // The blow that fells a boss who rises costs blood alone.
                 if s.lost > 0
@@ -2611,6 +2639,7 @@ impl Gate {
             return;
         }
         self.settle_bites(h);
+        self.interrupt_calls();
         let (mut boss, mut looted) = (false, false);
         // The dead who crumble with their master can stand before him in the
         // list, so it is gone through twice.
@@ -2625,6 +2654,8 @@ impl Gate {
                 && matches!(self.campaign.journey.room, prague::Room::Place(_))
                 && mortis::body(u.kind);
             u.engaged = false;
+            u.condition.saw_cast = None;
+            u.condition.calling = None;
             // Fire and blasts reach the unseen. Death shows the body.
             u.condition.powers.veil = false;
             // An action bought with Celerity is not owed by the fallen.

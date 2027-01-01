@@ -2,6 +2,196 @@ use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+mod prague_hunts;
+
+/// Replay a particular row from fights.csv and keep the order of the rolls.
+#[test]
+#[ignore = "VTM_ROOMS, VTM_DATA and VTM_AI_SEED select an encounter and a row"]
+fn trace_a_fight() {
+    let rows = std::env::var("VTM_AI_SEED").unwrap();
+    assert!(!std::env::var("VTM_ROOMS").unwrap().is_empty());
+    each(|e| {
+        let mut stage = Stage::open(e);
+        stage.level = level(std::env::var("VTM_AI_LEVEL").ok().as_deref());
+        for row in rows.split(',') {
+            let (skill, n) = row.split_once('-').unwrap();
+            let skill = match skill {
+                "new" => Skill::New,
+                "average" => Skill::Average,
+                "expert" => Skill::Expert,
+                _ => panic!("skill {skill}"),
+            };
+            let mut first = true;
+            let mut log = Vec::new();
+            let mut out = String::new();
+            observed(&mut stage, skill, n.parse().unwrap(), None, |g| {
+                use std::fmt::Write;
+                if first {
+                    for &i in &g.order {
+                        let u = &g.units[i];
+                        writeln!(
+                            out,
+                            "{} {} {:?} range {:.1}m facing {:?} cover {} score {} pressure {}",
+                            u.key,
+                            u.name(),
+                            u.at,
+                            distance(u.at, g.hero().at) / METRE,
+                            u.condition.facing,
+                            u.condition.cover,
+                            u.score,
+                            i >= g.team() && g.under_pressure(i)
+                        )
+                        .unwrap();
+                    }
+                    first = false;
+                }
+                if g.history != log {
+                    let new = (0..=g.history.len())
+                        .find(|&n| log.starts_with(&g.history[n..]))
+                        .unwrap();
+                    for line in g.history[..new].iter().rev() {
+                        writeln!(out, "{} {} {:?}: {}", g.round, g.turn, g.phase, line).unwrap();
+                    }
+                    log.clone_from(&g.history);
+                }
+            });
+            println!("--- {} {row}\n{out}", e.id);
+        }
+    });
+}
+
+#[test]
+#[ignore = "Checks the original rooms with VTM_DATA"]
+fn saving_a_warning_keeps_the_same_ally_or_ward() {
+    each(|e| {
+        if !matches!(
+            e.id,
+            "ardan" | "regent" | "lasombra" | "vysehrad" | "vozhd-temple" | "virstania"
+        ) {
+            return;
+        }
+        let name = format!("gate-call-{}-{}.json", std::process::id(), e.id);
+        let file = std::env::temp_dir().join(name);
+        let mut stage = Stage::open(e);
+        stage.level = Level::Ruthless;
+        let warnings = |g: &Gate| {
+            let calls = g
+                .units
+                .iter()
+                .filter_map(|u| Some((u.key, g.units[u.condition.calling?].key)))
+                .collect::<Vec<_>>();
+            let wards = g
+                .omens()
+                .filter(|(_, p)| p.omen == boss::Omen::Sentinel)
+                .map(|(i, p)| (g.units[i].key, p.at, p.to))
+                .collect::<Vec<_>>();
+            (calls, wards)
+        };
+        let mut saved = None;
+        for n in 0..=6 {
+            watch(&mut stage, n, &mut |g| {
+                if saved.is_none() && g.can_save_turn() {
+                    let found = warnings(g);
+                    if !found.0.is_empty() || !found.1.is_empty() {
+                        g.write_turn(&file).unwrap();
+                        saved = Some(found);
+                    }
+                }
+            });
+            if saved.is_some() {
+                break;
+            }
+        }
+        let expected = saved.unwrap_or_else(|| panic!("{} had no warning on a hero turn", e.id));
+        // Keep the playable turn for a HUD or manual counterplay check.
+        // Use the same opt-in directory as a_loaded_turn_is_the_saved_one.
+        if let Some(keep) = place("VTM_AI_KEEP") {
+            std::fs::create_dir_all(&keep).unwrap();
+            std::fs::copy(&file, keep.join(format!("{}-warning.json", e.id))).unwrap();
+        }
+        let (c, turn) = resume::read_slot(&file).unwrap();
+        let (mut g, h) = stage.load_turn(c, turn, seed(77));
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!(warnings(&g), expected, "{}", e.id);
+        if e.id == "virstania" {
+            let i = g.units.iter().position(|u| u.key == 162).unwrap();
+            let j = g.units[i].condition.calling.unwrap();
+            let at = g.units[j].at;
+            assert_eq!(g.units[j].kind, Kind::Resident(Resident::Gargoyle));
+            let key = g.units[j].key;
+            let n = g.units.len();
+            let before = g.units[i].blood;
+            g.round = 2;
+            g.answer_call(&h, i);
+            assert_ne!(g.units[j].at, at);
+            assert!(g.units[j].engaged);
+            assert_eq!(g.units[i].blood, before - 2);
+            // The new position must survive a second load with the very
+            // same actor and a single place in initiative.
+            let arrived = g.units[j].at;
+            g.write_turn(&file).unwrap();
+            let (c, turn) = resume::read_slot(&file).unwrap();
+            let (again, _) = stage.load_turn(c, turn, seed(79));
+            std::fs::remove_file(&file).unwrap();
+            let j = again.units.iter().position(|u| u.key == key).unwrap();
+            assert_eq!(again.units.len(), n);
+            assert_eq!(again.units[j].at, arrived);
+            assert_eq!(again.order.iter().filter(|&&k| k == j).count(), 1);
+        }
+        for (key, _, _) in expected.1 {
+            let i = g.units.iter().position(|u| u.key == key).unwrap();
+            let before = g.units[i].blood;
+            g.boss_turn(&h, i);
+            assert_eq!(
+                g.units[i].blood,
+                before - 1,
+                "{} could not reach its marked ground",
+                e.id
+            );
+        }
+    });
+}
+
+#[test]
+#[ignore = "Checks the original rooms with VTM_DATA"]
+fn guards_in_earshot() {
+    each(|e| {
+        if !matches!(
+            e.id,
+            "teutonic" | "lasombra" | "crossbow" | "vysehrad" | "vozhd-temple" | "virstania"
+        ) {
+            return;
+        }
+        let mut stage = Stage::open(e);
+        stage.level = Level::Ruthless;
+        let (g, _) = stage.begin(seed(1));
+        let mut calls = g.units.iter().filter_map(|u| {
+            let guard = &g.units[u.condition.calling?];
+            assert!(u.engaged && !guard.engaged);
+            if u.kind == Kind::Resident(Resident::Vozhd) {
+                assert_eq!(guard.kind, Kind::Resident(Resident::Hellhound));
+            } else {
+                assert_eq!(u.faction(), guard.faction());
+            }
+            Some((u.key, guard.key))
+        });
+        let expected = match e.id {
+            "lasombra" => Some((99, 77)),
+            "vysehrad" => Some((231, 185)),
+            "vozhd-temple" => Some((82, 107)),
+            "virstania" => Some((162, 166)),
+            _ => None,
+        };
+        assert_eq!(calls.next(), expected, "{}", e.id);
+        assert_eq!(calls.next(), None);
+        if expected.is_some() {
+            stage.level = Level::Standard;
+            let (g, _) = stage.begin(seed(1));
+            assert!(g.units.iter().all(|u| u.condition.calling.is_none()));
+        }
+    });
+}
+
 /// Every listed fight, or only those named in `VTM_ROOMS`, on three threads.
 fn each(f: impl Fn(&'static Encounter) + Sync) {
     let only = std::env::var("VTM_ROOMS").unwrap_or_default();

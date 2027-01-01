@@ -379,6 +379,45 @@ fn a_face_changes_the_person_and_nothing_else() {
     }
 }
 #[test]
+fn party_keys_inspect_every_tab_without_changing_the_turn() {
+    use crate::gate::ui::window::{DEFENSES, MOVES, POWERS};
+    for start in ["world", "world fight"] {
+        let mut t = Table::with(start, Fill::Full, |_| {});
+        opened(&mut t);
+        let all = t.g.members();
+        assert_eq!(all.len(), 4);
+        let before = (lead(&t), t.g.turn, t.g.phase, t.g.ui.windows.place(HERE));
+        for page in [BAG, SHEET, POWERS, MOVES, DEFENSES] {
+            t.click(Id::Page(HERE, page));
+            for (key, &person) in [Dik::F1, Dik::F2, Dik::F3, Dik::F4].into_iter().zip(&all) {
+                t.key(key);
+                t.frame();
+                assert_eq!(shown(&t), person, "{start}, page {page}, {key:?}");
+                assert_eq!(t.g.ui.windows.get(HERE).map(|w| w.page), Some(page));
+                assert_eq!(
+                    (lead(&t), t.g.turn, t.g.phase, t.g.ui.windows.place(HERE)),
+                    before
+                );
+            }
+        }
+    }
+}
+#[test]
+fn bag_uses_the_players_rebound_party_key() {
+    use crate::gate::keys::Bind;
+    let mut t = world(Fill::Full, |_| {});
+    t.g.keys.listen = Some((Bind::Person2, 0));
+    t.g.try_key(Dik::F6, true);
+    assert_eq!(t.g.keys.lookup(Dik::F6), Some(Bind::Person2));
+    let before = shown(&t);
+    t.key(Dik::F2);
+    t.frame();
+    assert_eq!(shown(&t), before);
+    t.key(Dik::F6);
+    t.frame();
+    assert_eq!(shown(&t), t.g.members()[1]);
+}
+#[test]
 fn the_tabs_and_the_cross() {
     let mut t = world(Fill::Plain, |_| {});
     t.over(Id::Close(HERE));
@@ -880,11 +919,18 @@ fn the_menu_names_every_operation() {
 #[test]
 fn the_game_goes_on_beside_the_window() {
     let mut t = world(Fill::Full, |_| {});
+    let first = lead(&t);
     let second = t.g.members()[1];
     t.key(Dik::F2);
     t.frame();
-    assert_eq!((lead(&t), shown(&t)), (second, second));
+    assert_eq!((lead(&t), shown(&t)), (first, second));
     assert!(is_open(&t) && t.g.world_runs());
+    t.key(Dik::ESCAPE);
+    t.frame();
+    assert!(!is_open(&t));
+    t.key(Dik::F2);
+    t.frame();
+    assert_eq!(lead(&t), second);
 
     let mut t = Table::duel();
     opened(&mut t);

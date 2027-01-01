@@ -1,4 +1,26 @@
 use super::*;
+
+#[test]
+fn confronting_a_challenged_boss_after_a_retry_starts_the_fight() {
+    for (room, key, foe) in [(31, 230, Resident::Mercurio), (35, 30, Resident::Ardan)] {
+        let (mut g, h) = pack::tests::field([[0.; 3], [-60., 0., 0.]], &[(foe, [160., 0., 0.])]);
+        g.campaign.journey.room = P(room);
+        g.campaign.journey.story.abbey.unlocked = true;
+        g.campaign.journey.story.abbey.challenged = true;
+        g.campaign.journey.story.chantry.challenged = true;
+        g.phase = Phase::Explore;
+        g.order.clear();
+        g.round = 0;
+        g.units[2].key = key;
+        g.units[2].engaged = false;
+        g.units[2].condition.facing = [1., 0.];
+        assert!(g.chronicle_visit(&h, 0, Event(key)));
+        assert!(g.units[2].engaged && g.order.contains(&2));
+        assert!(g.story.talk.is_none());
+        assert_eq!(g.campaign.journey.story.abbey.fragment, Fragment::Mercurio);
+    }
+}
+
 /// Check the overlay indices against the installed data. A shifted NSD offset
 /// can otherwise put the right stat block on a prop, or assign the wrong XP.
 fn original_cast(rooms: impl IntoIterator<Item = u8>) -> usize {

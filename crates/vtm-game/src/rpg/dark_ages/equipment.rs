@@ -57,6 +57,15 @@ impl Default for Kit {
         Self::EMPTY
     }
 }
+/// How a property on an equipped item affects the attack being inspected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Contribution {
+    Counts,
+    AtLimit,
+    OffRound,
+    Condition,
+}
+
 impl Kit {
     pub const EMPTY: Self = Self {
         ranks: [0; Edge::ALL.len()],
@@ -87,6 +96,9 @@ impl Kit {
     pub fn active(beat: u8, stat: Edge, rank: u8) -> bool {
         (beat % 5 * 2 + (stat as u8) % 5) % 5 < rank
     }
+    fn amount(self, stat: Edge, n: i8) -> i8 {
+        n / 5 + n.signum() * i8::from(Self::active(self.beat, stat, n.unsigned_abs() % 5))
+    }
     pub fn value(self, stat: Edge) -> i8 {
         let mut book = ();
         let mut t = Tally::new(&mut book);
@@ -111,12 +123,9 @@ impl Kit {
             if !on {
                 continue;
             }
-            let amount = |n: i8| {
-                n / 5 + n.signum() * i8::from(Self::active(self.beat, stat, n.unsigned_abs() % 5))
-            };
             let (more, less) = (
-                amount(self.ranks[stat as usize]),
-                amount(self.costs[stat as usize]),
+                self.amount(stat, self.ranks[stat as usize]),
+                self.amount(stat, self.costs[stat as usize]),
             );
             gain = gain.saturating_add(more);
             cost = cost.saturating_add(less);
@@ -135,58 +144,90 @@ impl Kit {
         other: (i8, i8),
         t: &mut Tally<L>,
     ) {
+        self.sum(other, self.attack_checks(k, f).as_ref(), 2, t);
+    }
+
+    // Attribute the capped pool in roll order. Matching dots are pooled
+    // first. Count this particular line only if its dots add a die on this
+    // beat. The curse's five extra dots stay on the item for that test.
+    pub(super) fn contribution(
+        self,
+        k: Attack,
+        f: Fighter,
+        mut gain: i8,
+        stat: Edge,
+        rank: u8,
+    ) -> Option<Contribution> {
+        for &(edge, applies) in self.attack_checks(k, f).as_ref() {
+            let pips = self.ranks[edge as usize];
+            let dice = self.amount(edge, pips);
+            if edge == stat {
+                let without = self.amount(edge, (pips - rank.min(5) as i8).max(0));
+                return Some(if !applies {
+                    Contribution::Condition
+                } else if dice == without {
+                    Contribution::OffRound
+                } else if gain.saturating_add(without) >= 2 {
+                    Contribution::AtLimit
+                } else {
+                    Contribution::Counts
+                });
+            }
+            if applies {
+                gain = gain.saturating_add(dice);
+            }
+        }
+        None
+    }
+
+    fn attack_checks(self, k: Attack, f: Fighter) -> impl AsRef<[(Edge, bool)]> {
         use Attack as A;
         use Edge::*;
         let zone = k.aimed().map(|(_, z, _)| z);
         let unarmed = k.unarmed(f.weapon);
-        self.sum(
-            other,
-            &[
-                (Blade, !k.ranged() && !unarmed),
-                (Bow, k.bow()),
-                (Gun, k.fire().is_some()),
-                (Single, k.fire().is_some_and(|s| s.mode == Mode::Single)),
-                (
-                    Burst,
-                    k.fire().is_some_and(|s| s.mode != Mode::Single) || k == A::Suppress,
-                ),
-                (Body, zone == Some(Location::Body) && !k.bypass()),
-                (Skull, k.hits_helmet()),
-                (Heart, zone == Some(Location::Heart)),
-                (Limb, matches!(zone, Some(Location::Hand | Location::Arm))),
-                (Knee, zone == Some(Location::Leg)),
-                (Gap, k.bypass()),
-                (Called, zone.is_some_and(|z| z != Location::Body)),
-                (Throw, k.ranged() && !k.bow() && k.fire().is_none()),
-                (Sweep, k == A::Sweep),
-                (Clinch, matches!(k, A::Clinch | A::Hold | A::Tackle)),
-                (Disarm, k == A::Disarm),
-                (Great, k == A::Great),
-                (Counter, k == A::Riposte),
-                (Fists, unarmed && !k.ranged()),
-                (Feed, matches!(k, A::Bite | A::Feed(_))),
-                (Claws, f.weapon == Weapon::Feral && !k.ranged()),
-                (Follow, f.mods.step >= 2),
-                (Close, self.near),
-                (Far, self.far && k.ranged()),
-                (Ambush, self.surprise),
-                (Opening, self.first),
-                (Quarry, self.enemy_hurt),
-                (Fresh, !self.enemy_hurt),
-                (Reprisal, f.wounds > 0),
-                (Last, f.wounds * 2 >= f.health()),
-                (Vigor, f.wounds == 0),
-                (Covered, k.ranged() && f.mods.cover > 0),
-                (Sighted, k.ranged() && self.aimed),
-                (Maul, self.enemy_prone),
-                (Hunter, self.enemy_vampire),
-                (Tackle, k == A::Tackle),
-                (Kick, k == A::Kick),
-                (Pressure, k == A::Hold),
-            ],
-            2,
-            t,
-        );
+        [
+            (Blade, !k.ranged() && !unarmed),
+            (Bow, k.bow()),
+            (Gun, k.fire().is_some()),
+            (Single, k.fire().is_some_and(|s| s.mode == Mode::Single)),
+            (
+                Burst,
+                k.fire().is_some_and(|s| s.mode != Mode::Single) || k == A::Suppress,
+            ),
+            (Body, zone == Some(Location::Body) && !k.bypass()),
+            (Skull, k.hits_helmet()),
+            (Heart, zone == Some(Location::Heart)),
+            (Limb, matches!(zone, Some(Location::Hand | Location::Arm))),
+            (Knee, zone == Some(Location::Leg)),
+            (Gap, k.bypass()),
+            (Called, zone.is_some_and(|z| z != Location::Body)),
+            (Throw, k.ranged() && !k.bow() && k.fire().is_none()),
+            (Sweep, k == A::Sweep),
+            (Clinch, matches!(k, A::Clinch | A::Hold | A::Tackle)),
+            (Disarm, k == A::Disarm),
+            (Great, k == A::Great),
+            (Counter, k == A::Riposte),
+            (Fists, unarmed && !k.ranged()),
+            (Feed, matches!(k, A::Bite | A::Feed(_))),
+            (Claws, f.weapon == Weapon::Feral && !k.ranged()),
+            (Follow, f.mods.step >= 2),
+            (Close, self.near),
+            (Far, self.far && k.ranged()),
+            (Ambush, self.surprise),
+            (Opening, self.first),
+            (Quarry, self.enemy_hurt),
+            (Fresh, !self.enemy_hurt),
+            (Reprisal, f.wounds > 0),
+            (Last, f.wounds * 2 >= f.health()),
+            (Vigor, f.wounds == 0),
+            (Covered, k.ranged() && f.mods.cover > 0),
+            (Sighted, k.ranged() && self.aimed),
+            (Maul, self.enemy_prone),
+            (Hunter, self.enemy_vampire),
+            (Tackle, k == A::Tackle),
+            (Kick, k == A::Kick),
+            (Pressure, k == A::Hold),
+        ]
     }
     pub(super) fn defend<L: Ledger>(
         self,

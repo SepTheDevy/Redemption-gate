@@ -42,11 +42,6 @@ pub(super) const KNOWN: &[Known] = &[
     fault("world*", "1280x960", "Open is small, 63 x 18"),
     // Long names.
     lettering(
-        "context*",
-        ALL,
-        r#""Teutonic hammer guard" leaves its frame"#,
-    ),
-    lettering(
         "world reaction",
         ALL,
         r#""Teutonic hammer guard" is shortened"#,
@@ -58,39 +53,6 @@ pub(super) const KNOWN: &[Known] = &[
     lettering("log", ALL, r#""Teutonic hammer guard 3" is shortened"#),
     // Lit although there is no search to clear.
     fault("answers in keys", "1280x720", "ClearKeys gives no answer"),
-    // The card of the chest lies over its name in the world.
-    lettering(
-        "card on world*",
-        "1280x720",
-        r#""Chest" is partly painted over"#,
-    ),
-    lettering(
-        "card on world*",
-        "1280x720",
-        r#""Reliquary beneath the altar" is partly painted over"#,
-    ),
-    // The line below the piece on the bench holds one row. The card of
-    // that line shows the whole text.
-    fault(
-        "bench Dagger",
-        "1280x720",
-        r#""Strength + 1 lethal. Piercing 2 in melee. Parry at 5. Against a held foe it ignores armour." is shortened"#,
-    ),
-    fault(
-        "bench Shield",
-        "1280x720",
-        r#""Attackers without firearms face +1 difficulty. Doesn't stack with a sword. Parries with a free hand." is shortened"#,
-    ),
-    fault(
-        "bench Spear",
-        "1280x720",
-        r#""Strength + 2 lethal, +3 two-handed. Piercing 2. Foes: -2 initiative, -1 die to hit you in melee. Delay: strike the first foe that comes within reach, before it strikes." is shortened"#,
-    ),
-    lettering(
-        "bench Sword",
-        "1280x720",
-        r#""Strength + 2 lethal, +3 two-handed. +1 difficulty to hit you in melee." is shortened"#,
-    ),
 ];
 
 fn same(pattern: &str, window: &str) -> bool {

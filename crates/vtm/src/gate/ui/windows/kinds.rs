@@ -103,8 +103,7 @@ pub fn gain(stat: Edge, n: i8) -> String {
     use Edge::*;
     match stat {
         Stride => format!("{n:+} m"),
-        Quick | Light | Heavy | Shear | HeavyBlow | Return | Arrow | Fangs | Crossfire
-        | KillShot => format!("{n:+}"),
+        Quick | Shear => format!("{n:+}"),
         _ if n.abs() == 1 => format!("{n:+} die"),
         _ => format!("{n:+} dice"),
     }
@@ -113,6 +112,11 @@ pub fn gain(stat: Edge, n: i8) -> String {
 pub fn name(stat: Edge) -> &'static str {
     match stat {
         Edge::Stride => "Movement",
+        Edge::Limb => "Aim at arm or hand",
+        Edge::Quarry => "Against wounded foes",
+        Edge::Fresh => "Against unhurt foes",
+        Edge::Opening => "Round 1 attacks",
+        Edge::FirstGuard => "Round 1 defenses",
         _ => stat.label(),
     }
 }
@@ -124,8 +128,43 @@ pub fn often(rank: u8) -> &'static str {
         2 => "2 of 5 rounds",
         3 => "3 of 5 rounds",
         4 => "4 of 5 rounds",
-        _ => "Always",
+        _ => "Whenever it applies",
     }
+}
+/// Workmanship, socket benefits and curses resolve on the same ledger.
+pub(in crate::gate) const LIMITS: &str =
+    "Gear adds up to 2 dice to an attack or defense, 1 to damage or soak. Costs still apply.";
+
+/// A specific roll, with bonuses pooled from the entire outfit. Keep costs
+/// separate from the overflow so a curse never looks like a free bonus.
+pub(super) fn attack_note(f: Fighter, attack: Attack, round: u32, target: &str) -> String {
+    let mut parts = Vec::new();
+    let total = f.attack_gear_in(attack, &mut parts);
+    let lost = parts
+        .iter()
+        .filter(|p| p.name == "Gear limit" && p.n < 0.)
+        .map(|p| -p.n as i32)
+        .sum::<i32>();
+    let name = if attack.bow() {
+        "Bow"
+    } else if attack.fire().is_some() {
+        "Shot"
+    } else {
+        "Strike"
+    };
+    let when = if round == 0 {
+        "Next fight, round 1".to_owned()
+    } else {
+        format!("Round {round}")
+    };
+    let mut text = format!("{when} · {name} against {target}. Gear {total:+} to hit");
+    if lost > 0 {
+        text.push_str(&format!(" ({lost} over the limit)"));
+    } else if total == 2 {
+        text.push_str(" (at the limit)");
+    }
+    text.push('.');
+    text
 }
 /// A figure without needless zeros.
 pub fn figure(v: f32) -> String {

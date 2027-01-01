@@ -405,7 +405,10 @@ impl Gate {
 
     fn gang_up(&mut self, able: &[usize], near: &Near) -> Option<Idea> {
         let led = able.iter().any(|&i| self.units[i].leads());
-        if self.first_steps() || self.crowd() < 2 || able.len() < 3 && !led {
+        if self.first_steps()
+            || self.crowd() < 2
+            || able.len() < 3 && !led && !able.iter().any(|&i| self.under_pressure(i))
+        {
             return None;
         }
         let mut pairs: Vec<Vec<Part>> = self
@@ -444,6 +447,16 @@ impl Gate {
             })
             .collect();
         if shots.is_empty() || front.is_empty() {
+            return None;
+        }
+        // An isolated pair cannot afford to spend its first round waiting
+        // for a charge that is already inside striking distance.
+        if self.round == 1
+            && front.len() == 1
+            && self.under_pressure(front[0])
+            && self.nearest_hero(self.units[front[0]].at)
+                <= self.reach(front[0]) + self.walk_metres(front[0]) * METRE
+        {
             return None;
         }
         let aimed = front.iter().any(|&i| self.under_aim(self.units[i].at));

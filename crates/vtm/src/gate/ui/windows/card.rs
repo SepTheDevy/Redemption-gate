@@ -13,7 +13,7 @@ pub struct Card {
     pub grid: Grid,
     pub key: spot::Key,
     /// Which state of the bags `shown` belongs to.
-    made: Option<u32>,
+    made: Option<(u32, u32, u32)>,
     pub shown: Shown,
 }
 /// What the card says, with finished words.
@@ -26,11 +26,18 @@ pub struct Shown {
     /// Who has it on, or in whose hands it lies.
     pub owner: Option<Person>,
     pub place: String,
+    /// Origin and total capacity, including sockets that are full.
+    pub origin: Option<String>,
     /// Large numbers: value and label.
     pub big: Vec<(String, String)>,
     pub does: String,
     pub lore: &'static str,
     pub traits: Vec<Trait>,
+    /// What actually counts on an ordinary attack with the item equipped.
+    pub attack: Option<String>,
+    /// What the damage pool in the header would actually roll.
+    pub roll: Option<String>,
+    pub removing: bool,
     /// Why the properties do not count now.
     pub idle: Option<&'static str>,
     pub curse: Option<(String, String)>,
@@ -39,6 +46,8 @@ pub struct Shown {
     pub sockets: Vec<Socket>,
     /// Two jewels of one family.
     pub links: Vec<String>,
+    /// Full set thresholds, including the colours worn elsewhere.
+    pub sets: Vec<String>,
     /// What would change for the person shown.
     pub changes: Vec<Row>,
     pub weight: String,
@@ -47,6 +56,7 @@ pub struct Shown {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trait {
     pub name: &'static str,
+    pub contribution: Option<vtm_game::rpg::dark_ages::Contribution>,
     /// Out of five.
     pub rank: u8,
     pub gain: String,
@@ -57,6 +67,7 @@ pub struct Socket {
     pub gem: Option<Item>,
     pub name: String,
     pub does: String,
+    pub trigger: Option<(String, String)>,
 }
 
 impl Card {
@@ -92,7 +103,8 @@ impl Gate {
             self.items.card = None;
         }
         let Some(card) = &self.items.card else { return };
-        if card.made == Some(self.items.turn) {
+        let stamp = (self.items.turn, self.campaign.rounds, self.round);
+        if card.made == Some(stamp) {
             return;
         }
         let key = card.key;
@@ -105,7 +117,7 @@ impl Gate {
         self.items.card = shown.map(|shown| Card {
             grid,
             key,
-            made: Some(self.items.turn),
+            made: Some(stamp),
             shown,
         });
     }
@@ -123,10 +135,15 @@ impl Gate {
         };
         // Worn things are shown with the numbers of whoever wears them.
         let who = owner.filter(|_| cell.worn).or(self.items.who)?;
-        let fit = Fitting::new(&self.campaign, who);
-        let (tried, figures) = fit.map_or((None, None), |f| {
-            super::item_tip::figures_of(self, &f, &cell, owner == Some(who))
-        });
+        let fit = Fitting::new(&self.campaign, who)?;
+        let mine = owner == Some(who);
+        let (mut tried, figures) = super::item_tip::figures_of(self, &fit, &cell, mine);
+        let removing = mine && cell.worn;
+        if removing {
+            tried = fit
+                .without_item(self, &cell)
+                .map(|t| super::item_tip::levelled(self, &fit, t));
+        }
         let slot = cell.item.slot().zip(figures);
         let large = slot.map_or(vec![], |(s, f)| big(s, &f));
         let tip = super::item_tip::facts(cell.item, cell.n, None, None, true);
@@ -145,10 +162,31 @@ impl Gate {
             owner,
             place: self.place_of(grid, &cell),
             big: large.into_iter().filter_map(part).collect(),
+            roll: slot.and_then(|(slot, f)| {
+                if !matches!(slot, Slot::Main | Slot::Ranged) || f[0] == 0. || f[1] == 0. {
+                    return None;
+                }
+                let hard = f[12] as u8;
+                let dice = (f[1] - f[10]).max(0.) as u8;
+                let dice = if dice == 1 {
+                    "1 damage die".into()
+                } else {
+                    format!("{dice} damage dice")
+                };
+                let sure = match f[10] as u8 {
+                    0 => String::new(),
+                    1 => " and 1 automatic success".to_owned(),
+                    n => format!(" and {n} automatic successes"),
+                };
+                Some(format!(
+                    "Base difficulty {hard} to hit. One net success gives {dice}{sure} before soak."
+                ))
+            }),
             does: self
                 .gear_rule(cell.item, cell.piece)
                 .unwrap_or_else(|| cell.item.description(true).to_owned()),
             lore: "",
+            removing,
             changes: tried
                 .iter()
                 .flat_map(|t| t.changes().map(compare))
@@ -162,15 +200,48 @@ impl Gate {
         };
         if let Some(p) = cell.piece {
             self.workshop(&mut shown, p, owner);
+            let gems: Vec<_> = p.stones.into_iter().flatten().collect();
+            shown.sets = self
+                .style_rows(who, &gems, true)
+                .into_iter()
+                .filter_map(|row| match row {
+                    Row::Text(text) => Some(text),
+                    _ => None,
+                })
+                .collect();
+            if !shown.traits.is_empty()
+                && let Some((f, a, target)) = fit.with_item(self, &cell, mine)
+            {
+                if f.weapon == Weapon::Feral
+                    && matches!(
+                        cell.item.slot(),
+                        Some(Slot::Main | Slot::Off | Slot::Ranged)
+                    )
+                {
+                    shown.idle = Some("Weapons do not count in beast form.");
+                } else {
+                    shown.attack = Some(kinds::attack_note(f, a, self.round, target));
+                    for (line, row) in p.stats.iter().flatten().zip(&mut shown.traits) {
+                        row.contribution = f.attack_property(a, line.stat, line.rank);
+                    }
+                }
+            }
         }
         Some(shown)
     }
     /// Properties, curse and sockets of one own piece.
     fn workshop(&self, shown: &mut Shown, p: Piece, owner: Option<Person>) {
+        let district = p.district.label();
+        shown.origin = Some(match p.slots {
+            0 => format!("{district} · No sockets"),
+            1 => format!("{district} · 1 socket"),
+            n => format!("{district} · {n} sockets"),
+        });
         let all = p.stats.iter().flatten();
         shown.traits = all
             .map(|l| Trait {
                 name: kinds::name(l.stat),
+                contribution: None,
                 rank: l.rank,
                 gain: kinds::gain(l.stat, 1),
                 often: kinds::often(l.rank),
@@ -184,10 +255,12 @@ impl Gate {
         };
         shown.curse = p.curse.map(|c| {
             let (why, stat, cost) = c.price();
-            let cost = format!("{} {}, always", kinds::name(stat), kinds::gain(stat, cost));
+            let cost = format!("{} {}", kinds::name(stat), kinds::gain(stat, cost));
             let gift = p.stats[0].map(|l| (kinds::name(l.stat), kinds::gain(l.stat, 1)));
             let text = match gift {
-                Some((name, gain)) => format!("{cost}. In return {name} {gain}, always."),
+                Some((name, gain)) => {
+                    format!("Extra {name} {gain} every round it applies. {cost} while active.")
+                }
                 None => cost,
             };
             (format!("Curse of {why}"), text)
@@ -207,16 +280,12 @@ impl Gate {
             },
             Some(gem) => {
                 let family = gem.cut().map_or("Gem", |c| c.family.name());
-                let mut does = format!("{family}. {}.", kinds::plain(gem.note()));
-                if let Some(r) = p.setting(gem) {
-                    let (name, cue) = (r.gift.name(), r.cue.label());
-                    let gift = kinds::plain(r.gift.effect());
-                    does += &format!(" {name}. {cue}: {gift}.");
-                }
+                let does = format!("{family}. {}.", kinds::plain(gem.note()));
                 Socket {
                     gem: Some(gem),
                     name: gem.name().into(),
                     does,
+                    trigger: p.setting(gem).map(rule),
                 }
             }
         };

@@ -258,8 +258,8 @@ fn sign(room: Room, s: &Site) -> Sign {
         SiteKind::Prague(v) if merchant(room, v) => Sign::Merchant,
         _ if s.container || s.name == "Chest" => Sign::Chest,
         SiteKind::Prague(
-            Sire | Mentor | Scholar | Vessel | Anezka | Knights | Stranger | Keeper | Guards
-            | Archbishop,
+            Sire | Mentor | Scholar | Vessel | Hunt(_) | Anezka | Knights | Stranger | Keeper
+            | Guards | Archbishop,
         ) => Sign::Person,
         SiteKind::Prague(Passage(_)) => Sign::Exit,
         SiteKind::Prague(Event(_)) => by_name(s.name),

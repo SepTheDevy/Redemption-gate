@@ -51,7 +51,16 @@ impl Mind<'_> {
     pub(super) fn walk_length(&self, to: Pos) -> Option<f32> {
         let (g, at) = (self.g, self.g.hero().at);
         let tree = self.paths.get_or_init(|| g.map.tree(at));
-        Some(nav::length(at, &g.map.route(tree, at, to)?))
+        let route = g.map.route(tree, at, to)?;
+        // The ground preview shortens the route at a held doorway. If
+        // already there, choose another action instead of clicking a ward
+        // behind the blocker and forcing the test driver to rescue the turn.
+        if let Some((_, short)) = g.barred(at, &route, Goal::Ground)
+            && short.last().is_none_or(|&b| distance(at, b) < 0.25)
+        {
+            return None;
+        }
+        Some(nav::length(at, &route))
     }
 
     /// The nearest ring of a boss who hides behind them.

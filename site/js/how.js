@@ -1,9 +1,14 @@
 // How it plays: the round as a line of turns, the screen with its garnets, and the odds.
 import { $, $$, el, icon, phone, short } from "./kit.js";
 
-// Wins in a hundred fights on Story, Standard and Ruthless, from the simulator.
+// Version 1.4.0, 100 seeds per encounter. Each strategy starts fresh in 53 encounters, including 20 boss fights.
 const LEVELS = ["Story", "Standard", "Ruthless"];
-const WINS = [["New to the game", [96, 94, 89]], ["Average", [98, 97, 95]], ["Expert", [99, 98, 97]], ["New, against a boss", [96, 94, 87]]];
+const WINS = [
+  ["New to the game", [5077, 4922, 4567], 5300],
+  ["Average", [5189, 5108, 4948], 5300],
+  ["Expert", [5228, 5146, 5085], 5300],
+  ["New, against a boss", [1930, 1868, 1687], 2000],
+];
 const STEPS = [["world", "Walk"], ["strike", "Fight"], ["play", "You act"], ["parry", "They act"], ["scroll", "Rest"]];
 
 export default function how(app) {
@@ -63,7 +68,9 @@ export default function how(app) {
   const score = el("p.score", { role: "status" });
   odds.append(el("div.switches", null, levels, whos, score), gems);
   function count() {
-    const won = WINS[who][1][level];
+    const [, victories, total] = WINS[who];
+    const won = Math.round(victories[level] * 100 / total);
+    score.title = victories[level] + " wins in " + total + " simulations";
     $$("button", levels).forEach((one, n) => one.setAttribute("aria-pressed", String(n === level)));
     $$("button", whos).forEach((one, n) => one.setAttribute("aria-pressed", String(n === who)));
     $$("i", gems).forEach((one, n) => one.classList.toggle("won", n < won));

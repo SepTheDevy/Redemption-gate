@@ -86,12 +86,32 @@ impl Page for Own {
             _ => vec![],
         }
     }
+    fn press(&self, g: &Gate, _: &mut view::State, k: Dik, _: Mods) -> Option<Vec<Does>> {
+        let key = g.keys.lookup(k)?;
+        let n = Bind::PEOPLE.iter().position(|&b| b == key)?;
+        // Never pass a missing portrait through to world focus or recenter.
+        if g.ui.carry.is_some() || g.ui.focus.is_some() {
+            return Some(vec![]);
+        }
+        Some(
+            g.members()
+                .get(n)
+                .map_or_else(Vec::new, |&who| vec![Does::Order(Order::Look(who))]),
+        )
+    }
     fn tip(&self, g: &Gate, s: &view::State, id: Id, _: bool) -> Option<Tip> {
         let who = Self::face(g, id)?;
         let shown = who == s.windows.frame.who;
+        let shortcut = g
+            .members()
+            .iter()
+            .position(|&p| p == who)
+            .and_then(|i| Bind::PEOPLE.get(i))
+            .map_or_else(String::new, |&b| g.keys.name(b));
         Some(Tip {
             title: who.name().into(),
             kind: if shown { "Shown here" } else { "Click to show" }.into(),
+            foot: shortcut,
             ..Tip::default()
         })
     }

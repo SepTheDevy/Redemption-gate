@@ -135,6 +135,7 @@ pub(super) enum Visit {
     Mentor,
     Scholar,
     Vessel,
+    Hunt(feeding::Citizen),
     Anezka,
     Knights,
     Stranger,
@@ -150,7 +151,8 @@ impl Visit {
     fn stand(self, world: &World) -> Option<Pos> {
         let key = match self {
             Self::Vessel => return Some([476., -297., 8.]),
-            Self::Passage(_)
+            Self::Hunt(_)
+            | Self::Passage(_)
             | Self::Event(_)
             | Self::Sword
             | Self::Door(_)
@@ -963,6 +965,7 @@ impl Gate {
                     || v == Visit::Sire && j.vitae.is_some_and(|v| v.accepted),
             });
         }
+        self.street_vessels(r);
     }
 
     // The map and the near-object prompt must change on the same visit.

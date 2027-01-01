@@ -231,7 +231,13 @@ impl Piece {
         }
     }
 
+    pub(super) fn curse_terms(self) -> Option<String> {
+        let (_, tag, cost) = self.curse?.price();
+        let first = self.stats[0]?.stat;
+        Some(format!("+1 {}  /  {cost} {}", first.label(), tag.label()))
+    }
     pub(super) fn lines(self) -> Vec<String> {
+        use ui::windows::kinds;
         let mut lines = vec![format!(
             "{}  /  {}  /  {}",
             self.grade(),
@@ -251,19 +257,20 @@ impl Piece {
             lines.push(format!("{lead}{} / {}", rule.kind(), rule.text()));
         }
         for line in self.stats.iter().flatten() {
-            lines.push(format!("{}   {}/5", line.stat.label(), line.rank));
-        }
-        if let Some(c) = self.curse {
-            let (why, tag, cost) = c.price();
             lines.push(format!(
-                "Curse of {why}   /   +1 first stat, {cost} {}",
-                tag.label()
+                "{} {}   /   {}",
+                kinds::name(line.stat),
+                kinds::gain(line.stat, 1),
+                kinds::often(line.rank)
             ));
         }
+        if let Some((c, terms)) = self.curse.zip(self.curse_terms()) {
+            lines.push(format!("Curse of {}   /   {terms}", c.price().0));
+        }
         for g in self.stones.into_iter().flatten() {
-            lines.push(format!("{}  /  {}", g.name(), g.note()));
+            lines.push(format!("{} passive  /  {}", g.name(), g.note()));
             if let Some(r) = self.setting(g) {
-                lines.push(r.text());
+                lines.push(format!("Trigger  /  {}", r.text()));
             }
         }
         lines

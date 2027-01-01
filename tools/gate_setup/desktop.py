@@ -10,7 +10,10 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 HERE = Path(__file__).parent
 SITE = HERE.parents[1] / "site"
 DOCS = HERE.parents[1] / "docs"
-PREVIEWS = ("launcher-1.2.png", "menu-vienna-1.2.jpg", "bag-1.2.jpg", "boots-1.2.jpg")
+PREVIEWS = (
+    "patrol-1.4.png", "feeding-1.4.png", "hunt-1.4.png", "halberd-1.4.png",
+    "launcher-1.2.png", "menu-vienna-1.2.jpg", "bag-1.2.jpg", "boots-1.2.jpg",
+)
 WEBVIEW = (
     "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/1.0.3537.50/"
     "microsoft.web.webview2.1.0.3537.50.nupkg",

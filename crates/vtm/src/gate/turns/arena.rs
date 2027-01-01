@@ -92,6 +92,16 @@ fn fight(stage: &mut rooms::Stage, skill: Skill, n: u32) -> measure::Fight {
 /// With `frame`, the milliseconds of one drawn frame, the fight runs at the
 /// pace of the real game and through all it does in a frame.
 fn paced(stage: &mut rooms::Stage, skill: Skill, n: u32, frame: Option<u32>) -> measure::Fight {
+    observed(stage, skill, n, frame, |_| {})
+}
+
+fn observed(
+    stage: &mut rooms::Stage,
+    skill: Skill,
+    n: u32,
+    frame: Option<u32>,
+    mut see: impl FnMut(&Gate),
+) -> measure::Fight {
     let (mut g, h) = stage.begin(seed(n));
     let fights = g.campaign.level().fights;
     let mut habits = player::Habits::new(seed(n), skill);
@@ -102,6 +112,7 @@ fn paced(stage: &mut rooms::Stage, skill: Skill, n: u32, frame: Option<u32>) -> 
     let mut left = 100 * STEPS;
     while left > 0 {
         redraw(&mut g, &h);
+        see(&g);
         if let Some(e) = over(&g, fights) {
             end = e;
             break;
@@ -386,6 +397,17 @@ fn hard_fights_also_meet_a_worn_party() {
             assert!(all.contains(&(false, *skill, *n)));
         }
     }
+}
+
+#[test]
+#[ignore = "uses the local game archives"]
+fn the_party_stops_at_a_guarded_door_before_going_for_a_ward() {
+    let e = rooms::ENCOUNTERS.iter().find(|e| e.id == "hexe").unwrap();
+    let mut stage = rooms::Stage::open(e);
+    stage.level = Level::Standard;
+    let result = fight(&mut stage, Skill::Average, 82);
+    assert!(matches!(result.end, End::Won | End::Lost));
+    assert_eq!(result.stuck, 0);
 }
 
 #[test]
