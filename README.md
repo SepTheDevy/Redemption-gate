@@ -248,7 +248,7 @@ Get the *Neural Redemption* v1.0 ZIP yourself and leave it in your Downloads fol
 
 **Why does my game look softer than the pictures?** The pictures use the optional HD textures. See **HD textures** under [Install](#install).
 
-**Does it run on Mac or Linux?** The Gate installer is for Windows. The turn-based game has only been played on Windows.
+**Does it run on Mac or Linux?** The installer is for Windows. The native macOS build of Redemption Gate 1.2.0 was tested on Apple Silicon with the English GOG edition of *Vampire: The Masquerade – Redemption* (v1.1).
 
 **Something went wrong.** Press **Repair** in the launcher to rebuild the game files, and **Setup log** to see which step failed. The log can contain folder names from your PC, so read it before you share it.
 

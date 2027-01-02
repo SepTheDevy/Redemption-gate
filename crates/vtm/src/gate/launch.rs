@@ -186,16 +186,19 @@ pub fn launch(args: &[String]) -> Result<(), String> {
     // Let small windows and full-size displays use the same selected mode.
     cfg.render.quality.all_dlss_modes = true;
     let opts = run_options(&cfg, SIZE);
+    // macOS does not search the app's Frameworks directory by library name.
+    // Use the same bundled libraries and overrides as the classic launcher.
+    let media = crate::paths::media_libs();
     let audio = if verify {
         None
     } else {
         use vtm_audio::openal::{BusOutput, OpenAl};
-        OpenAl::load(None)
+        OpenAl::load(media.as_deref())
             .and_then(|al| BusOutput::open_device(al, None, crate::sound::BUS_RATE))
             .map_err(|e| log::warn!("No sound output: {e}"))
             .ok()
     };
-    let mut setup = play_setup(game, store.dir(), audio, None, true, None, false);
+    let mut setup = play_setup(game, store.dir(), audio, media, true, None, false);
     setup.game_folder_saves = false;
     let step_ms = if let Some(s) = &script {
         s.step

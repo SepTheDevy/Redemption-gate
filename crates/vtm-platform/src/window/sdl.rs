@@ -60,6 +60,10 @@ impl Window {
         let video = sdl.video().map_err(|e| WindowError::Init(e.to_string()))?;
         let mut builder = video.window(&config.title, config.width, config.height);
         builder.position_centered();
+        // The presenter maps the drawable back to logical mouse coordinates.
+        // Without this flag SDL supplies a half-resolution surface on Retina.
+        #[cfg(target_os = "macos")]
+        builder.high_pixel_density();
         if config.mode == DisplayMode::Fullscreen {
             builder.fullscreen();
         }
@@ -140,6 +144,12 @@ impl Window {
                     repeat,
                     ..
                 } => {
+                    // Cocoa also delivers its menu shortcuts to SDL. Command-Q
+                    // should request quit without turning the camera first.
+                    #[cfg(target_os = "macos")]
+                    if keymod.intersects(Mod::LGUIMOD | Mod::RGUIMOD) {
+                        continue;
+                    }
                     let key = dik::from_scancode(sc as u32);
                     if !repeat && key.is_some_and(|k: Dik| printed::stale(k, writes(sc as u32))) {
                         printed::learn(|key| writes(key.to_scancode()?));

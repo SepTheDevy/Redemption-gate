@@ -132,7 +132,7 @@ pub(super) fn save(name: &str, pcm: &[i16]) -> Result<(), String> {
 pub(super) fn compare(game: &Path) -> Result<(), String> {
     let mut sound = SoundSystem::new(GameData::open(game, None), Default::default(), None, None);
     let mut events = EventLog::default();
-    let mut out = OpenAl::load(None)
+    let mut out = OpenAl::load(crate::paths::media_libs().as_deref())
         .and_then(|al| BusOutput::open_loopback(al, BUS_RATE))
         .map_err(|e| e.to_string())?;
     let mut pcm = Vec::new();
